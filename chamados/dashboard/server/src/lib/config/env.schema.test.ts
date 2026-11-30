@@ -15,6 +15,7 @@ describe('parseEnv', () => {
   it('fills in every non-secret with a default, so only the secrets need to be written', () => {
     expect(parseEnv(secrets)).toMatchObject({
       ...secrets,
+      APP_NAME: 'chamados',
       NODE_ENV: 'development',
       API_PORT: 3005,
       API_CORS_ORIGIN: 'http://localhost:5005',
@@ -52,6 +53,10 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...secrets, NODE_ENV: 'production', USER_MOCK: 'true' })).toThrow(
       /USER_MOCK/,
     );
+  });
+
+  it('refuses an app name that could not be the admin-console system slug', () => {
+    expect(() => parseEnv({ ...secrets, APP_NAME: 'Central de Chamados' })).toThrow(/APP_NAME/);
   });
 
   it('refuses an admin-console address that is not a URL', () => {
