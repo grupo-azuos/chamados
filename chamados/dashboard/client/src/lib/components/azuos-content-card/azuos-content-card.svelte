@@ -156,6 +156,7 @@
 
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import Check from '@lucide/svelte/icons/check';
 
   import ActionMenu from '$lib/components/azuos-action-menu/azuos-action-menu.svelte';
   import CardSurface from '$lib/components/azuos-card-surface/azuos-card-surface.svelte';
@@ -305,7 +306,7 @@
             {...props}
             data-slot={`${slot}-title`}
             class={cn(
-              'group-data-[selected=true]/card:text-on-card-selected relative z-20 line-clamp-2 w-fit text-sm leading-tight font-semibold break-words',
+              'text-foreground relative z-20 line-clamp-2 w-fit text-sm leading-tight font-semibold break-words',
               isRecord && 'min-h-[2lh]',
             )}
             onclick={actions?.onOpen}
@@ -336,6 +337,9 @@
     </div>
     <!-- O menu de três pontinhos mora no canto do cabeçalho, acima do botão do card: o rodapé
          fica para quem responde e para a pílula. -->
+    {#if cardState?.isSelected}
+      <Check class="text-foreground size-4 shrink-0" aria-label="Selecionado" />
+    {/if}
     {#if tools}
       <span class="relative z-20 shrink-0">{@render tools()}</span>
     {/if}
@@ -361,12 +365,12 @@
     {:else}
       <div data-slot={`${slot}-highlight`} class="flex flex-wrap items-baseline gap-x-2 px-4 pt-3">
         <p
-          class="text-foreground group-data-[selected=true]/card:text-on-card-selected text-3xl font-bold tracking-tight tabular-nums"
+          class="text-foreground text-3xl font-bold tracking-tight tabular-nums"
         >
           {data.highlight.value}
         </p>
         {#if data.highlight.hint}
-          <p class="text-muted-foreground group-data-[selected=true]/card:text-on-card-selected text-xs">
+          <p class="text-muted-foreground text-xs">
             {data.highlight.hint}
           </p>
         {/if}

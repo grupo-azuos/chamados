@@ -6,8 +6,8 @@
   de máquinas vem de fora. Por isso o modal abre no Storybook preenchido, com erro ou enviando — sem
   servidor e sem biblioteca de formulário no meio.
 
-  **A máquina se escolhe como no chamado**: o seletor com busca (`AzuosOptionPicker` em modo
-  combobox, "Buscar máquina…"), na largura do campo.
+  **A máquina se escolhe como no chamado**: o diálogo grande com busca, departamento e Aplicar,
+  composto por `AzuosComputerSearchField`.
 
   **O campo de equipamento à mão só aparece quando nenhuma máquina foi escolhida.** Os dois juntos
   deixariam o registro dizendo duas coisas diferentes sobre o mesmo serviço.
@@ -121,7 +121,7 @@
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
-  import LaptopIcon from '@lucide/svelte/icons/laptop';
+  import ComputerSearchField from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
   import PersonMultiPickerField from '$lib/components/azuos-person-multi-picker-field/azuos-person-multi-picker-field.svelte';
   import SubmitButton from '$lib/components/azuos-submit-button/azuos-submit-button.svelte';
   import TextAreaField from '$lib/components/azuos-text-area-field/azuos-text-area-field.svelte';
@@ -140,10 +140,6 @@
 
   const isOtherMachine = $derived(fields.computerId.value === '');
   /* As opções do seletor, como no chamado: "fora do inventário" primeiro, depois as máquinas. */
-  const machineOptions = $derived([
-    OTHER_MACHINE_OPTION,
-    ...data.machines.map((machine) => ({ value: machine.value, label: machine.label, icon: LaptopIcon })),
-  ]);
   const preventiveHint = $derived(preventiveHintOf(fields.type.value));
 
   function handleSubmit(event: SubmitEvent): void {
@@ -176,15 +172,13 @@
             ui={{ icon: Monitor, className: 'mb-1' }}
           />
         </legend>
-        <OptionPicker
-          data={{ value: fields.computerId.value, options: machineOptions }}
+        <ComputerSearchField
+          data={{ value: fields.computerId.value, options: data.machines, extraOption: OTHER_MACHINE_OPTION }}
           ui={{
             ariaLabel: 'Equipamento',
             placeholder: OTHER_MACHINE_OPTION.label,
-            fullWidth: true,
-            mode: 'combobox',
+            dialogTitle: 'Escolher o equipamento',
             searchPlaceholder: 'Buscar máquina…',
-            showSelectedTooltip: true,
           }}
           state={{ isDisabled: dialogState.isSubmitting || dialogState.isMachinesLoading }}
           actions={{ onChange: (value: string) => actions.onChange('computerId', value) }}

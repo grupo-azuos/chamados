@@ -75,8 +75,9 @@ describe('registering from the disposal list', () => {
       state: { isOpen: true },
       actions: { onConfirm, onCancel: vi.fn() },
     });
-    await userEvent.click(screen.getByRole('combobox', { name: 'Máquina para descarte' }));
-    await userEvent.click(await screen.findByRole('option', { name: /Máquina da recepção/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Máquina para descarte' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Máquina da recepção/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     await userEvent.type(screen.getByLabelText('Motivo'), 'Placa sem conserto');
     await userEvent.click(screen.getByRole('button', { name: 'Descartar máquina' }));
     expect(onConfirm).toHaveBeenCalledWith({

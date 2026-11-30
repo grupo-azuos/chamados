@@ -41,7 +41,9 @@ describe('AzuosTicketStockLinkDialog', () => {
     const actions = setup({ '1': '3' });
 
     expect(screen.getByRole('status')).toHaveTextContent('Computador 06 → 1 item');
-    await userEvent.click(screen.getByRole('button', { name: '(Sem máquina)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Máquina' }));
+    await userEvent.click(await screen.findByRole('button', { name: '(Sem máquina)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(actions.onMachineChange).toHaveBeenCalledWith('');
     await userEvent.click(screen.getByRole('checkbox', { name: /Teclado/ }));
     expect(actions.onToggle).toHaveBeenCalledWith('2');

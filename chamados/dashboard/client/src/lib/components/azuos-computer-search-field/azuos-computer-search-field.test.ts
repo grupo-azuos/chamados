@@ -60,23 +60,26 @@ describe('AzuosComputerSearchField', () => {
     expect(screen.getByRole('button', { name: 'Equipamento' })).toHaveTextContent('Contábil (CONTABIL-03)');
     const dialog = await openDialog();
 
-    expect(within(dialog).getByRole('combobox')).toBeInTheDocument();
-    expect(within(dialog).getByText('Sala de reunião')).toBeInTheDocument();
-    expect(within(dialog).getByText('SALA-07')).toBeInTheDocument();
-    expect(within(dialog).getByText('Diretoria')).toBeInTheDocument();
-    expect(within(dialog).getByText('Outro equipamento (fora do inventário)')).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: 'Buscar' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: /Sala de reunião/ })).toBeInTheDocument();
+    expect(within(dialog).getByText(/SALA-07.*Diretoria/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Departamento' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Aplicar' })).toBeInTheDocument();
   });
 
   // feliz
   /* A busca filtra, e o teclado escolhe: ↓ e Enter, sem tirar a mão para o mouse. */
-  it('filters while typing and picks the machine with the keyboard', async () => {
+  it('filters while typing and applies one machine only after confirmation', async () => {
     const onChange = renderField();
     const dialog = await openDialog();
 
-    await userEvent.type(within(dialog).getByRole('combobox'), 'recepcao');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Buscar' }), 'recepcao');
     expect(within(dialog).queryByText('Sala de reunião')).toBeNull();
-    expect(within(dialog).queryByText('Outro equipamento (fora do inventário)')).toBeNull();
-    await userEvent.keyboard('{ArrowDown}{Enter}');
+    const choice = within(dialog).getByRole('checkbox', { name: /RECEPCAO-01/ });
+    choice.focus();
+    await userEvent.keyboard(' ');
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Aplicar' }));
 
     expect(onChange).toHaveBeenCalledWith('1');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -87,7 +90,9 @@ describe('AzuosComputerSearchField', () => {
     const onChange = renderField();
     const dialog = await openDialog();
 
-    await userEvent.click(within(dialog).getByText('Outro equipamento (fora do inventário)'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Outro equipamento (fora do inventário)' }));
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Aplicar' }));
 
     expect(onChange).toHaveBeenCalledWith('');
   });
@@ -97,10 +102,24 @@ describe('AzuosComputerSearchField', () => {
     const onChange = renderField();
     const dialog = await openDialog();
 
-    await userEvent.type(within(dialog).getByRole('combobox'), 'impressora');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Buscar' }), 'impressora');
 
-    expect(within(dialog).getByText('Nenhum computador com esse nome, código ou departamento.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Nenhuma máquina encontrada')).toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  // triste
+  it('discards the draft when cancelled and reopens with the applied machine', async () => {
+    const onChange = renderField();
+    const dialog = await openDialog();
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Sala de reunião/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(onChange).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
+    const reopened = await openDialog();
+    expect(within(reopened).getByRole('checkbox', { name: /^Contábil/ })).toHaveAttribute('aria-checked', 'true');
+    expect(within(reopened).getByRole('checkbox', { name: /Sala de reunião/ })).toHaveAttribute('aria-checked', 'false');
   });
 
   // triste

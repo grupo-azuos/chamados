@@ -5,7 +5,7 @@ import { type RequestUser } from '../../../lib/auth/request-user.type';
 import { type UserDirectoryProvider } from '../../../lib/auth/user-directory.type';
 import { type HistoryRow } from '../../../lib/db/schema/history.schema';
 import { kindPattern, type HistoryRepository } from '../repository/history.repository';
-import { historyValueText, HistoryReadService } from './history-read.service';
+import { historyValueText, HistoryReadService, toHistoryEntry } from './history-read.service';
 
 /** Ana é usuária da Infraestrutura e de mais nada. */
 const ana: RequestUser = {
@@ -49,6 +49,15 @@ function serviceWith(rows: HistoryRow[], directory?: Partial<UserDirectoryProvid
 const QUERY = { module: 'infra' as const, page: 1, pageSize: 50 };
 
 describe('HistoryReadService', () => {
+  // triste
+  it('keeps real configuration changes even when both summaries have the same size', async () => {
+    const { service } = serviceWith([row({ changes: [
+      { field: 'widgets', from: [{ kind: 'list' }], to: [{ kind: 'chart' }] },
+      { field: 'layout', from: { x: 1 }, to: { x: 1 } },
+    ] })]);
+    const page = await service.list(ana, QUERY);
+    expect(page.items[0]?.changes).toEqual([{ field: 'widgets', from: null, to: 'Detalhes atualizados' }]);
+  });
   // feliz
   it('resolves the machine name, maintenance type, computer kind, omits no-op changes and formats service date', async () => {
     const { service } = serviceWith([
@@ -148,7 +157,9 @@ describe('historyValueText', () => {
   it('turns lists, numbers and objects into text', () => {
     expect(historyValueText(['a', 'b'])).toBe('a, b');
     expect(historyValueText(3)).toBe('3');
-    expect(historyValueText({ id: 1 })).toBe('{"id":1}');
+    expect(historyValueText({ id: 1 })).toBe('Detalhes atualizados');
+    expect(historyValueText({ name: 'Painel da equipe', nested: { token: 'hidden' } })).toBe('Painel da equipe');
+    expect(historyValueText('x'.repeat(5000))).toHaveLength(500);
   });
 
   // triste
@@ -156,6 +167,25 @@ describe('historyValueText', () => {
     expect(historyValueText(null)).toBeNull();
     expect(historyValueText('')).toBeNull();
     expect(historyValueText([])).toBeNull();
+  });
+});
+
+describe('legacy GitHub history', () => {
+  // triste
+  it('summarizes already stored webhooks without rewriting or exposing their raw objects', () => {
+    const legacy = row({
+      action: 'github.receive', targetType: 'github',
+      changes: [
+        { field: 'action', from: null, to: 'synchronize' },
+        { field: 'repository', from: null, to: { full_name: 'example/app', raw: 'hidden' } },
+        { field: 'pull_request', from: null, to: { title: 'Corrige o cadastro', state: 'open', raw: 'hidden' } },
+      ],
+    });
+    const entry = toHistoryEntry(legacy, new Map());
+    expect(entry.changes).toContainEqual({ field: 'githubAction', from: null, to: 'Atualizou os commits' });
+    expect(entry.changes).toContainEqual({ field: 'repositoryName', from: null, to: 'example/app' });
+    expect(JSON.stringify(entry)).not.toContain('hidden');
+    expect(legacy.changes[1]?.to).toHaveProperty('raw', 'hidden');
   });
 });
 

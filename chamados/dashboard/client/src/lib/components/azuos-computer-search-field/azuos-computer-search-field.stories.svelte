@@ -27,7 +27,7 @@
   });
 </script>
 
-<!-- Com uma máquina escolhida: o clique abre o diálogo de busca (↑ ↓ e Enter escolhem). -->
+<!-- Com uma máquina escolhida: a busca abre o diálogo padrão, e Aplicar confirma o rascunho. -->
 <Story name="Default" args={{ data: { value: '2', options, extraOption }, ui, actions }} />
 
 <!-- Nada escolhido ainda: o texto de apoio no lugar da máquina. -->

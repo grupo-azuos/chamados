@@ -116,6 +116,7 @@
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import Collapsible from '$lib/components/azuos-collapsible/azuos-collapsible.svelte';
+  import ComputerSearchField from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
@@ -129,10 +130,6 @@
 
   /* "Nenhuma" precisa ser uma opção de verdade: é assim que se desfaz um vínculo errado. O
      valor vazio é o que o view-model traduz de volta para nulo ao salvar. */
-  const machineOptions = $derived([
-    { value: '', label: '(Nenhuma)' },
-    ...data.machines.map((machine) => ({ ...machine, icon: LaptopIcon })),
-  ]);
 
   /* O sistema é UM campo na tela, mas dois no chamado: o da lista (`projectId`) ou o digitado
      (`customSystemName`). Escolher um sempre limpa o outro — senão iriam os dois, e o nome
@@ -324,15 +321,12 @@
     </FilterField>
   {:else}
     <FilterField data={{ label: 'Máquina' }}>
-    <OptionPicker
-      data={{ value: fields.computerId.value, options: machineOptions }}
+    <ComputerSearchField
+      data={{ value: fields.computerId.value, options: data.machines, extraOption: { value: '', label: '(Nenhuma)' } }}
       ui={{
         ariaLabel: 'Máquina',
         placeholder: '(Nenhuma)',
-        fullWidth: true,
-        mode: 'combobox',
         searchPlaceholder: 'Buscar máquina…',
-        showSelectedTooltip: true,
       }}
       state={{ isDisabled: formState?.isSubmitting }}
       actions={{ onChange: (value: string) => actions.onChange('computerId', value) }}

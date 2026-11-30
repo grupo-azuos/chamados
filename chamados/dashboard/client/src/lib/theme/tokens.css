@@ -775,13 +775,6 @@
     }
   }
 
-  /* Modo LEVE (`data-effects='lite'` no <html>, decidido por `lib/hooks/use-effects`): a cor
-     aparece e some de uma vez, sem crescer. O mesmo para quem pediu menos movimento ao sistema
-     operacional. O resultado é igual; só a animação sai. */
-  :root[data-effects='lite'] &::before {
-    transition: none;
-  }
-
   @media (prefers-reduced-motion: reduce) {
     &::before {
       transition: none;
