@@ -74,3 +74,21 @@
     actions,
   }}
 />
+
+<Story
+  name="Filtros ativos"
+  args={{
+    data: {
+      ...data,
+      filter: {
+        ...EMPTY_HISTORY_FILTER,
+        targetType: 'tickets',
+        kind: 'updated',
+        from: '2026-11-01',
+        to: '2026-11-30',
+      },
+    },
+    state: idle,
+    actions,
+  }}
+/>
