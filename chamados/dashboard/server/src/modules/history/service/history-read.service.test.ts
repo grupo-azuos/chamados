@@ -36,7 +36,10 @@ function row(overrides: Partial<HistoryRow> = {}): HistoryRow {
 function serviceWith(rows: HistoryRow[], directory?: Partial<UserDirectoryProvider>) {
   const list = vi.fn().mockResolvedValue({ rows, total: rows.length });
   const service = new HistoryReadService(
-    { list } as unknown as HistoryRepository,
+    {
+      list,
+      computerNames: vi.fn().mockResolvedValue(new Map([[93, 'Computador da recepção']])),
+    } as unknown as HistoryRepository,
     directory as UserDirectoryProvider | undefined,
   );
 
@@ -47,9 +50,42 @@ const QUERY = { module: 'infra' as const, page: 1, pageSize: 50 };
 
 describe('HistoryReadService', () => {
   // feliz
+  it('resolves the machine name, maintenance type, computer kind, omits no-op changes and formats service date', async () => {
+    const { service } = serviceWith([
+      row({
+        changes: [
+          { field: 'computerId', from: null, to: 93 },
+          { field: 'otherMachine', from: null, to: null },
+          { field: 'type', from: null, to: 'preventive' },
+          { field: 'kind', from: null, to: 'desktop' },
+          { field: 'performedAt', from: null, to: '2026-11-20T13:00:00.000Z' },
+        ],
+      }),
+    ]);
+    const page = await service.list(ana, QUERY);
+    expect(page.items[0]?.changes).toEqual([
+      { field: 'computerId', from: null, to: 'Computador da recepção' },
+      { field: 'type', from: null, to: 'Preventiva' },
+      { field: 'kind', from: null, to: 'Desktop' },
+      { field: 'performedAt', from: null, to: '20/11/2026, 10:00:00' },
+    ]);
+  });
+
+  // triste
+  it('keeps missing references readable without exposing their ids', async () => {
+    const { service } = serviceWith([
+      row({ changes: [{ field: 'computerId', from: 404, to: null }] }),
+    ]);
+    const page = await service.list(ana, QUERY);
+    expect(page.items[0]?.changes[0]?.from).toBe('Máquina indisponível');
+  });
+
+  // feliz
   it('lists the module history with the name of today of who did it and the values in text', async () => {
     const { service, list } = serviceWith([row()], {
-      listUsers: vi.fn().mockResolvedValue([{ id: 'u-caio', name: 'Caio Reis', email: 'caio@empresa.com.br' }]),
+      listUsers: vi
+        .fn()
+        .mockResolvedValue([{ id: 'u-caio', name: 'Caio Reis', email: 'caio@empresa.com.br' }]),
     });
 
     const page = await service.list(ana, QUERY);
@@ -60,7 +96,18 @@ describe('HistoryReadService', () => {
       id: '7',
       kind: 'updated',
       actor: { id: 'u-caio', name: 'Caio Reis' },
-      changes: [{ field: 'performedByIds', from: null, to: 'u-caio, u-bia' }],
+      changes: [
+        {
+          field: 'performedByIds',
+          from: null,
+          to: 'Caio Reis, Pessoa indisponível',
+          fromPeople: [],
+          toPeople: [
+            { id: 'u-caio', name: 'Caio Reis' },
+            { id: 'u-bia', name: 'Pessoa indisponível' },
+          ],
+        },
+      ],
       occurredAt: '2026-11-20T13:00:00.000Z',
     });
   });

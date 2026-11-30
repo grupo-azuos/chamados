@@ -339,7 +339,7 @@
   } from '$lib/components/azuos-table/azuos-table';
   import UsageChart from '../azuos-usage-chart/azuos-usage-chart.svelte';
   import ComputerBlockDialog from '../azuos-computer-block-dialog/azuos-computer-block-dialog.svelte';
-  import ComputerDisposalDialog from '../azuos-computer-disposal-dialog/azuos-computer-disposal-dialog.svelte';
+  import ComputerDisposalDialog from '$lib/components/azuos-computer-disposal-dialog/azuos-computer-disposal-dialog.svelte';
   import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
   import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
   import { cn } from '$lib/utils/cn';

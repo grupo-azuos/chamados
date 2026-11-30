@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseProjectMapPrefs } from './use-project-map.svelte';
+import { projectMapEntryFixture } from '$lib/utils/project-map.fixture.test-support';
+import { searchProjectMapEntries, parseProjectMapPrefs } from './use-project-map.svelte';
 
 describe('project map prefs', () => {
   // feliz
@@ -37,5 +38,20 @@ describe('project map prefs', () => {
       onlyMerges: false,
     });
     expect(parseProjectMapPrefs('x')).toBeNull();
+  });
+});
+
+describe('searchProjectMapEntries', () => {
+  // feliz
+  it('matches several terms across project and activity fields while preserving all links', () => {
+    const entry = projectMapEntryFixture();
+    expect(searchProjectMapEntries([entry], 'paralegal vinicius')).toEqual([entry]);
+  });
+
+  // triste
+  it('shows nothing when one term does not match and restores all islands for an empty search', () => {
+    const entry = projectMapEntryFixture();
+    expect(searchProjectMapEntries([entry], 'paralegal nonexistent')).toEqual([]);
+    expect(searchProjectMapEntries([entry], '')).toEqual([entry]);
   });
 });

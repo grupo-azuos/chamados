@@ -1,6 +1,5 @@
 import { createQuery } from '@tanstack/svelte-query';
 import {
-  LOCAL_DEPARTMENTS,
   type DepartmentChoice,
   type DepartmentOption,
   departmentChoices,
@@ -16,7 +15,7 @@ export const DEPARTMENTS_QUERY_KEY = ['departments'] as const;
 const DEPARTMENTS_STALE_MS = 5 * 60 * 1000;
 
 export type DepartmentOptionsModel = {
-  /** As do RH e, depois de uma linha, as daqui. Antes de a lista chegar, só as daqui. */
+  /** Somente os departamentos do RH. Sem resposta, nenhuma opção local é inventada. */
   readonly options: DepartmentChoice[];
   /**
    * Só os departamentos OFICIAIS, com o id do RH como valor (`'12'`) — é o que o computador
@@ -47,7 +46,7 @@ export function useDepartmentOptionsModel(): DepartmentOptionsModel {
 
   return {
     get options() {
-      return departmentChoices(catalog.current.data ?? { rh: [], local: [...LOCAL_DEPARTMENTS] });
+      return departmentChoices(catalog.current.data ?? { rh: [], local: [] });
     },
     get official() {
       return catalog.current.data?.rhOptions ?? [];

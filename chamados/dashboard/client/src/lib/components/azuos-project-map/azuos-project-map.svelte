@@ -27,6 +27,7 @@
   export type AzuosProjectMapProps = {
     data: {
       entries: ProjectMapEntry[];
+      search?: string;
       projects: { id: number; name: string }[];
       /** Os sistemas escolhidos; vazio é todos. */
       projectIds: string[];
@@ -46,6 +47,7 @@
     ui?: { isCentral?: boolean };
     state?: { isLoading?: boolean; error?: string | null };
     actions: {
+      onSearchChange?: (search: string) => void;
       onProjectsChange: (projectIds: string[]) => void;
       onIslandMove: (projectId: string, position: { x: number; y: number }) => void;
       onResetLayout: () => void;
@@ -58,17 +60,22 @@
 
 <script lang="ts">
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Network from '@lucide/svelte/icons/network';
 
-  import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import ActionButton, { actionButton } from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import CollapsibleFilters from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
+  import InputGroup from '$lib/components/azuos-input-group/azuos-input-group.svelte';
+  import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
+  import { Popover, PopoverTrigger, PopoverContent } from '$lib/components/azuos-popover/azuos-popover';
   import DateRangeField from '$lib/components/azuos-date-range-field/azuos-date-range-field.svelte';
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import ExpandableScreen from '$lib/components/azuos-expandable-screen/azuos-expandable-screen.svelte';
   import LoadingState from '$lib/components/azuos-loading-state/azuos-loading-state.svelte';
   import MultiSelectField from '$lib/components/azuos-multi-select-field/azuos-multi-select-field.svelte';
+  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
   import PersonPickerField from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
-  import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
   import {
     buildProjectMap,
     type ProjectMapGraph,
@@ -105,6 +112,13 @@
   }
   const options = $derived(data.projects.map((project) => ({ value: String(project.id), label: project.name })));
 
+  function clearPanel() {
+    actions.onProjectsChange([]);
+    actions.onPeriodChange({ from: null, to: null });
+    actions.onOnlyMergesChange(false);
+    kinds = [...PROJECT_MAP_KINDS];
+  }
+
   const KIND_OPTIONS = PROJECT_MAP_KIND_TOGGLES.map((item) => ({ value: item.kind, label: item.label }));
   const COMMIT_OPTIONS = [
     { value: 'all', label: 'Todos os commits' },
@@ -113,44 +127,66 @@
 </script>
 
 {#snippet toolbar()}
-  <!-- Pela base: o "Período" tem rótulo em cima, e os outros campos se alinham à caixa dele. -->
-  <div class="flex flex-wrap items-end gap-3">
-    {#if !ui?.isCentral}
-      <MultiSelectField
-        data={{ values: data.projectIds, options, placeholder: 'Todos os projetos', noun: 'projetos' }}
-        ui={{ ariaLabel: 'Projetos no mapa', className: 'w-64' }}
-        actions={{ onChange: actions.onProjectsChange }}
-      />
-    {/if}
-    <DateRangeField
-      data={{ label: 'Período', name: 'mapPeriod', value: data.period }}
-      ui={{ placeholder: 'Todo o período', className: 'w-64' }}
-      actions={{ onChange: actions.onPeriodChange }}
-    />
-    <PersonPickerField
-      data={{ value: data.personId, people: data.people, leading: [{ value: '', label: 'Todos os responsáveis' }] }}
-      ui={{ ariaLabel: 'Responsável', placeholder: 'Todos os responsáveis', className: 'w-64' }}
-      actions={{ onChange: actions.onPersonChange }}
-    />
-    <!-- Recorte de uma escolha: a pílula cinza do grupo, com a ligada em branco. -->
-    <SegmentedControl
-      data={{ value: data.onlyMerges ? 'merges' : 'all', options: COMMIT_OPTIONS }}
-      ui={{ ariaLabel: 'Commits no mapa' }}
-      actions={{ onChange: (value: string) => actions.onOnlyMergesChange(value === 'merges') }}
-    />
-    <!-- O que entra no mapa é escolha de VÁRIAS opções: o select de marcar, e não pastilhas azuis. -->
-    <MultiSelectField
-      data={{ values: kinds, options: KIND_OPTIONS, placeholder: 'Nada no mapa', noun: 'tipos' }}
-      ui={{ ariaLabel: 'Mostrar no mapa', className: 'w-56' }}
-      actions={{ onChange: (values) => (kinds = values as ProjectMapKind[]) }}
-    />
-    <ActionButton
-      data={{ label: 'Arrumar de novo' }}
-      ui={{ variant: 'ghost', size: 'sm', icon: LayoutGrid }}
-      state={{ isDisabled: Object.keys(data.positions).length === 0 }}
-      actions={{ onClick: actions.onResetLayout }}
-    />
-  </div>
+  {@const activeCount = Number(data.projectIds.length > 0) + Number(Boolean(data.period.from || data.period.to)) + Number(data.onlyMerges) + Number(kinds.length !== PROJECT_MAP_KINDS.length)}
+  <CollapsibleFilters
+    data={{ label: 'Filtros do mapa', activeCount }}
+    state={{ hasFilter: activeCount > 0 || Boolean(data.personId || data.search?.trim()) }}
+    actions={{ onClear: () => { actions.onSearchChange?.(''); actions.onPersonChange(''); clearPanel(); } }}
+  >
+    {#snippet primary()}
+      {#if actions.onSearchChange}
+        <InputGroup data={{ label: 'Buscar', name: 'mapSearch', value: data.search ?? '', placeholder: 'Projeto, atividade, chamado ou pessoa' }}
+          actions={{ onChange: (value) => actions.onSearchChange?.(value) }} />
+      {/if}
+      <FilterField data={{ label: 'Responsável' }}>
+        <PersonPickerField
+          data={{ value: data.personId, people: data.people, leading: [{ value: '', label: 'Todos os responsáveis' }] }}
+          ui={{ ariaLabel: 'Responsável', placeholder: 'Todos os responsáveis', className: 'w-full' }}
+          actions={{ onChange: actions.onPersonChange }}
+        />
+      </FilterField>
+    {/snippet}
+    {#snippet panel()}
+      <Popover>
+        <PopoverTrigger class={actionButton({ variant: 'secondary', size: 'lg' })}>
+          <SlidersHorizontal class="size-4" aria-hidden="true" />
+          {activeCount ? `Filtros · ${activeCount}` : 'Filtros'}
+        </PopoverTrigger>
+        <PopoverContent align="end" class="w-[min(36rem,calc(100vw-2rem))] max-w-none">
+          <div class="mb-4 flex items-center justify-between gap-3">
+            <h3 class="text-sm font-semibold">Todos os filtros</h3>
+            <ActionButton data={{ label: 'Limpar tudo' }} ui={{ variant: 'ghost', size: 'sm' }} actions={{ onClick: clearPanel }} />
+          </div>
+          <div class="grid min-w-0 gap-4 sm:grid-cols-2">
+            {#if !ui?.isCentral}
+              <FilterField data={{ label: 'Projetos' }}>
+                <MultiSelectField
+                  data={{ values: data.projectIds, options, placeholder: 'Todos os projetos', noun: 'projetos' }}
+                  ui={{ ariaLabel: 'Projetos no mapa', className: 'w-full' }}
+                  actions={{ onChange: actions.onProjectsChange }}
+                />
+              </FilterField>
+            {/if}
+            <DateRangeField data={{ label: 'Período', name: 'mapPeriod', value: data.period }}
+              ui={{ placeholder: 'Todo o período', className: 'w-full' }} actions={{ onChange: actions.onPeriodChange }} />
+            <FilterField data={{ label: 'Commits' }}>
+              <OptionPicker
+                data={{ value: data.onlyMerges ? 'merges' : 'all', options: COMMIT_OPTIONS }}
+                ui={{ ariaLabel: 'Commits no mapa', fullWidth: true, mode: 'combobox', searchPlaceholder: 'Buscar…' }}
+                actions={{ onChange: (value: string) => actions.onOnlyMergesChange(value === 'merges') }}
+              />
+            </FilterField>
+            <FilterField data={{ label: 'Mostrar' }}>
+              <MultiSelectField data={{ values: kinds, options: KIND_OPTIONS, placeholder: 'Nada no mapa', noun: 'tipos' }}
+                ui={{ ariaLabel: 'Mostrar no mapa', className: 'w-full' }} actions={{ onChange: (values) => (kinds = values as ProjectMapKind[]) }} />
+            </FilterField>
+          </div>
+        </PopoverContent>
+      </Popover>
+    {/snippet}
+  </CollapsibleFilters>
+  <ActionButton data={{ label: 'Arrumar de novo' }} ui={{ variant: 'ghost', size: 'sm', icon: LayoutGrid, className: 'w-fit self-start' }}
+    state={{ isDisabled: Object.keys(data.positions).length === 0 }} actions={{ onClick: actions.onResetLayout }} />
 {/snippet}
 
 {#snippet body(expanded: boolean)}

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 
 import { AuthModule } from '../../lib/auth/auth.module';
+import { DepartmentsModule } from '../departments/departments.module';
 import { HistoryController } from './controller/history.controller';
 import { HistoryInterceptor } from './interceptor/history.interceptor';
 import { HistoryRepository } from './repository/history.repository';
@@ -16,7 +17,7 @@ import { HistoryService } from './service/history.service';
  * quem fez.
  */
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, DepartmentsModule],
   controllers: [HistoryController],
   providers: [
     HistoryRepository,

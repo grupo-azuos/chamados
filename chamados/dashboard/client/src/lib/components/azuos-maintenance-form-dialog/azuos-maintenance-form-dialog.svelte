@@ -6,8 +6,8 @@
   de máquinas vem de fora. Por isso o modal abre no Storybook preenchido, com erro ou enviando — sem
   servidor e sem biblioteca de formulário no meio.
 
-  **A máquina se escolhe num DIÁLOGO DE BUSCA** (`AzuosComputerSearchField`): nome, código e
-  departamento de cada uma, com ↑ ↓ e Enter — o menu suspenso estreito cortava o nome.
+  **A máquina se escolhe como no chamado**: o seletor com busca (`AzuosOptionPicker` em modo
+  combobox, "Buscar máquina…"), na largura do campo.
 
   **O campo de equipamento à mão só aparece quando nenhuma máquina foi escolhida.** Os dois juntos
   deixariam o registro dizendo duas coisas diferentes sobre o mesmo serviço.
@@ -119,9 +119,9 @@
   } from '$lib/components/ui/dialog';
   import DatePicker from '$lib/components/azuos-date-picker/azuos-date-picker.svelte';
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
-  import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import ComputerSearchField from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
+  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
+  import LaptopIcon from '@lucide/svelte/icons/laptop';
   import PersonMultiPickerField from '$lib/components/azuos-person-multi-picker-field/azuos-person-multi-picker-field.svelte';
   import SubmitButton from '$lib/components/azuos-submit-button/azuos-submit-button.svelte';
   import TextAreaField from '$lib/components/azuos-text-area-field/azuos-text-area-field.svelte';
@@ -139,6 +139,11 @@
   const fields = $derived(data.fields);
 
   const isOtherMachine = $derived(fields.computerId.value === '');
+  /* As opções do seletor, como no chamado: "fora do inventário" primeiro, depois as máquinas. */
+  const machineOptions = $derived([
+    OTHER_MACHINE_OPTION,
+    ...data.machines.map((machine) => ({ value: machine.value, label: machine.label, icon: LaptopIcon })),
+  ]);
   const preventiveHint = $derived(preventiveHintOf(fields.type.value));
 
   function handleSubmit(event: SubmitEvent): void {
@@ -171,10 +176,17 @@
             ui={{ icon: Monitor, className: 'mb-1' }}
           />
         </legend>
-        <ComputerSearchField
-          data={{ value: fields.computerId.value, options: data.machines, extraOption: OTHER_MACHINE_OPTION }}
-          ui={{ ariaLabel: 'Equipamento', dialogTitle: 'Escolher o equipamento', searchPlaceholder: 'Buscar máquina…' }}
-          state={{ isDisabled: dialogState.isSubmitting, isLoading: dialogState.isMachinesLoading }}
+        <OptionPicker
+          data={{ value: fields.computerId.value, options: machineOptions }}
+          ui={{
+            ariaLabel: 'Equipamento',
+            placeholder: OTHER_MACHINE_OPTION.label,
+            fullWidth: true,
+            mode: 'combobox',
+            searchPlaceholder: 'Buscar máquina…',
+            showSelectedTooltip: true,
+          }}
+          state={{ isDisabled: dialogState.isSubmitting || dialogState.isMachinesLoading }}
           actions={{ onChange: (value: string) => actions.onChange('computerId', value) }}
         />
         {#if dialogState.isMachinesLoading}
@@ -208,9 +220,10 @@
         </legend>
         <!-- Uma escolha entre poucas, à vista: o controle segmentado da casa (pílula cinza com a
              escolhida em branco), e não pastilhas pintadas de azul. -->
-        <SegmentedControl
+        <!-- Seletor, não segmentado: são vários tipos e o segmentado cortava os últimos. -->
+        <OptionPicker
           data={{ value: fields.type.value, options: TYPE_OPTIONS }}
-          ui={{ ariaLabel: 'Tipo de manutenção' }}
+          ui={{ ariaLabel: 'Tipo de manutenção', fullWidth: true }}
           state={{ isDisabled: dialogState.isSubmitting }}
           actions={{ onChange: (value: string) => actions.onChange('type', value) }}
         />
