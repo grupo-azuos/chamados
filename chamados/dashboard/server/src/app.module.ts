@@ -29,6 +29,7 @@ import { HistoryModule } from './modules/history/history.module';
 import { HolidaysModule } from './modules/holidays/holidays.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationCatalogModule } from './modules/notification-catalog/notification-catalog.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { MaintenancesModule } from './modules/maintenances/maintenances.module';
 import { NetworkModule } from './modules/network/network.module';
 import { InventoryItemsModule } from './modules/inventory-items/inventory-items.module';
@@ -82,6 +83,8 @@ const CLIENT_DIST = join(__dirname, '..', '..', 'client', 'dist');
     AuthApiModule,
     /* Logo depois da identidade: o histórico precisa saber quem mudou o quê. */
     HistoryModule,
+    /* As notificações de cada pessoa: o sininho e o "O que notificar" do perfil. */
+    NotificationsModule,
     GithubIntegrationModule,
     GithubWebhooksModule,
     TasksModule,
