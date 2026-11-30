@@ -77,7 +77,11 @@ describe('daily GitHub PRs', () => {
       note: null,
       projectId: 1,
       projectName: 'Azuos',
-      createdAt: new Date().toISOString(), createdById: 'u-ana', createdByEmail: 'ana@empresa.com.br', createdByName: 'Ana Lima', archive: null,
+      createdAt: new Date().toISOString(),
+      createdById: 'u-ana',
+      createdByEmail: 'ana@empresa.com.br',
+      createdByName: 'Ana Lima',
+      archive: null,
     };
     vi.mocked(softwareScheduleApi.list).mockResolvedValue([
       appointment,
@@ -444,15 +448,40 @@ describe('projects, people and the current time', () => {
 
   // feliz
   it('lists registered projects and names unknown ones by their id', async () => {
-    vi.mocked(softwareProjectsApi.list).mockResolvedValue({ items: [project], total: 1, page: 1, pageSize: 100 });
+    vi.mocked(softwareProjectsApi.list).mockResolvedValue({
+      items: [project],
+      total: 1,
+      page: 1,
+      pageSize: 100,
+    });
     const items = [
       { ...activity(1), projectId: 7, projectName: null },
       { ...activity(2), projectId: 9, projectName: null },
-      { ...activity(3), projectId: 9, projectName: null, author: null, authorName: null, type: 'merge' as const },
-      { ...activity(4), projectId: 7, projectName: null, type: 'issue' as const, status: 'closed' as const, author: 'bia', coAuthors: ['bot[bot]'] },
+      {
+        ...activity(3),
+        projectId: 9,
+        projectName: null,
+        author: null,
+        authorName: null,
+        type: 'merge' as const,
+      },
+      {
+        ...activity(4),
+        projectId: 7,
+        projectName: null,
+        type: 'issue' as const,
+        status: 'closed' as const,
+        author: 'bia',
+        coAuthors: ['bot[bot]'],
+      },
       { ...activity(5), type: 'issue' as const, status: 'open' as const },
     ];
-    vi.mocked(softwareTimelineApi.list).mockResolvedValue({ items, total: items.length, page: 1, pageSize: 200 });
+    vi.mocked(softwareTimelineApi.list).mockResolvedValue({
+      items,
+      total: items.length,
+      page: 1,
+      pageSize: 200,
+    });
     const model = await mount();
 
     await waitFor(() => expect(model.data.projects).toHaveLength(1));
@@ -506,5 +535,36 @@ describe('projects, people and the current time', () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+});
+
+describe('advanced schedule search', () => {
+  // feliz
+  it('matches terms across activity title, project and author, then clears the search', async () => {
+    vi.mocked(softwareTimelineApi.list).mockResolvedValue({
+      items: [activity(1)],
+      total: 1,
+      page: 1,
+      pageSize: 200,
+    });
+    const model = await mount();
+    model.actions.onSearchChange('PR azuos ANA');
+    await waitFor(() => expect(model.data.githubEvents).toHaveLength(1));
+    model.actions.onClearFilters();
+    await waitFor(() => expect(model.data.filters.search ?? '').toBe(''));
+  });
+
+  // triste
+  it('does not match an activity when one term is absent', async () => {
+    vi.mocked(softwareTimelineApi.list).mockResolvedValue({
+      items: [activity(1)],
+      total: 1,
+      page: 1,
+      pageSize: 200,
+    });
+    const model = await mount();
+    model.actions.onSearchChange('azuos nonexistent');
+    await waitFor(() => expect(model.data.githubEvents).toEqual([]));
+    expect(model.data.filters.isActive).toBe(true);
   });
 });
