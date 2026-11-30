@@ -11,7 +11,8 @@
     (`sidebar`, ícone e rótulo) ou no topo do conteúdo (`header`, celular e Central). A lista
     abre para o lado de dentro da tela.
   - `state`: carregando e o erro da leitura.
-  - `actions`: abrir uma notificação e marcar todas como lidas.
+  - `actions`: abrir uma notificação, marcar todas como lidas e ir ao histórico (no perfil, onde
+    estão as lidas e os filtros).
 -->
 <script lang="ts" module>
   import { type Notification } from '@template/shared/schemas/notification.schema';
@@ -25,6 +26,7 @@
     actions: {
       onOpen: (notification: Notification) => void;
       onMarkAllRead: () => void;
+      onOpenHistory?: () => void;
     };
   };
 
@@ -43,6 +45,7 @@
 <script lang="ts">
   import Bell from '@lucide/svelte/icons/bell';
   import CheckCheck from '@lucide/svelte/icons/check-check';
+  import History from '@lucide/svelte/icons/history';
 
   import { Popover, PopoverContent, PopoverTrigger } from '$lib/components/azuos-popover/azuos-popover';
   import Zuzu from '$lib/components/azuos-zuzu/azuos-zuzu.svelte';
@@ -68,6 +71,11 @@
   function open(notification: Notification): void {
     isOpen = false;
     actions.onOpen(notification);
+  }
+
+  function openHistory(): void {
+    isOpen = false;
+    actions.onOpenHistory?.();
   }
 </script>
 
@@ -143,6 +151,19 @@
           </li>
         {/each}
       </ul>
+    {/if}
+
+    {#if actions.onOpenHistory}
+      <footer class="border-border border-t p-1">
+        <button
+          type="button"
+          onclick={openHistory}
+          class="text-foreground hover:bg-hover-veil rounded-control flex w-full items-center justify-center gap-2 py-2 text-sm font-medium"
+        >
+          <History class="size-4" aria-hidden="true" />
+          Ver o histórico
+        </button>
+      </footer>
     {/if}
   </PopoverContent>
 </Popover>
