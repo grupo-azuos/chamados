@@ -16,8 +16,10 @@
 
   Mora DENTRO da fila (`AzuosTicketListView`), abaixo dos filtros: não tem cabeçalho, carregamento,
   erro nem vazio próprios — são os da fila, que busca com os mesmos filtros. O quadro vai de borda a
-  borda da área e tem a altura da tela (`fullBleed`): cada coluna rola por dentro, e a barra de lado
-  fica sempre à vista. O cartão de quem só consulta (`data.lockedTicketIds`) não se arrasta.
+  borda da área e vai de onde está até o pé da tela (`fullBleed`), sem vão embaixo: cada coluna
+  rola por dentro. A navegação de lado é a do `AzuosKanbanScroller` — setas nas bordas quando há
+  mais colunas daquele lado, encaixe por coluna, arrastar o fundo e o indicador de posição —, no
+  lugar da barra nativa, que parecia o quadro cortado. O cartão de quem só consulta (`data.lockedTicketIds`) não se arrasta.
 
   Props: `data` traz as colunas, as etiquetas, as fotos e os chamados travados; `state` a mudança
   indo para o servidor e o aviso da última recusa; `actions` abrir, mover, etiquetar e fechar o
@@ -146,6 +148,7 @@
     KANBAN_CARD_SENSORS,
   } from '$lib/components/azuos-kanban-draggable-card/azuos-kanban-draggable-card.svelte';
   import StageColumn from '$lib/components/azuos-kanban-column/azuos-kanban-column.svelte';
+  import KanbanScroller from '$lib/components/azuos-kanban-scroller/azuos-kanban-scroller.svelte';
   import TicketCard from '$lib/components/azuos-ticket-kanban-card/azuos-ticket-kanban-card.svelte';
   import { fullBleed } from '$lib/hooks/use-full-bleed/use-full-bleed';
   import { cn } from '$lib/utils/cn';
@@ -241,20 +244,22 @@
     return data.lockedTicketIds?.includes(ticketId) ?? false;
   }
 
-  /* Fora da tela cheia, o quadro vai até as bordas da área e tem a altura da área visível: ele
-     mora abaixo dos números e dos filtros, e medido "até o pé da tela" sairia baixinho. Na tela
-     cheia, a altura é a dela. */
-  const fitToScreen = fullBleed(24, { isHeightFitted: true, isScreenTall: true });
+  /* Fora da tela cheia, o quadro vai até as bordas da área e de onde está até o pé da tela: com a
+     altura da tela inteira, ele passava do fim e sobrava um vão embaixo. Na tela cheia, a altura
+     é a dela. */
+  const fitToScreen = fullBleed(24, { isHeightFitted: true });
+  const scrollerColumns = $derived(data.columns.map((column) => ({ id: column.id, title: column.title })));
 </script>
 
 {#snippet board(isFull: boolean)}
   <DragDropProvider {sensors} {plugins} onDragEnd={handleDragEnd}>
-    <!-- `justify-start` e largura cheia: o quadro nasce encostado à esquerda, e o que não cabe
-         rola. -->
+    <!-- O quadro nasce encostado à esquerda; o que não cabe rola de lado pelo `KanbanScroller`. -->
     <div
       {@attach (node) => (isFull ? undefined : fitToScreen(node))}
-      class={cn('flex w-full items-start justify-start gap-4 overflow-x-auto pb-4', isFull && 'h-full')}
+      data-slot="ticket-kanban-frame"
+      class={cn('flex w-full min-h-0 flex-col', isFull && 'h-full')}
     >
+      <KanbanScroller data={{ columns: scrollerColumns }}>
       {#each data.columns as column (column.id)}
         {@const look = stageLookOf(column.id)}
         <StageColumn
@@ -284,6 +289,7 @@
           {/if}
         </StageColumn>
       {/each}
+      </KanbanScroller>
     </div>
 
     <!-- O cartão que acompanha o ponteiro: o próprio cartão, inteiro, e não a "foto" do navegador. -->
