@@ -54,6 +54,18 @@ header Content-Type image/svg+xml*
                 header_up X-Forwarded-Proto https
             }
         }
+        # As rotas de MÁQUINA do admin-console (ex.: o catálogo de notificações): o servidor dele,
+        # sem pessoa. Mesmo caso da entrega acima — não passam pelo forward_auth, e cada rota
+        # confere o token de máquina no app (AdminConsoleMachineGuard). Os cabeçalhos de
+        # identidade já foram apagados acima.
+        @admin_console_internal {
+            path /api/v1/internal/*
+        }
+        handle @admin_console_internal {
+            reverse_proxy app:{$API_PORT} {
+                header_up X-Forwarded-Proto https
+            }
+        }
         handle {
             forward_auth {$ADMIN_CONSOLE_URL} {
                 uri /api/auth/verify

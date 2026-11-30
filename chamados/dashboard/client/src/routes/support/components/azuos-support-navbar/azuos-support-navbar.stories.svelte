@@ -2,6 +2,8 @@
   import { defineMeta } from '@storybook/addon-svelte-csf';
   import { fn } from 'storybook/test';
 
+  import NotificationBell from '$lib/components/azuos-notification-bell/azuos-notification-bell.svelte';
+
   import AzuosSupportNavbar from './azuos-support-navbar.svelte';
 
   const person = { name: 'Bia Costa', avatarUrl: null };
@@ -46,3 +48,13 @@
 
 <!-- A identidade ainda não chegou. -->
 <Story name="WithoutPerson" args={{ data: { activeHref: '/support', person: null, theme: 'light' }, actions }} />
+
+{#snippet bell()}
+  <NotificationBell data={{ items: [], unread: 2 }} actions={{ onOpen: fn(), onMarkAllRead: fn() }} />
+{/snippet}
+
+<!-- Com o sininho de quem pediu, antes do tema. -->
+<Story
+  name="WithNotifications"
+  args={{ data: { activeHref: '/support/tickets', person, theme: 'light' }, ui: { notifications: bell }, actions }}
+/>

@@ -717,3 +717,61 @@ describe('AzuosAppShell — scroll of the content box', () => {
     expect(contentBox().scrollTop).toBe(0);
   });
 });
+
+describe('AzuosAppShell — the bell', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /* Um sininho de mentira, que diz em que lugar a casca o desenhou. */
+  const bell = createRawSnippet((placement: () => string) => ({
+    render: () => `<button type="button">sino-${placement()}</button>`,
+  }));
+  const areaOptions = [
+    { value: 'infra', label: 'Infraestrutura' },
+    { value: 'sistema', label: 'Sistema' },
+  ] as const;
+
+  // feliz
+  it('puts the bell right above the profile, in the rail', () => {
+    renderShell({
+      ui: { items, notifications: bell },
+      data: { areaOptions: [...areaOptions] },
+      state: { areaContext: 'infra' },
+    });
+
+    const bellButton = screen.getByRole('button', { name: 'sino-rail' });
+    const profile = screen.getByRole('button', { name: 'Abrir perfil do usuário' });
+    expect(bellButton.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('puts the bell above the profile in the one-column bar too', () => {
+    renderShell({ ui: { items, notifications: bell } });
+
+    expect(screen.getByRole('button', { name: 'sino-sidebar' })).toBeInTheDocument();
+  });
+
+  it('moves the bell to the top of the content on the phone', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes('max-width'),
+          media: query,
+          onchange: null,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+          dispatchEvent: () => false,
+        }) as MediaQueryList,
+    );
+    renderShell({ ui: { items, notifications: bell } });
+
+    expect(screen.getByRole('button', { name: 'sino-header' })).toBeInTheDocument();
+  });
+
+  // triste
+  it('draws no bell when the system passes none', () => {
+    renderShell({ ui: { items } });
+
+    expect(screen.queryByRole('button', { name: /^sino-/ })).toBeNull();
+  });
+});

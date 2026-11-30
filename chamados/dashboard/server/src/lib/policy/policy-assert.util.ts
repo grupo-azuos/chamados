@@ -1,4 +1,5 @@
 import { canEditSystem } from '@template/shared/domain/system-access.util';
+import { canManageNotifications } from '@template/shared/schemas/notification.schema';
 import { ForbiddenException } from '@nestjs/common';
 import { roleContextLabel, type RoleContext } from '@template/shared/domain/role-context.util';
 import { type ContextRoles, type UserRole } from '@template/shared/schemas/user.schema';
@@ -102,4 +103,11 @@ export function assertCanEditSystem(
 ): void {
   if (!canEditSystem(user))
     throw new ForbiddenException(`Somente administradores do módulo Sistema podem ${what}.`);
+}
+
+/** Escolher o que o sistema notifica: vale para todo mundo, então é do administrador. */
+export function assertCanManageNotifications(role: UserRole | null | undefined): void {
+  if (canManageNotifications(role)) return;
+
+  throw new ForbiddenException('Escolher o que o sistema notifica é do administrador.');
 }

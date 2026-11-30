@@ -39,6 +39,7 @@ export const HISTORY_TARGET_LABELS: Record<string, string> = {
   'dashboard-boards': 'Painel',
   integrations: 'Integração',
   support: 'Central de suporte',
+  notifications: 'O que notificar',
 };
 
 /**
@@ -64,6 +65,7 @@ export const HISTORY_SHARED_TARGETS = [
   'dashboard-boards',
   'integrations',
   'support',
+  'notifications',
 ] as const;
 
 /** Os recursos que o histórico de um módulo mostra — os dele, os por área e os de fora. */

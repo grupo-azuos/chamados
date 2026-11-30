@@ -89,3 +89,81 @@ describe('the internal panel shell', () => {
     expect(menuLinks().some((href) => href.startsWith('/system/'))).toBe(false);
   });
 });
+
+describe('the bell of the internal panel', () => {
+  beforeEach(() => {
+    useAreaContextModel().actions.onContextChange('infra');
+    navigateTo('/infra/tickets');
+  });
+
+  // feliz
+  it('puts the bell of the logged-in person in the shell, once for every module', () => {
+    renderLayout();
+    const bell = screen.getByRole('button', { name: /^Notificações/ });
+
+    navigateTo('/maintenance/inventory');
+    flushSync();
+
+    expect(screen.getByRole('button', { name: /^Notificações/ })).toBe(bell);
+  });
+
+  // triste
+  /* A API fora do ar: o sininho fica, sem número — o resto da casca segue funcionando. */
+  it('keeps the bell without a badge when the notifications cannot be read', () => {
+    renderLayout();
+
+    expect(screen.getByRole('button', { name: 'Notificações' })).toBeInTheDocument();
+  });
+});
+
+describe('the entry dialog of the internal panel', () => {
+  beforeEach(() => {
+    useAreaContextModel().actions.onContextChange('infra');
+    navigateTo('/infra/tickets');
+    document.cookie = `azuos-notification-entry-${ADMIN.id}=; path=/; max-age=0`;
+    localStorage.clear();
+  });
+
+  // feliz
+  it('opens by itself with the important unread on the first access of the day', async () => {
+    const { apiRequest } = await import('$lib/api/http-client');
+    vi.mocked(apiRequest).mockImplementation(async (path: string) =>
+      path === '/notifications/inbox'
+        ? {
+            items: [
+              {
+                id: '0196f3e8-0000-7000-8000-00000000a001',
+                topic: 'ticket.assigned',
+                severity: 'important',
+                title: 'Chamado CH-0042 é seu',
+                body: 'Impressora: não puxa papel.',
+                action: { label: 'Abrir o chamado', to: '/infra/tickets/42' },
+                createdAt: new Date().toISOString(),
+                readAt: null,
+              },
+            ],
+            unread: 1,
+          }
+        : Promise.reject(new Error('offline')),
+    );
+
+    renderLayout();
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Você tem uma notificação');
+  });
+
+  // triste
+  it('does not open when there is nothing important waiting', async () => {
+    const { apiRequest } = await import('$lib/api/http-client');
+    vi.mocked(apiRequest).mockImplementation(async (path: string) =>
+      path === '/notifications/inbox'
+        ? { items: [], unread: 0 }
+        : Promise.reject(new Error('offline')),
+    );
+
+    renderLayout();
+
+    await screen.findByRole('button', { name: 'Notificações' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

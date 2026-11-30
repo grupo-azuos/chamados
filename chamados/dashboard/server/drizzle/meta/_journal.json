@@ -330,6 +330,27 @@
       "when": 1795799560964,
       "tag": "0046_remaining_table_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796023505500,
+      "tag": "0047_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796023506383,
+      "tag": "0048_notifications_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796025886732,
+      "tag": "0049_notifications_realtime_trigger",
+      "breakpoints": true
     }
   ]
 }

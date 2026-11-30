@@ -15,6 +15,7 @@ import {
   type PreventiveRow,
   type ScheduleWithComputer,
 } from '../repository/maintenances.repository';
+import { type NotificationsService } from '../../notifications/service/notifications.service';
 import { MaintenancesService } from './maintenances.service';
 
 /** Ana registra as manutenções nestes testes — dona do registro em `row()`. */
@@ -594,5 +595,96 @@ describe('MaintenancesService.restoreSchedule', () => {
     const service = makeService({ findSchedule: vi.fn().mockResolvedValue(null) });
 
     await expect(service.restoreSchedule(owner, 99)).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('MaintenancesService — the bell', () => {
+  function withBell(repository: Partial<MaintenancesRepository>) {
+    const notify = vi.fn().mockResolvedValue(1);
+    const service = new MaintenancesService(
+      repository as MaintenancesRepository,
+      undefined,
+      undefined,
+      undefined,
+      { notify } as unknown as NotificationsService,
+    );
+
+    return { service, notify };
+  }
+
+  // feliz
+  it('tells whoever uses the machine the day the maintenance was scheduled for', async () => {
+    const { service, notify } = withBell({
+      findActiveComputer: vi.fn().mockResolvedValue({ id: 3, responsibleId: 'u-bia' }),
+      upsertSchedule: vi.fn(),
+      listSchedules: vi.fn().mockResolvedValue([scheduleRow()]),
+    });
+
+    await service.saveSchedule(owner, 3, { scheduledFor: '2026-11-05' });
+
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topic: 'maintenance.scheduled',
+        recipients: ['u-bia'],
+        exceptId: owner.id,
+        title: 'Manutenção de Contábil — fechamento marcada para 05/11/2026',
+      }),
+    );
+  });
+
+  // triste
+  it('tells nobody when the machine has nobody responsible', async () => {
+    const { service, notify } = withBell({
+      findActiveComputer: vi.fn().mockResolvedValue({ id: 3, responsibleId: null }),
+      upsertSchedule: vi.fn(),
+      listSchedules: vi.fn().mockResolvedValue([scheduleRow()]),
+    });
+
+    await service.saveSchedule(owner, 3, { scheduledFor: '2026-11-05' });
+
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  // feliz
+  it('tells who did the service and who uses the machine when the maintenance is recorded', async () => {
+    const { service, notify } = withBell({
+      insert: vi.fn().mockResolvedValue(1),
+      archiveOpenSchedule: vi.fn(),
+      findById: vi.fn().mockResolvedValue(row({ performedByIds: ['u-caio'] })),
+      findActiveComputer: vi.fn().mockResolvedValue({ id: 3, responsibleId: 'u-bia' }),
+    });
+
+    await service.create(owner, { computerId: 3, type: 'preventive', performedAt: NOW });
+
+    expect(notify).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        topic: 'maintenance.done',
+        recipients: ['u-caio'],
+        exceptId: owner.id,
+        action: { label: 'Abrir a máquina', to: '/infra/computers/3' },
+        dedupeKey: 'maintenance:1:done',
+      }),
+    );
+    expect(notify).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ recipients: ['u-bia'], action: null }),
+    );
+  });
+
+  // triste
+  it('tells nobody about an equipment that is not a machine of the inventory', async () => {
+    const { service, notify } = withBell({
+      insert: vi.fn().mockResolvedValue(1),
+      archiveOpenSchedule: vi.fn(),
+      findById: vi.fn().mockResolvedValue({
+        maintenance: maintenanceRow({ computerId: null, otherMachine: 'Impressora' }),
+        computer: null,
+      }),
+    });
+
+    await service.create(owner, { otherMachine: 'Impressora', type: 'other', performedAt: NOW });
+
+    expect(notify).not.toHaveBeenCalled();
   });
 });
