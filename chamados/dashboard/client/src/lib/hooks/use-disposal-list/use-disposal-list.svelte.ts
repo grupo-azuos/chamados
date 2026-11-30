@@ -1,11 +1,14 @@
 import { goto } from '$app/navigation';
+import { page } from '$app/state';
+import { canWriteModule } from '@template/shared/domain/module-access.util';
 import {
   createMutation,
   createQuery,
   keepPreviousData,
   useQueryClient,
 } from '@tanstack/svelte-query';
-import { type Computer } from '@template/shared/schemas/computer.schema';
+import { type Computer, type DisposeComputerInput } from '@template/shared/schemas/computer.schema';
+import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
 import { derived, get, writable } from 'svelte/store';
 
@@ -41,11 +44,17 @@ export type DisposalListModel = {
     view: DisposalListView;
     /** Qual máquina está esperando a confirmação de voltar ao inventário. */
     restoring: Computer | null;
+    disposalOptions: AzuosComputerSearchOption[];
   };
   state: DataViewListState & {
     isRestoring: boolean;
     error: string | null;
     actionError: string | null;
+    canRegister: boolean;
+    isRegistering: boolean;
+    isSavingDisposal: boolean;
+    isLoadingOptions: boolean;
+    disposalError: string | null;
   };
   actions: DataViewActions & {
     onRetry: () => void;
@@ -53,6 +62,9 @@ export type DisposalListModel = {
     onAskRestore: (computer: Computer) => void;
     onCancelRestore: () => void;
     onConfirmRestore: () => void;
+    onRegister: () => void;
+    onCancelDisposal: () => void;
+    onConfirmDisposal: (input: DisposeComputerInput & { computerId?: number }) => void;
   };
 };
 
@@ -69,6 +81,27 @@ export type DisposalListModel = {
  */
 export function useDisposalListModel(): DisposalListModel {
   const queryClient = useQueryClient();
+  const registeringStore = writable(false);
+  const registering = mirrorStore(registeringStore);
+  const available = mirrorStore(
+    createQuery(
+      derived(registeringStore, (isOpen) => ({
+        queryKey: [...COMPUTERS_QUERY_KEY, 'disposal-options'],
+        queryFn: () => computersApi.list({ page: 1, pageSize: MAX_PAGE_SIZE }),
+        enabled: isOpen,
+      })),
+    ),
+  );
+  const disposal = mirrorStore(
+    createMutation({
+      mutationFn: ({ computerId, ...input }: DisposeComputerInput & { computerId: number }) =>
+        computersApi.dispose(computerId, input),
+      onSuccess: async () => {
+        registeringStore.set(false);
+        await queryClient.invalidateQueries({ queryKey: COMPUTERS_QUERY_KEY });
+      },
+    }),
+  );
   /* "Agora" fica parado enquanto a tela está aberta: a máquina não muda de card no meio da leitura. */
   const now = Date.now();
   /* A busca que vai ao servidor — só quando a lista chegou cortada. */
@@ -132,6 +165,14 @@ export function useDisposalListModel(): DisposalListModel {
         ),
         view,
         restoring: restoring.current,
+        disposalOptions: (available.current.data?.items ?? [])
+          .filter((computer) => !computer.disposedAt && !computer.isArchived)
+          .map((computer) => ({
+            value: String(computer.id),
+            label: computer.displayName || computer.name,
+            code: computer.name,
+            department: computerDepartmentLabel(computer),
+          })),
       };
     },
     get state() {
@@ -144,11 +185,36 @@ export function useDisposalListModel(): DisposalListModel {
         isRestoring: restore.current.isPending,
         error: readError(list.current.error),
         actionError: readError(restore.current.error),
+        canRegister: canWriteModule(page.data.user, 'infra'),
+        isRegistering: registering.current,
+        isSavingDisposal: disposal.current.isPending,
+        isLoadingOptions: available.current.isPending,
+        disposalError: readError(disposal.current.error) ?? readError(available.current.error),
       };
     },
     actions: {
       ...dataView.actions,
       onRetry: () => void list.current.refetch(),
+      onRegister: () => {
+        if (!canWriteModule(page.data.user, 'infra')) return;
+        disposal.current.reset();
+        registeringStore.set(true);
+      },
+      onCancelDisposal: () => {
+        if (!disposal.current.isPending) registeringStore.set(false);
+      },
+      onConfirmDisposal: ({ computerId, ...input }) => {
+        if (!canWriteModule(page.data.user, 'infra') || !computerId || disposal.current.isPending)
+          return;
+        if (
+          !available.current.data?.items.some(
+            (computer) =>
+              computer.id === computerId && !computer.disposedAt && !computer.isArchived,
+          )
+        )
+          return;
+        disposal.current.mutate({ ...input, computerId });
+      },
       onOpenMachine: (computer) => void goto(`/infra/computers/${computer.id}`),
       onAskRestore: (computer) => restoringStore.set(computer),
       onCancelRestore: () => restoringStore.set(null),

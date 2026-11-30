@@ -10,11 +10,12 @@ import { type DisposalListModel } from './use-disposal-list.svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 vi.mock('$lib/api/computers.api', () => ({
-  computersApi: { list: vi.fn(), restore: vi.fn() },
+  computersApi: { list: vi.fn(), restore: vi.fn(), dispose: vi.fn() },
 }));
 
 const { computersApi } = await import('$lib/api/computers.api');
 const { goto } = await import('$app/navigation');
+const { page: routePage } = await import('$app/state');
 
 const GB = 1024 ** 3;
 
@@ -215,5 +216,53 @@ describe('useDisposalListModel — the filters, retry and the unanswered questio
     expect(model.data.restoring).not.toBeNull();
     model.actions.onCancelRestore();
     expect(model.data.restoring).toBeNull();
+  });
+});
+
+describe('registering a disposal', () => {
+  beforeEach(() => {
+    routePage.data = { user: { role: 'superadmin' } };
+    vi.mocked(computersApi.dispose).mockReset().mockResolvedValue(computer());
+    vi.mocked(computersApi.list).mockImplementation(async (query) =>
+      page([computer(query.onlyDisposed ? {} : { disposedAt: null })]),
+    );
+  });
+
+  // feliz
+  it('offers active machines and registers the selected machine, type and reason', async () => {
+    const model = await mountLoadedModel();
+    model.actions.onRegister();
+    await waitFor(() => expect(model.data.disposalOptions).toHaveLength(1));
+    model.actions.onConfirmDisposal({ computerId: 9, type: 'scrap', reason: 'Sem conserto' });
+    await waitFor(() =>
+      expect(computersApi.dispose).toHaveBeenCalledWith(9, {
+        type: 'scrap',
+        reason: 'Sem conserto',
+      }),
+    );
+    await waitFor(() => expect(model.state.isRegistering).toBe(false));
+  });
+
+  // triste
+  it('does not open a write form for a person without permission', async () => {
+    routePage.data = { user: { role: 'user', roles: { infra: 'user' } } };
+    const model = await mountLoadedModel();
+    model.actions.onRegister();
+    model.actions.onConfirmDisposal({ computerId: 9, type: 'scrap', reason: 'Sem conserto' });
+    expect(model.state.isRegistering).toBe(false);
+    expect(computersApi.dispose).not.toHaveBeenCalled();
+  });
+
+  // triste
+  it('keeps the form open with the server refusal', async () => {
+    vi.mocked(computersApi.dispose).mockRejectedValue(
+      new ApiError(403, 'Sem permissão para descartar.'),
+    );
+    const model = await mountLoadedModel();
+    model.actions.onRegister();
+    await waitFor(() => expect(model.data.disposalOptions).toHaveLength(1));
+    model.actions.onConfirmDisposal({ computerId: 9, type: 'scrap', reason: 'Sem conserto' });
+    await waitFor(() => expect(model.state.disposalError).toBe('Sem permissão para descartar.'));
+    expect(model.state.isRegistering).toBe(true);
   });
 });
