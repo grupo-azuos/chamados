@@ -67,7 +67,8 @@
     {#each data.tasks as task (task.id)}
       {@const due = taskDueBadge(task, data.now)}
       {@const situation = situationOf(task)}
-      <TableRow>
+      <!-- A linha inteira abre a tarefa (clique e teclado), não só o título. -->
+      <TableRow onOpen={() => actions.onOpen(task)}>
         <TableCell>
           <button
             type="button"

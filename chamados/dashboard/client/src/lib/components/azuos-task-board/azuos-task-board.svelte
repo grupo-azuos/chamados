@@ -53,7 +53,9 @@
   import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
   import DraggableCard from '$lib/components/azuos-kanban-draggable-card/azuos-kanban-draggable-card.svelte';
   import StageColumn from '$lib/components/azuos-kanban-column/azuos-kanban-column.svelte';
+  import KanbanScroller from '$lib/components/azuos-kanban-scroller/azuos-kanban-scroller.svelte';
   import ProgressBar from '$lib/components/azuos-progress-bar/azuos-progress-bar.svelte';
+  import { fullBleed } from '$lib/hooks/use-full-bleed/use-full-bleed';
   import { cardHueFromHex } from '$lib/utils/card-tone.util';
   import { taskDueBadge, taskPercentage } from '$lib/utils/task-due.util';
   import { columnIdOf, moveOfTaskDrop, type TaskColumn, taskColumnsOf } from '$lib/utils/task-stage.util';
@@ -73,6 +75,10 @@
       tasks: data.tasks.filter((task) => columnIdOf(task) === column.id),
     })),
   );
+
+  /* O quadro vai de onde está até o pé da tela, sem vão embaixo: cada coluna rola por dentro. */
+  const fitToScreen = fullBleed(24, { isHeightFitted: true });
+  const scrollerColumns = $derived(columns.map(({ column }) => ({ id: column.id, title: column.title })));
 
   /** A cor e o ícone da coluna: as fixas no tom delas; a própria, no tom mais perto da cor dela. */
   function lookOf(column: TaskColumn) {
@@ -159,7 +165,10 @@
 
 <section aria-label="Quadro das tarefas" class="flex flex-col gap-3">
   <DragDropProvider {sensors} {plugins} onDragEnd={handleDragEnd}>
-    <div class="flex w-full items-start justify-start gap-4 overflow-x-auto pb-4">
+    <!-- A navegação de lado é a do `KanbanScroller` (setas nas bordas, encaixe por coluna, arrastar
+         o fundo e o indicador de posição), no lugar da barra nativa, que parecia o quadro cortado. -->
+    <div {@attach fitToScreen} data-slot="task-board-frame" class="flex w-full min-h-0 flex-col">
+      <KanbanScroller data={{ columns: scrollerColumns }}>
       {#each columns as { column, tasks } (column.id)}
         {@const look = lookOf(column)}
         {#if column.kind === 'status' && column.status === 'done' && ui?.canManageStages && actions.onNewStage}
@@ -193,6 +202,7 @@
           {/if}
         </StageColumn>
       {/each}
+      </KanbanScroller>
     </div>
 
     <DragOverlay dropAnimation={null}>

@@ -21,11 +21,13 @@
     containerClass,
     cellClass,
     onRowClick,
+    onOpen,
   }: {
     hasFooter?: boolean;
     containerClass?: string;
     cellClass?: string;
     onRowClick?: () => void;
+    onOpen?: () => void;
   } = $props();
 </script>
 
@@ -47,6 +49,13 @@
       <TableCell><TableText data={{ text: 'Placa-mãe com nome comprido' }} ui={{ className: 'max-w-72' }} /></TableCell>
       <TableActionsCell><button type="button">Mais ações</button></TableActionsCell>
     </TableRow>
+    {#if onOpen}
+      <TableRow {onOpen}>
+        <TableCell>Fonte 500 W</TableCell>
+        <TableCell><button type="button">Ver extrato</button></TableCell>
+        <TableActionsCell><button type="button">Ações da fonte</button></TableActionsCell>
+      </TableRow>
+    {/if}
     <TableRow>
       <TableCell><TableText data={{ text: '  ' }} /></TableCell>
       <TableActionsHead />

@@ -6,6 +6,9 @@
   de máquinas vem de fora. Por isso o modal abre no Storybook preenchido, com erro ou enviando — sem
   servidor e sem biblioteca de formulário no meio.
 
+  **A máquina se escolhe num DIÁLOGO DE BUSCA** (`AzuosComputerSearchField`): nome, código e
+  departamento de cada uma, com ↑ ↓ e Enter — o menu suspenso estreito cortava o nome.
+
   **O campo de equipamento à mão só aparece quando nenhuma máquina foi escolhida.** Os dois juntos
   deixariam o registro dizendo duas coisas diferentes sobre o mesmo serviço.
 
@@ -23,6 +26,7 @@
   } from '@template/shared/domain/maintenance.util';
   import { DESCRIPTION_MAX_LENGTH } from '@template/shared/schemas/maintenance.schema';
 
+  import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
   import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
   import { type FormFieldState } from '$lib/types/form-field.type';
 
@@ -34,7 +38,7 @@
     | 'performedByIds'
     | 'performedAt';
 
-  export type MachineOption = { value: string; label: string };
+  export type MachineOption = AzuosComputerSearchOption;
 
   export type AzuosMaintenanceFormDialogProps = {
     data: {
@@ -117,7 +121,7 @@
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
+  import ComputerSearchField from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
   import PersonMultiPickerField from '$lib/components/azuos-person-multi-picker-field/azuos-person-multi-picker-field.svelte';
   import SubmitButton from '$lib/components/azuos-submit-button/azuos-submit-button.svelte';
   import TextAreaField from '$lib/components/azuos-text-area-field/azuos-text-area-field.svelte';
@@ -134,7 +138,6 @@
   const isEdit = $derived(data.mode === 'edit');
   const fields = $derived(data.fields);
 
-  const machineOptions = $derived([OTHER_MACHINE_OPTION, ...data.machines]);
   const isOtherMachine = $derived(fields.computerId.value === '');
   const preventiveHint = $derived(preventiveHintOf(fields.type.value));
 
@@ -168,10 +171,10 @@
             ui={{ icon: Monitor, className: 'mb-1' }}
           />
         </legend>
-        <OptionPicker
-          data={{ value: fields.computerId.value, options: machineOptions }}
-          ui={{ ariaLabel: 'Equipamento', fullWidth: true, searchPlaceholder: 'Buscar máquina…' }}
-          state={{ isDisabled: dialogState.isSubmitting || dialogState.isMachinesLoading }}
+        <ComputerSearchField
+          data={{ value: fields.computerId.value, options: data.machines, extraOption: OTHER_MACHINE_OPTION }}
+          ui={{ ariaLabel: 'Equipamento', dialogTitle: 'Escolher o equipamento', searchPlaceholder: 'Buscar máquina…' }}
+          state={{ isDisabled: dialogState.isSubmitting, isLoading: dialogState.isMachinesLoading }}
           actions={{ onChange: (value: string) => actions.onChange('computerId', value) }}
         />
         {#if dialogState.isMachinesLoading}
@@ -258,7 +261,7 @@
         </legend>
         <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
           <!-- Uma manutenção pode ter mais de um responsável: o campo de VÁRIAS pessoas, com a foto. -->
-          <div class="flex flex-col gap-1.5 sm:col-span-2">
+          <div class="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
             <span class="text-sm font-medium text-muted-foreground">Quem fez</span>
             <PersonMultiPickerField
               data={{
@@ -272,7 +275,7 @@
             />
           </div>
 
-          <div class="flex flex-col gap-1.5">
+          <div class="flex min-w-0 flex-col gap-1.5">
             <span class="text-sm font-medium text-muted-foreground">Data do serviço</span>
             <DatePicker
               name="performedAt"

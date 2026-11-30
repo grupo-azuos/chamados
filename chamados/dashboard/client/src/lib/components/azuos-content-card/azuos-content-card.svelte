@@ -20,6 +20,12 @@
   - O RODAPÉ, separado pelo fio: o rosto (com a foto), quem/quando (`data.footer`), os botões
     próprios (`footerActions`) e a pílula "Abrir" (`data.openLabel`, só desenho).
 
+  AS PARTES FICAM SEMPRE NO MESMO LUGAR no card de registro (o da grade: abre, tem números ou
+  rodapé): o título tem duas linhas reservadas mesmo quando é curto (e corta com "…", com o inteiro
+  no balão), e o código e a linha de apoio ocupam a linha deles também quando vêm `null` — o
+  registro do lado tem, e a fileira de números não pode descer num card e não no outro. `null` é
+  "este registro não tem" (a linha fica, vazia); sem a chave (`undefined`), a linha não existe.
+
   Com `actions.onOpen`, o card inteiro é o botão que abre o registro. Tudo que tem ação própria
   sobe acima dele (`z-20`). O card NÃO se mexe no hover: nem sobe, nem muda a sombra.
 -->
@@ -186,6 +192,13 @@
   const hasStrip = $derived(Boolean(data.status || tags.length || alert || stripEnd));
   const hasFooter = $derived(Boolean(data.footer || footerActions || showsPill));
   const FILL = 'bg-destructive-fill text-on-dark';
+  /* O card de registro (o da grade) reserva o lugar de cada parte; o card de painel e o bloco de
+     conteúdo, não — lá o título é curto e uma linha vazia seria só um vão. */
+  const isRecord = $derived(
+    !data.highlight && Boolean(actions?.onOpen || data.footer || metricList.length > 0 || metrics),
+  );
+  const reservesCode = $derived(isRecord && data.code === null);
+  const reservesMeta = $derived(isRecord && data.meta === null);
 </script>
 
 <CardSurface
@@ -290,7 +303,11 @@
         {#snippet child(props)}
           <h3
             {...props}
-            class="group-data-[selected=true]/card:text-on-card-selected relative z-20 line-clamp-2 w-fit text-sm leading-tight font-semibold break-words"
+            data-slot={`${slot}-title`}
+            class={cn(
+              'group-data-[selected=true]/card:text-on-card-selected relative z-20 line-clamp-2 w-fit text-sm leading-tight font-semibold break-words',
+              isRecord && 'min-h-[2lh]',
+            )}
             onclick={actions?.onOpen}
           >
             {data.title}
@@ -308,9 +325,13 @@
         </a>
       {:else if data.code}
         <span class="text-muted-foreground mt-0.5 truncate font-mono text-xs">{data.code}</span>
+      {:else if reservesCode}
+        <span aria-hidden="true" data-slot={`${slot}-code-space`} class="mt-0.5 h-4"></span>
       {/if}
       {#if data.meta}
         <span class="text-muted-foreground truncate text-xs">{data.meta}</span>
+      {:else if reservesMeta}
+        <span aria-hidden="true" data-slot={`${slot}-meta-space`} class="h-4"></span>
       {/if}
     </div>
     <!-- O menu de três pontinhos mora no canto do cabeçalho, acima do botão do card: o rodapé

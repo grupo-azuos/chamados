@@ -88,7 +88,8 @@
   </TableHeader>
   <TableBody>
     {#each data.items as project (project.id)}
-      <TableRow>
+      <!-- A linha inteira abre o sistema (clique e teclado), não só o nome. -->
+      <TableRow onOpen={() => actions.onOpen(project)}>
         <TableCell>
           <button
             type="button"

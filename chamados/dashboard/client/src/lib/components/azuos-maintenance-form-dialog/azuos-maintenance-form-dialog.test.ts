@@ -149,7 +149,7 @@ describe('AzuosMaintenanceFormDialog', () => {
     expect(screen.getByText('Carregando as máquinas do inventário…')).toBeInTheDocument();
   });
 });
-/** Escolhe uma opção num seletor do projeto: pastilhas quando há poucas opções, lista com busca quando há muitas. */
+/** Escolhe uma opção num seletor do projeto: pastilhas quando há poucas opções, lista com busca quando há muitas, diálogo de busca para o equipamento. */
 async function choose(label: string, option: string) {
   const group = screen.queryByRole('group', { name: label });
   if (group) {
@@ -157,8 +157,9 @@ async function choose(label: string, option: string) {
     return;
   }
   await userEvent.click(screen.getByRole('button', { name: label }));
+  /* O equipamento abre o diálogo de busca; os outros, o balão. */
   const popup = await waitFor(() => {
-    const open = [...document.querySelectorAll('[data-slot="popover-content"]')].at(-1);
+    const open = [...document.querySelectorAll('[data-slot="popover-content"], [role="dialog"]')].at(-1);
     expect(open).toBeTruthy();
     return open as HTMLElement;
   });

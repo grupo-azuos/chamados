@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import RoleListView, {
   groupRolesByPerson,
+  personRoleLabel,
   roleTone,
   type AzuosRoleListViewProps,
 } from './azuos-role-list-view.svelte';
@@ -437,5 +438,36 @@ describe('AzuosRoleListView — the person card', () => {
 
     const cards = document.querySelector('[data-slot="role-cards-mobile"]') as HTMLElement;
     expect(within(cards).queryByRole('button', { name: /^Ações de / })).toBeNull();
+  });
+});
+
+describe('AzuosRoleListView — o papel debaixo do nome', () => {
+  // feliz
+  /* Debaixo do nome vai o PAPEL da pessoa no sistema, na tabela e no card — e não o UUID. */
+  it('shows the role of the person under the name, in the table and in the card', () => {
+    renderView({
+      data: {
+        roles: mockRoles,
+        users: [{ id: 'usr_1', name: 'Vinicius', email: 'vinicius@empresa.com.br', role: 'admin' }],
+        total: 2,
+        filter: { search: '', context: '' },
+      },
+    });
+
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Administrador')).toBeInTheDocument();
+    expect(within(table).queryByText('usr_1')).toBeNull();
+    const cards = document.querySelector('[data-slot="role-cards-mobile"]') as HTMLElement;
+    expect(within(cards).getByText('Administrador · vinicius@empresa.com.br')).toBeInTheDocument();
+    expect(within(cards).queryByText('ID: usr_1')).toBeNull();
+  });
+
+  // triste
+  /* Dono e gestor da operação respondem como Gestor; papel desconhecido ou vazio é Usuário. */
+  it('reads the owner as a manager and an unknown or empty role as a plain user', () => {
+    expect(personRoleLabel('owner')).toBe('Gestor');
+    expect(personRoleLabel('operations_manager')).toBe('Gestor');
+    expect(personRoleLabel('bot')).toBe('Usuário');
+    expect(personRoleLabel(null)).toBe('Usuário');
   });
 });

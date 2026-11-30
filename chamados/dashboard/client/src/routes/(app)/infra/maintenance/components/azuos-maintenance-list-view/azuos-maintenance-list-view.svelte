@@ -397,7 +397,8 @@
         </TableHeader>
         <TableBody>
           {#each data.maintenances as maintenance (maintenance.id)}
-            <TableRow class="align-top">
+            <!-- A linha inteira abre a manutenção, como o card. -->
+            <TableRow class="align-top" onOpen={() => actions.onEdit(maintenance)}>
               <TableCell class="text-ink-500 whitespace-nowrap text-xs">
                 {formatDate(maintenance.performedAt)}
               </TableCell>
