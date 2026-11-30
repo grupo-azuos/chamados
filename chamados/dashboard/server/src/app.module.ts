@@ -28,6 +28,7 @@ import { DashboardBoardsModule } from './modules/dashboard-boards/dashboard-boar
 import { HistoryModule } from './modules/history/history.module';
 import { HolidaysModule } from './modules/holidays/holidays.module';
 import { HealthModule } from './modules/health/health.module';
+import { NotificationCatalogModule } from './modules/notification-catalog/notification-catalog.module';
 import { MaintenancesModule } from './modules/maintenances/maintenances.module';
 import { NetworkModule } from './modules/network/network.module';
 import { InventoryItemsModule } from './modules/inventory-items/inventory-items.module';
@@ -88,6 +89,8 @@ const CLIENT_DIST = join(__dirname, '..', '..', 'client', 'dist');
     WhatsappModule,
     WhatsappIntakeModule,
     HealthModule,
+    /* A rota de MÁQUINA do admin-console: o que este sistema notifica. */
+    NotificationCatalogModule,
     DepartmentsModule,
     TicketsModule,
     ComputersModule,

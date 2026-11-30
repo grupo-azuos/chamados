@@ -2,7 +2,7 @@ import { type Request, type Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 
 import { type Env } from '../config/env.schema';
-import { AuthenticationMiddleware } from './authentication.middleware';
+import { AuthenticationMiddleware, INTERNAL_PATH_PREFIX } from './authentication.middleware';
 import { MOCK_IDENTITY, type IdentityProvider } from './identity.provider';
 import { type RequestUser } from './request-user.type';
 
@@ -25,8 +25,11 @@ function setup(env: Partial<Env>) {
     { NODE_ENV: 'development', ...env } as Env,
   );
 
-  async function run(headers: Record<string, string>): Promise<RequestUser | undefined> {
-    const request = { headers } as unknown as Request & { user?: RequestUser };
+  async function run(
+    headers: Record<string, string>,
+    originalUrl = '/api/v1/tickets',
+  ): Promise<RequestUser | undefined> {
+    const request = { headers, originalUrl } as unknown as Request & { user?: RequestUser };
     await middleware.use(request, {} as Response, vi.fn());
 
     return request.user;
@@ -65,5 +68,32 @@ describe('AuthenticationMiddleware', () => {
 
     expect(await run(partial)).toBeUndefined();
     expect(resolve).not.toHaveBeenCalled();
+  });
+
+  describe('the admin-console machine routes', () => {
+    // feliz
+    it('lets /api/v1/internal/* through without a person, not even the mock or sent headers', async () => {
+      const { run, resolve } = setup({ USER_MOCK: 'true' });
+
+      expect(await run(HEADERS, `${INTERNAL_PATH_PREFIX}notification-catalog?x=1`)).toBeUndefined();
+      expect(await run({}, `${INTERNAL_PATH_PREFIX}notification-catalog`)).toBeUndefined();
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    // triste
+    it('does not exempt look-alike paths that could land on another route', async () => {
+      const { run } = setup({ USER_MOCK: 'true' });
+      const paths = [
+        '/api/v1/internal',
+        '/api/v1/internal/../tickets',
+        '/api/v1/internal/%2e%2e/tickets',
+        '/api/v1/internal//tickets',
+        '/api/v1/internals/catalog',
+      ];
+
+      for (const path of paths) {
+        expect((await run({}, path))?.email).toBe(MOCK_IDENTITY.email);
+      }
+    });
   });
 });
