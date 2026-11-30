@@ -43,6 +43,7 @@
       isRestoring?: boolean;
       error: string | null;
       actionError?: string | null;
+      canRegister?: boolean;
     };
     actions: DataViewActions & {
       onRetry: () => void;
@@ -50,6 +51,7 @@
       onAskRestore: (computer: Computer) => void;
       onCancelRestore: () => void;
       onConfirmRestore: () => void;
+      onRegister?: () => void;
     };
   };
 
@@ -117,6 +119,8 @@
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import UserCheck from '@lucide/svelte/icons/user-check';
   import Wrench from '@lucide/svelte/icons/wrench';
+  import Plus from '@lucide/svelte/icons/plus';
+  import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
 
   import ActionMenu from '$lib/components/azuos-action-menu/azuos-action-menu.svelte';
   import ConfirmDialog from '$lib/components/azuos-confirm-dialog/azuos-confirm-dialog.svelte';
@@ -186,6 +190,16 @@
   }}
   {actions}
 >
+  {#snippet headerActions()}
+    {#if viewState.canRegister}
+      <ActionButton data={{ label: 'Cadastrar descarte' }} ui={{ icon: Plus }} actions={{ onClick: actions.onRegister }} />
+    {/if}
+  {/snippet}
+  {#snippet emptyAction()}
+    {#if viewState.canRegister}
+      <ActionButton data={{ label: 'Cadastrar descarte' }} ui={{ icon: Plus }} actions={{ onClick: actions.onRegister }} />
+    {/if}
+  {/snippet}
   {#snippet notice()}
     <!-- A falha de uma AÇÃO fica na tela, em vermelho, até resolver (CONTRIBUTING §15). -->
     {#if viewState.actionError}

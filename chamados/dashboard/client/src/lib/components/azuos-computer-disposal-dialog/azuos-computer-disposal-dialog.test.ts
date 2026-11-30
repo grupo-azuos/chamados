@@ -63,3 +63,40 @@ describe('AzuosComputerDisposalDialog', () => {
     );
   });
 });
+
+describe('registering from the disposal list', () => {
+  const computers = [{ value: '9', label: 'Máquina da recepção', code: 'RECEP-09' }];
+
+  // feliz
+  it('searches the machine and submits it with the reason', async () => {
+    const onConfirm = vi.fn();
+    render(ComputerDisposalDialog, {
+      data: { computers },
+      state: { isOpen: true },
+      actions: { onConfirm, onCancel: vi.fn() },
+    });
+    await userEvent.click(screen.getByRole('combobox', { name: 'Máquina para descarte' }));
+    await userEvent.click(await screen.findByRole('option', { name: /Máquina da recepção/ }));
+    await userEvent.type(screen.getByLabelText('Motivo'), 'Placa sem conserto');
+    await userEvent.click(screen.getByRole('button', { name: 'Descartar máquina' }));
+    expect(onConfirm).toHaveBeenCalledWith({
+      computerId: 9,
+      type: 'defect',
+      reason: 'Placa sem conserto',
+    });
+  });
+
+  // triste
+  it('requires a machine instead of sending an incomplete disposal', async () => {
+    const onConfirm = vi.fn();
+    render(ComputerDisposalDialog, {
+      data: { computers },
+      state: { isOpen: true },
+      actions: { onConfirm, onCancel: vi.fn() },
+    });
+    await userEvent.type(screen.getByLabelText('Motivo'), 'Sem conserto');
+    await userEvent.click(screen.getByRole('button', { name: 'Descartar máquina' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Escolha a máquina para descartar');
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
