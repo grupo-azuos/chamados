@@ -89,3 +89,29 @@ describe('the internal panel shell', () => {
     expect(menuLinks().some((href) => href.startsWith('/system/'))).toBe(false);
   });
 });
+
+describe('the bell of the internal panel', () => {
+  beforeEach(() => {
+    useAreaContextModel().actions.onContextChange('infra');
+    navigateTo('/infra/tickets');
+  });
+
+  // feliz
+  it('puts the bell of the logged-in person in the shell, once for every module', () => {
+    renderLayout();
+    const bell = screen.getByRole('button', { name: /^Notificações/ });
+
+    navigateTo('/maintenance/inventory');
+    flushSync();
+
+    expect(screen.getByRole('button', { name: /^Notificações/ })).toBe(bell);
+  });
+
+  // triste
+  /* A API fora do ar: o sininho fica, sem número — o resto da casca segue funcionando. */
+  it('keeps the bell without a badge when the notifications cannot be read', () => {
+    renderLayout();
+
+    expect(screen.getByRole('button', { name: 'Notificações' })).toBeInTheDocument();
+  });
+});
