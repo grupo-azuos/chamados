@@ -141,6 +141,11 @@ export type DataViewOptions = {
    * SERVIDOR (a fila que pagina lá, a busca da lista cortada). A lista continua recortada aqui.
    */
   onChange?: (view: DataViewState) => void;
+  /**
+   * O card com que a tela ABRE, vindo do endereço (o "Sem estoque" do Painel leva a
+   * `?outOfStockOnly=true`). É o ponto de partida daquela visita: não se guarda.
+   */
+  initialCardKey?: string | null;
   persist?: {
     /** O nome da tela na chave do armazenamento. Estável: renomear faz todo mundo perder o salvo. */
     screen: string;
@@ -157,7 +162,12 @@ export function useDataView<TRow>(
   const saved = savedValuesStore(options);
   const opened = saved ? withSavedValues(config, get(saved)) : config;
 
-  let view = $state<DataViewState>(initialStateOf(opened));
+  let view = $state<DataViewState>({
+    ...initialStateOf(opened),
+    cardKey: config.cards.some((card) => card.key === options.initialCardKey)
+      ? (options.initialCardKey ?? null)
+      : null,
+  });
   let requestedPage = $state(1);
   let visibleCount = $state(DATA_VIEW_SCROLL_STEP);
 
@@ -472,4 +482,50 @@ export function serverSearchOf(input: {
   if (!input.isTruncated && input.current === '') return '';
 
   return longestSearchTerm(input.search);
+}
+
+/** O que a tela de dados precisa saber da consulta da lista (a de qualquer `createQuery`). */
+export type DataViewQueryLike<TRow> = {
+  isPending: boolean;
+  isSuccess: boolean;
+  isRefetching: boolean;
+  error: unknown;
+  data: { items: TRow[]; total: number } | undefined;
+};
+
+/** Os estados de toda tela de dados, a partir da consulta e do recorte. */
+export type DataViewListState = {
+  isLoading: boolean;
+  isRefetching: boolean;
+  /** Não existe registro nenhum: o próximo passo é cadastrar. */
+  isEmpty: boolean;
+  /** Existem registros, mas os recortes esconderam todos: o próximo passo é limpar. */
+  isFilteredOut: boolean;
+  /** Algum recorte está valendo (inclusive o que foi ao servidor). */
+  hasFilter: boolean;
+  /** Veio menos do que existe: a tela avisa, nunca corta calada. */
+  isTruncated: boolean;
+};
+
+/**
+ * Vazio só é vazio DEPOIS que a consulta terminou — "nenhum registro" durante o carregamento faz a
+ * pessoa achar que os dados sumiram. Com recorte (na tela ou no servidor), a lista vazia é "nada
+ * casou", e não "não há registro".
+ */
+export function dataViewListStateOf<TRow>(input: {
+  query: Omit<DataViewQueryLike<TRow>, 'error'>;
+  filteredCount: number;
+  hasFilter: boolean;
+}): DataViewListState {
+  const fetched = input.query.data?.items.length ?? 0;
+  const isSettled = input.query.isSuccess;
+
+  return {
+    isLoading: input.query.isPending,
+    isRefetching: input.query.isRefetching,
+    isEmpty: isSettled && fetched === 0 && !input.hasFilter,
+    isFilteredOut: isSettled && input.filteredCount === 0 && (fetched > 0 || input.hasFilter),
+    hasFilter: input.hasFilter,
+    isTruncated: (input.query.data?.total ?? 0) > fetched,
+  };
 }
