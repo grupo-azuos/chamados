@@ -4,6 +4,8 @@
   import { page } from '$app/state';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import NotificationBell from '$lib/components/azuos-notification-bell/azuos-notification-bell.svelte';
+  import NotificationDialog from '$lib/components/azuos-notification-dialog/azuos-notification-dialog.svelte';
+  import Toaster from '$lib/components/azuos-toaster/azuos-toaster.svelte';
   import { useMyProfileModel } from '$lib/hooks/use-my-profile/use-my-profile.svelte';
   import { useNotificationCenterModel } from '$lib/hooks/use-notification-center/use-notification-center.svelte';
   import { useSupportShellModel } from '$lib/hooks/use-support-shell/use-support-shell.svelte';
@@ -22,7 +24,10 @@
   const profile = useMyProfileModel({ user: untrack(() => data.user) });
   const shell = useSupportShellModel();
   /* O sininho também na Central: quem abriu e os vinculados são avisados do andamento. */
-  const notifications = useNotificationCenterModel();
+  const notifications = useNotificationCenterModel({
+    userId: untrack(() => data.user?.id ?? ''),
+    historyHref: '/support/profile?notifications=all#profile-notifications',
+  });
 </script>
 
 {#snippet bell()}
@@ -49,4 +54,15 @@
   {/if}
 
   {@render children()}
+
+  <NotificationDialog
+    data={{ items: notifications.data.dialogItems }}
+    state={{ isOpen: notifications.state.isDialogOpen }}
+    actions={{
+      onOpen: notifications.actions.onOpen,
+      onMarkRead: notifications.actions.onMarkRead,
+      onClose: notifications.actions.onCloseDialog,
+    }}
+  />
+  <Toaster />
 </div>

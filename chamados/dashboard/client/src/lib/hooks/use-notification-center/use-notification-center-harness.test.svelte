@@ -6,12 +6,16 @@
   type NotificationCenterModel = ReturnType<typeof useNotificationCenterModel>;
 
   /** Mesmo apoio dos demais view-models: o model precisa de um componente para existir. */
-  let { onReady }: { onReady: (model: NotificationCenterModel) => void } = $props();
-
-  setQueryClientContext(
-    new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }),
-  );
+  let {
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    }),
+    onReady,
+  }: { queryClient?: QueryClient; onReady: (model: NotificationCenterModel) => void } = $props();
 
   // svelte-ignore state_referenced_locally
-  onReady(useNotificationCenterModel());
+  setQueryClientContext(queryClient);
+
+  // svelte-ignore state_referenced_locally
+  onReady(useNotificationCenterModel({ userId: 'u-ana', historyHref: '/profile?notifications=all' }));
 </script>
