@@ -1,13 +1,12 @@
 import { boardDrillSchema, drillParam } from '@template/shared/schemas/board-drill.schema';
 import { type InventoryItem } from '@template/shared/schemas/inventory-item.schema';
 import { render, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '$lib/api/http-client';
 import Harness from './use-inventory-list-harness.test.svelte';
-import {
-  type InventoryListModel,
-} from './use-inventory-list.svelte';
+import { type InventoryListModel } from './use-inventory-list.svelte';
 
 vi.mock('$lib/api/inventory-items.api', () => ({
   inventoryItemsApi: { list: vi.fn(), remove: vi.fn() },
@@ -22,10 +21,18 @@ vi.mock('$app/state', () => ({
     get url() {
       return new URL(`http://localhost/maintenance/inventory${address.search}`);
     },
+    data: {},
   },
 }));
 
-const DRILL = boardDrillSchema.parse({ source: 'inventoryItems', groupBy: 'category', filterId: null, key: 'chair', label: 'Cadeira', title: 'Produtos por categoria' });
+const DRILL = boardDrillSchema.parse({
+  source: 'inventoryItems',
+  groupBy: 'category',
+  filterId: null,
+  key: 'chair',
+  label: 'Cadeira',
+  title: 'Produtos por categoria',
+});
 
 function openFromBoard() {
   address.search = `?drill=${encodeURIComponent(drillParam(DRILL))}`;
@@ -65,7 +72,6 @@ function mountModel(): InventoryListModel {
   return model;
 }
 
-
 beforeEach(() => {
   vi.mocked(inventoryItemsApi.list)
     .mockReset()
@@ -79,34 +85,54 @@ describe('useInventoryListModel', () => {
     const model = mountModel();
 
     await waitFor(() => expect(model.data.items).toHaveLength(1));
-    expect(model.data.total).toBe(1);
+    expect(model.data.visibleItems).toHaveLength(1);
     expect(model.state.isEmpty).toBe(false);
   });
 
-  it('asks the API again with the search that was typed', async () => {
+  it('filters on screen by the search, the category and the cards, without asking the API again', async () => {
+    vi.mocked(inventoryItemsApi.list).mockResolvedValue(
+      page([item(), item({ id: 2, name: 'Café', category: 'pantry', photoUrl: null })]),
+    );
     const model = mountModel();
-    await waitFor(() => expect(inventoryItemsApi.list).toHaveBeenCalled());
+    await waitFor(() => expect(model.data.items).toHaveLength(2));
 
-    model.actions.onSearchChange('café');
+    model.actions.onFeaturedChange('pantry');
+    flushSync();
+    expect(model.data.items.map((row) => row.id)).toEqual([2]);
+
+    model.actions.onFeaturedChange('');
+    model.actions.onCardToggle('without-photo');
+    model.actions.onSearchChange('cafe');
+    flushSync();
+    expect(model.data.items.map((row) => row.id)).toEqual([2]);
+    expect(inventoryItemsApi.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('also searches the server when the list came cut', async () => {
+    vi.mocked(inventoryItemsApi.list).mockResolvedValue(page([item()], 900));
+    const model = mountModel();
+    await waitFor(() => expect(model.state.isTruncated).toBe(true));
+
+    model.actions.onSearchChange('cadeira giratoria');
+    flushSync();
 
     await waitFor(() =>
-      expect(inventoryItemsApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ search: 'café' }),
+      expect(inventoryItemsApi.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'giratoria' }),
       ),
     );
   });
 
-  it('filters by category', async () => {
+  it('offers the people and the departments of the list in the filters', async () => {
+    vi.mocked(inventoryItemsApi.list).mockResolvedValue(
+      page([item({ userId: 'u-ana', userName: 'Ana', department: 'TI' }), item({ id: 2 })]),
+    );
     const model = mountModel();
-    await waitFor(() => expect(inventoryItemsApi.list).toHaveBeenCalled());
-
-    model.actions.onCategoryChange('pantry');
 
     await waitFor(() =>
-      expect(inventoryItemsApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ category: 'pantry' }),
-      ),
+      expect(model.data.people).toEqual([{ id: 'u-ana', name: 'Ana', photo: null }]),
     );
+    expect(model.data.departments).toEqual(['TI']);
   });
 
   /* Excluir é irreversível: primeiro a pergunta, só depois a chamada. */
@@ -142,20 +168,6 @@ describe('useInventoryListModel', () => {
     expect(model.state.isEmpty).toBe(false);
   });
 
-  /* "Sem foto" é filtrado no SQL: a tela pede ao servidor, não corta o que veio. */
-  it('asks the server for the products without a photo', async () => {
-    const model = mountModel();
-    await waitFor(() => expect(inventoryItemsApi.list).toHaveBeenCalled());
-
-    model.actions.onWithoutPhotoOnlyChange(true);
-
-    await waitFor(() =>
-      expect(inventoryItemsApi.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({ withoutPhotoOnly: true }),
-      ),
-    );
-  });
-
   it('separates empty from hidden by a filter', async () => {
     vi.mocked(inventoryItemsApi.list).mockResolvedValue(page([]));
     const model = mountModel();
@@ -163,10 +175,14 @@ describe('useInventoryListModel', () => {
     await waitFor(() => expect(model.state.isEmpty).toBe(true));
     expect(model.state.isFilteredOut).toBe(false);
 
-    model.actions.onCategoryChange('pantry');
+    vi.mocked(inventoryItemsApi.list).mockResolvedValue(page([item()]));
+    const filtered = mountModel();
+    await waitFor(() => expect(filtered.data.items).toHaveLength(1));
+    filtered.actions.onFeaturedChange('pantry');
+    flushSync();
 
-    await waitFor(() => expect(model.state.isFilteredOut).toBe(true));
-    expect(model.state.isEmpty).toBe(false);
+    expect(filtered.state.isFilteredOut).toBe(true);
+    expect(filtered.state.isEmpty).toBe(false);
   });
 
   it('shows the reason when the list fails', async () => {
@@ -235,7 +251,9 @@ describe('with a board cut', () => {
     const model = mountModel();
 
     await waitFor(() => expect(inventoryItemsApi.list).toHaveBeenCalled());
-    expect(vi.mocked(inventoryItemsApi.list).mock.calls[0]?.[0]).toMatchObject({ drill: undefined });
+    expect(vi.mocked(inventoryItemsApi.list).mock.calls[0]?.[0]).toMatchObject({
+      drill: undefined,
+    });
     expect(model.data.drillBanner).toBeNull();
   });
 });
