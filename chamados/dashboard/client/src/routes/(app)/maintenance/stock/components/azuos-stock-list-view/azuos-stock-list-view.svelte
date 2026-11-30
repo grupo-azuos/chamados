@@ -78,23 +78,43 @@
   import ArrowDownLeft from '@lucide/svelte/icons/arrow-down-left';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import Package from '@lucide/svelte/icons/package';
+  import SearchX from '@lucide/svelte/icons/search-x';
 
-  import PaginationBar from '$lib/components/azuos-pagination-bar/azuos-pagination-bar.svelte';
-  import { useCardPage } from '$lib/hooks/use-card-page/use-card-page.svelte';
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import ActionMenu from '$lib/components/azuos-action-menu/azuos-action-menu.svelte';
+  import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
   import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
+  import CollapsibleFilters from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
+  import ListToolbar from '$lib/components/azuos-list-toolbar/azuos-list-toolbar.svelte';
+  import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
+  import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
+  import {
+    Table,
+    TableActionsCell,
+    TableActionsHead,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+    TableText,
+  } from '$lib/components/azuos-table/azuos-table';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
   import TicketStockLinks from '$lib/components/azuos-ticket-stock-links/azuos-ticket-stock-links.svelte';
-  import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
-    import { inventoryCategoryIconOf } from '$lib/utils/record-icon.util';
+  import { useCardPage } from '$lib/hooks/use-card-page/use-card-page.svelte';
+  import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
+  import { cn } from '$lib/utils/cn';
+  import { inventoryCategoryIconOf } from '$lib/utils/record-icon.util';
 
   let { data, state: listState, actions }: AzuosStockListViewProps = $props();
-  /* A grade de cards pagina no navegador: a lista chega inteira (até o teto da consulta). */
+  /* A grade de cards pagina no navegador: a lista chega inteira (até o teto da consulta). A
+     tabela rola inteira (padrão do grupo). */
   const cardPage = useCardPage(() => data.groups);
+  const tableView = useTableViewModel();
 
   const hasActiveFilter = $derived(
     data.filter.search.trim() !== '' || data.filter.category !== '' || data.filter.outOfStockOnly,
@@ -112,6 +132,26 @@
 
     return [inventoryCategoryLabel(group.category), where].filter(Boolean).join(' · ');
   }
+
+  /* Na linha da tabela, Entrada e Saída moram no menu de três pontinhos (nunca botões
+     enfileirados). Sem estoque não há o que tirar: a Saída nem aparece. */
+  function menuOf(group: StockGroup) {
+    return {
+      label: `Movimentar ${group.name}`,
+      items: [
+        { id: 'in', label: 'Entrada', icon: ArrowDownLeft },
+        ...(group.balance > 0 ? [{ id: 'out', label: 'Saída', icon: ArrowUpRight }] : []),
+      ],
+    };
+  }
+
+  function selectMenu(group: StockGroup, id: string) {
+    if (id === 'out') {
+      actions.onExit(group);
+      return;
+    }
+    actions.onEntry(group);
+  }
 </script>
 
 <div class="flex w-full flex-col gap-6">
@@ -122,55 +162,64 @@
     }}
   />
 
-  <ContentCard data={{ label: '', title: '' }}>
-{#snippet body()}
-<div class="flex flex-col gap-3 p-4">
-    <TextField
-      data={{
-        label: 'Buscar',
-        name: 'search',
-        value: data.filter.search,
-        placeholder: 'Nome do produto, onde fica ou código de patrimônio',
-      }}
-      actions={{ onChange: actions.onSearchChange }}
-    />
-
-    <div class="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-x-4">
-      <FilterField data={{ label: 'Categoria' }}>
-        <OptionPicker
-          data={{ value: data.filter.category, options: CATEGORY_FILTER_OPTIONS }}
-          ui={{ ariaLabel: 'Filtrar por categoria', allLabel: 'Todas as categorias' }}
-          actions={{
-            onChange: (value: string) => actions.onCategoryChange(value as InventoryCategory | ''),
-          }}
-        />
-      </FilterField>
-
-      <!-- A lista de compras da semana: só o que zerou. -->
-      <FilterField data={{ label: 'Estoque' }}>
-        <OptionPicker
+  <!-- O cartão de filtros do grupo (o de Empresas do paralegal): a busca à vista, com o filtro principal; o resto atrás do "Filtros".
+       "Limpar filtros" só aparece quando há o que limpar; quando o filtro escondeu tudo,
+       quem o oferece é o aviso de lista vazia — dois botões iguais só confundem. -->
+  <div class="flex flex-col gap-3">
+    <CollapsibleFilters
+      data={{ label: 'Filtros do saldo', activeCount: data.filter.outOfStockOnly ? 1 : 0 }}
+      state={{ hasFilter: hasActiveFilter && !listState.isFilteredOut }}
+      actions={{ onClear: actions.onClearFilters }}
+    >
+      {#snippet primary()}
+        <TextField
           data={{
-            value: data.filter.outOfStockOnly ? 'empty' : '',
-            options: [{ value: 'empty', label: outOfStockLabel }],
+            label: 'Buscar',
+            name: 'search',
+            value: data.filter.search,
+            placeholder: 'Nome do produto, onde fica ou código de patrimônio',
           }}
-          ui={{ ariaLabel: 'Filtrar por estoque', allLabel: 'Todos' }}
-          actions={{
-            onChange: (value: string) => actions.onOutOfStockOnlyChange(value === 'empty'),
-          }}
+          actions={{ onChange: actions.onSearchChange }}
         />
-      </FilterField>
-
-      {#if hasActiveFilter}
-        <ActionButton
-          data={{ label: 'Limpar filtros' }}
-          ui={{ variant: 'ghost', size: 'lg' }}
-          actions={{ onClick: actions.onClearFilters }}
-        />
-      {/if}
-    </div>
+        <FilterField ui={{ className: 'sm:w-full' }} data={{ label: 'Categoria' }}>
+          <OptionPicker
+            data={{ value: data.filter.category, options: CATEGORY_FILTER_OPTIONS }}
+            ui={{ ariaLabel: 'Filtrar por categoria', allLabel: 'Todas as categorias' }}
+            actions={{
+              onChange: (value: string) => actions.onCategoryChange(value as InventoryCategory | ''),
+            }}
+          />
+        </FilterField>
+      {/snippet}
+      <div class="grid grid-cols-1 items-end gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <FilterField ui={{ className: 'sm:w-full' }} data={{ label: 'Estoque' }}>
+          <OptionPicker
+            data={{
+              value: data.filter.outOfStockOnly ? 'empty' : '',
+              options: [{ value: 'empty', label: outOfStockLabel }],
+            }}
+            ui={{ ariaLabel: 'Filtrar por estoque', allLabel: 'Todos' }}
+            actions={{
+              onChange: (value: string) => actions.onOutOfStockOnlyChange(value === 'empty'),
+            }}
+          />
+        </FilterField>
+      </div>
+    </CollapsibleFilters>
   </div>
-{/snippet}
-</ContentCard>
+
+  <!-- A barra da lista: cards ou tabela à esquerda; à direita as páginas (cards) ou a contagem
+       (tabela, que rola inteira). Carregando, vazia ou com erro, não há lista para contar. -->
+  {#if !listState.isLoading && !listState.error && !listState.isEmpty}
+    <ListToolbar
+      data={{
+        scroll: { loaded: data.groups.length, totalItems: data.total },
+        pages: { page: cardPage.page, pageSize: cardPage.pageSize, totalItems: cardPage.total },
+        noun: ['produto', 'produtos'],
+      }}
+      actions={{ onPageChange: cardPage.actions.onPageChange }}
+    />
+  {/if}
 
   <!-- Os estados vêm PRIMEIRO, e cada um encerra a leitura (CONTRIBUTING §2). -->
   {#if listState.error}
@@ -180,7 +229,17 @@
       actions={{ onRetry: actions.onRetry }}
     />
   {:else if listState.isLoading}
-    <p class="text-muted-foreground p-6 text-center text-sm">Carregando o depósito…</p>
+    <!-- O esqueleto tem a FORMA da grade: sem isso, a tela pula quando o conteúdo chega. -->
+    <div class="card-grid" aria-busy="true" aria-label="Carregando o depósito" role="status">
+      {#each Array.from({ length: 6 }, (_, index) => index) as index (index)}
+        <div class="bg-card shadow-card rounded-surface flex flex-col gap-3 p-4">
+          <Skeleton class="h-3 w-1/4" />
+          <Skeleton class="h-4 w-2/3" />
+          <Skeleton class="h-10 w-full" />
+          <Skeleton class="mt-4 h-6 w-1/2" />
+        </div>
+      {/each}
+    </div>
   {:else if listState.isEmpty}
     <!-- Depósito vazio é inventário vazio: o produto nasce lá, e só depois ganha estoque. -->
     <EmptyState
@@ -198,7 +257,7 @@
         title: 'Nenhum produto com esse filtro',
         description: 'Tente outra categoria, ou limpe o filtro para ver tudo.',
       }}
-      ui={{ icon: Package }}
+      ui={{ icon: SearchX }}
     >
       <ActionButton
         data={{ label: 'Limpar filtros' }}
@@ -207,15 +266,11 @@
       />
     </EmptyState>
   {:else}
-    <section class="flex flex-col gap-3">
-      <p class="text-muted-foreground text-xs">
-        {data.total}
-        {data.total === 1 ? 'produto' : 'produtos'}
-      </p>
+    <section class="flex flex-col gap-3" aria-label="Saldo do depósito">
 
-      <!-- A grade padrão de cards (`card-grid`). O depósito não tem ficha: o cartão não abre nada,
-           e as ações (Entrada, Saída) moram no rodapé. -->
-      <div class="card-grid" data-slot="stock-cards">
+      <!-- 1. Cards: sempre no estreito (< xl), ou quando a pessoa pediu cards. O depósito não tem
+           ficha: o cartão não abre nada, e as ações (Entrada, Saída) moram no rodapé. -->
+      <div class={cn('card-grid', !tableView.forceCards && 'xl:hidden')} data-slot="stock-cards">
         {#each cardPage.items as item (item.key)}
           <ContentCard
             data={{
@@ -269,21 +324,78 @@
           </ContentCard>
         {/each}
       </div>
-      <!-- A grade de cards pagina (a tabela rola inteira): doze por página, sem buraco na última
-           fileira. A barra só aparece quando há mais de uma página. -->
-      {#if cardPage.total > cardPage.pageSize}
-        <div class="flex justify-center">
-          <PaginationBar
-            data={{
-              page: cardPage.page,
-              pageSize: cardPage.pageSize,
-              total: cardPage.total,
-              noun: ['produto', 'produtos'],
-            }}
-            actions={{ onPageChange: cardPage.actions.onPageChange }}
-          />
-        </div>
-      {/if}
+    <!-- No pé dos cards, a mesma barra de páginas: quem chegou ao último card troca de página
+         sem rolar de volta. Na tabela, que rola inteira, ela não aparece. -->
+    <ListToolbar
+      data={{
+        scroll: { loaded: data.groups.length, totalItems: data.total },
+        pages: { page: cardPage.page, pageSize: cardPage.pageSize, totalItems: cardPage.total },
+        noun: ['produto', 'produtos'],
+      }}
+      ui={{ position: 'bottom' }}
+      actions={{ onPageChange: cardPage.actions.onPageChange }}
+    />
+
+      <!-- 2. Tabela: só quando a tela cabe (>= xl) E a pessoa não preferiu cards. Rola inteira. -->
+      <div
+        class={cn('overflow-x-auto', tableView.forceCards ? 'hidden' : 'hidden xl:block')}
+        data-slot="stock-table"
+      >
+        <Table class="min-w-[820px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Produto</TableHead>
+              <TableHead>Categoria e lugar</TableHead>
+              <TableHead>Saldo</TableHead>
+              <TableHead>Chamados</TableHead>
+              <TableActionsHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {#each data.groups as group (group.key)}
+              <TableRow class="align-top">
+                <TableCell>
+                  <!-- O nome numa linha só, cortado com "…" no teto da coluna (o inteiro no balão). -->
+                  <span class="text-foreground block font-medium">
+                    <TableText data={{ text: group.name }} ui={{ className: 'max-w-72' }} />
+                  </span>
+                  {#if group.items.length === 1 && group.items[0]!.code}
+                    <span class="text-muted-foreground block font-mono text-xs">{group.items[0]!.code}</span>
+                  {/if}
+                </TableCell>
+                <TableCell class="text-muted-foreground">
+                  <TableText data={{ text: detailOf(group) }} ui={{ className: 'max-w-48' }} />
+                </TableCell>
+                <TableCell>
+                  <span class="flex items-center gap-2">
+                    <span class="text-foreground font-semibold tabular-nums">{group.balance}</span>
+                    <span class="text-muted-foreground text-xs">{inventoryUnitLabel(group.unit)}</span>
+                    {#if group.balance === 0}
+                      <StatusBadge data={{ label: 'Sem estoque' }} ui={{ tone: 'danger', size: 'sm' }} />
+                    {/if}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <TicketStockLinks
+                    data={{
+                      links: group.ticketLinks,
+                      balance: group.balance,
+                      ticketsPath: '/maintenance/tickets',
+                    }}
+                  />
+                </TableCell>
+                <TableActionsCell>
+                  <ActionMenu
+                    data={menuOf(group)}
+                    ui={{ isIconOnly: true }}
+                    actions={{ onSelect: (id) => selectMenu(group, id) }}
+                  />
+                </TableActionsCell>
+              </TableRow>
+            {/each}
+          </TableBody>
+        </Table>
+      </div>
 
       {#if listState.isTruncated}
         <p class="text-muted-foreground text-xs">

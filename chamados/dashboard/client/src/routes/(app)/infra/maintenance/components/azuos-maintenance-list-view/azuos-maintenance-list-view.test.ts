@@ -5,8 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import MaintenanceListView, {
   machineLabelOf,
+  performerOf,
   performersOf,
   performersTitleOf,
+  placeLineOf,
   placeOf,
   type MaintenanceListFilter,
 } from './azuos-maintenance-list-view.svelte';
@@ -152,7 +154,50 @@ describe('performersOf', () => {
 
     const faces = container.querySelector('[data-slot$="-people"]');
     expect(faces?.querySelectorAll('[data-slot="avatar"]')).toHaveLength(2);
-    expect(screen.getByText('Wellington Queiroz e mais 1')).toBeInTheDocument();
+    expect(screen.getAllByText('Wellington Queiroz e mais 1').length).toBeGreaterThan(0);
+    expect(performersTitleOf({ performedBy: null, performedByIds: [] })).toBe('Sem responsável');
+  });
+});
+
+describe('performerOf — quem fez, e não quem registrou', () => {
+  // feliz
+  /* O bug do dono: corrigiu "Quem fez" para Guilherme, e o card seguia com Wellington (o nome
+     gravado, de quem registrou). O id escolhido vence, com o nome de hoje no diretório. */
+  it('shows on the card the person chosen in "Quem fez", even with an old name saved', () => {
+    setPeopleDirectory([
+      { id: 'u-g', name: 'Guilherme Siqueira', avatarUrl: null },
+      { id: 'u-w', name: 'Wellington Queiroz', avatarUrl: null },
+    ]);
+    const edited = maintenance({ performedBy: 'Wellington Queiroz', performedByIds: ['u-g'] });
+
+    expect(performerOf(edited)).toEqual({ id: 'u-g', name: 'Guilherme Siqueira' });
+    renderView({ maintenances: [edited] });
+    expect(screen.getAllByText('Guilherme Siqueira').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Wellington Queiroz')).not.toBeInTheDocument();
+    setPeopleDirectory([]);
+  });
+
+  // feliz
+  it('says "X e mais 1" when a second person was added', () => {
+    setPeopleDirectory([
+      { id: 'u-g', name: 'Guilherme Siqueira', avatarUrl: null },
+      { id: 'u-w', name: 'Wellington Queiroz', avatarUrl: null },
+    ]);
+
+    expect(performersTitleOf({ performedBy: 'Wellington Queiroz', performedByIds: ['u-g', 'u-w'] })).toBe(
+      'Guilherme Siqueira e mais 1',
+    );
+    setPeopleDirectory([]);
+  });
+
+  // triste
+  it('falls back to the saved name for an old record and to nobody when there is none', () => {
+    expect(performerOf({ performedBy: 'Ana Souza', performedByIds: [] })).toEqual({ id: null, name: 'Ana Souza' });
+    expect(performerOf({ performedBy: 'Ana Souza', performedByIds: ['u-fora'] })).toEqual({
+      id: 'u-fora',
+      name: 'Ana Souza',
+    });
+    expect(performerOf({ performedBy: null, performedByIds: [] })).toBeNull();
     expect(performersTitleOf({ performedBy: null, performedByIds: [] })).toBe('Sem responsável');
   });
 });
@@ -268,7 +313,8 @@ describe('AzuosMaintenanceListView', () => {
       },
     });
 
-    const nextButton = screen.getByRole('button', { name: /Próxima/i });
+    /* As páginas na barra de cima e no pé. */
+    const nextButton = screen.getAllByRole('button', { name: /Próxima/i })[0]!;
     expect(nextButton).toBeInTheDocument();
     await user.click(nextButton);
     expect(onPageChange).toHaveBeenCalledWith(2);
@@ -370,17 +416,24 @@ describe('AzuosMaintenanceListView — filters, rows and the cut list', () => {
 
   // feliz
   it('corrects and asks to delete from the cards and from the table', async () => {
-    const user = userEvent.setup();
+    /* O menu fechado ainda trava o ponteiro na página até acabar a animação. */
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(actions.onEdit).mockClear();
     vi.mocked(actions.onAskRemove).mockClear();
     renderView();
 
-    const edits = screen.getAllByRole('button', { name: 'Corrigir' });
-    const removes = screen.getAllByRole('button', { name: 'Excluir' });
-    for (const button of [...edits]) await user.click(button);
-    for (const button of [...removes]) await user.click(button);
-    expect(actions.onEdit).toHaveBeenCalledTimes(edits.length);
-    expect(actions.onAskRemove).toHaveBeenCalledTimes(removes.length);
+    /* Os dois modos (cards e tabela) trazem o mesmo menu de três pontinhos por registro. */
+    const menus = screen.getAllByRole('button', { name: /^Ações da manutenção de/ });
+    for (const menu of menus) {
+      await user.click(menu);
+      await user.click(await screen.findByRole('menuitem', { name: /Corrigir|Editar/ }));
+    }
+    for (const menu of menus) {
+      await user.click(menu);
+      await user.click(await screen.findByRole('menuitem', { name: 'Excluir' }));
+    }
+    expect(actions.onEdit).toHaveBeenCalledTimes(menus.length);
+    expect(actions.onAskRemove).toHaveBeenCalledTimes(menus.length);
   });
 
   // triste
@@ -455,5 +508,28 @@ describe('maintenance-list-view — the record card', () => {
   it('says where a machine outside the inventory lives', () => {
     expect(placeOf(maintenance({ computerId: null }))).toBe('Fora do inventário');
     expect(placeOf(maintenance({ computerDepartment: null }))).toBe('Sem departamento');
+  });
+
+  // feliz
+  /* A linha da tabela mostra a pessoa que FEZ, com a foto do diretório pelo id — como o card. */
+  it('shows who did it in the table row, with the photo found by the id', () => {
+    setPeopleDirectory([{ id: 'u-g', name: 'Guilherme Siqueira', avatarUrl: 'https://cdn/g.png' }]);
+    const { container } = renderView({
+      maintenances: [maintenance({ performedBy: 'Guilherme Siqueira', performedByIds: ['u-g'] })],
+    });
+
+    const table = container.querySelector('[data-slot="maintenance-table-desktop"]') as HTMLElement;
+    expect(table).toHaveTextContent('Guilherme Siqueira');
+    expect(table.querySelector('[data-slot="avatar"]')).not.toBeNull();
+    setPeopleDirectory([]);
+  });
+
+  // triste
+  it('shows the dash in the table when nobody was recorded', () => {
+    const { container } = renderView({ maintenances: [maintenance({ performedBy: null, performedByIds: [] })] });
+
+    const table = container.querySelector('[data-slot="maintenance-table-desktop"]') as HTMLElement;
+    expect(table.querySelector('[data-slot="avatar"]')).toBeNull();
+    expect(placeLineOf(maintenance({ computerId: null }))).toBe('Fora do inventário');
   });
 });
