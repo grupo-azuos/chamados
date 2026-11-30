@@ -20,6 +20,7 @@ import { networkEvents } from './schema/network-events.schema';
 import { partMovements } from './schema/part-movements.schema';
 import { parts } from './schema/parts.schema';
 import { softwareProjects } from './schema/software-projects.schema';
+import { softwareProjectStatuses } from './schema/software-project-statuses.schema';
 import { softwareBranches, softwareCommits, softwareTags } from './schema/software-git.schema';
 import { softwareTimelineEvents } from './schema/software-timeline-events.schema';
 import { softwareScheduleEvents } from './schema/software-schedule-events.schema';
@@ -72,6 +73,7 @@ export const drizzleSchema = {
   whatsappConversations,
   whatsappInboundMessages,
   softwareProjects,
+  softwareProjectStatuses,
   softwareTimelineEvents,
   softwareCommits,
   softwareBranches,
