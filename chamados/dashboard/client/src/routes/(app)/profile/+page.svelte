@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArchivedList from '$lib/components/azuos-archived-list/azuos-archived-list.svelte';
   import { useArchivedRolesModel } from '$lib/hooks/use-archived-items/use-archived-items.svelte';
+  import Bell from '@lucide/svelte/icons/bell';
   import BellRing from '@lucide/svelte/icons/bell-ring';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -10,13 +11,19 @@
   import { ROLE_CONTEXT_LABELS } from '@template/shared/schemas/user.schema';
   import { type Component, untrack } from 'svelte';
 
+  import { page } from '$app/state';
   import ConfirmDialog from '$lib/components/azuos-confirm-dialog/azuos-confirm-dialog.svelte';
+  import NotificationHistoryView from '$lib/components/azuos-notification-history-view/azuos-notification-history-view.svelte';
   import MyProfileView, {
     type MyProfileExtraSection,
   } from '$lib/components/azuos-my-profile-view/azuos-my-profile-view.svelte';
   import { type RoleFormPerson } from '$lib/hooks/use-role-form/use-role-form.svelte';
   import RoleListView from '$lib/components/azuos-role-list-view/azuos-role-list-view.svelte';
   import { useMyProfileModel } from '$lib/hooks/use-my-profile/use-my-profile.svelte';
+  import {
+    HISTORY_SEARCH_PARAM,
+    useNotificationHistoryModel,
+  } from '$lib/hooks/use-notification-history/use-notification-history.svelte';
   import { useNotificationSettingsModel } from '$lib/hooks/use-notification-settings/use-notification-settings.svelte';
   import { useRolesModel } from '$lib/hooks/use-roles/use-roles.svelte';
   import { useWhatsappLinkModel } from '$lib/hooks/use-whatsapp-link/use-whatsapp-link.svelte';
@@ -42,6 +49,12 @@
   const templates = useWhatsappTemplatesModel();
   const canEditTemplates = $derived(data.user?.role === 'superadmin');
 
+  /* O histórico de notificações é de todo mundo; o sininho pede (`?notifications=all`) e ele abre
+     já com a lista inteira. Lido uma vez, na chegada. */
+  const notificationHistory = useNotificationHistoryModel({
+    startExpanded: untrack(() => page.url.searchParams.get(HISTORY_SEARCH_PARAM) === 'all'),
+  });
+
   /* "O que notificar" é do administrador: para os demais, a seção nem aparece (e nada é lido). */
   const notificationSettings = useNotificationSettingsModel({
     canManage: untrack(() => canManageNotifications(data.user?.role)),
@@ -55,11 +68,12 @@
 
   const extraSections = $derived<MyProfileExtraSection[]>([
     { id: 'profile-modules', label: 'Seus módulos', icon: LayoutGrid as Component, content: modulesSection },
+    { id: 'profile-notifications', label: 'Notificações', icon: Bell as Component, content: notificationHistorySection },
     ...(whatsapp.state.canLink
       ? [{ id: 'profile-whatsapp', label: 'WhatsApp', icon: MessageCircle as Component, content: whatsappSection }]
       : []),
     ...(notificationSettings.state.canManage
-      ? [{ id: 'profile-notifications', label: 'O que notificar', icon: BellRing as Component, content: notificationsSection }]
+      ? [{ id: 'profile-notification-settings', label: 'O que notificar', icon: BellRing as Component, content: notificationsSection }]
       : []),
     ...(isSuperAdmin
       ? [{ id: 'profile-team', label: 'Equipe', icon: Users as Component, content: teamSection }]
@@ -73,6 +87,14 @@
 
 {#snippet modulesSection()}
   <ModuleAccessCard data={{ role: data.user?.role ?? 'user', roles: data.user?.roles }} />
+{/snippet}
+
+{#snippet notificationHistorySection()}
+  <NotificationHistoryView
+    data={notificationHistory.data}
+    state={notificationHistory.state}
+    actions={notificationHistory.actions}
+  />
 {/snippet}
 
 {#snippet notificationsSection()}

@@ -40,7 +40,7 @@
     },
   ];
 
-  const actions = { onOpen: () => {}, onMarkAllRead: () => {} };
+  const actions = { onOpen: () => {}, onMarkAllRead: () => {}, onOpenHistory: () => {} };
 
   const { Story } = defineMeta({
     title: 'Components/AzuosNotificationBell',
@@ -84,3 +84,6 @@
     actions,
   }}
 />
+
+<!-- Sem o caminho do histórico: o rodapé some. -->
+<Story name="WithoutHistory" args={{ data: { items, unread: items.length }, actions: { onOpen: () => {}, onMarkAllRead: () => {} } }} />

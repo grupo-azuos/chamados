@@ -21,7 +21,7 @@ function notification(overrides: Partial<Notification> = {}): Notification {
 }
 
 function setup(data: { items: Notification[]; unread: number }, state = {}) {
-  const actions = { onOpen: vi.fn(), onMarkAllRead: vi.fn() };
+  const actions = { onOpen: vi.fn(), onMarkAllRead: vi.fn(), onOpenHistory: vi.fn() };
   render(NotificationBell, { props: { data, state, actions } });
 
   return actions;
@@ -71,6 +71,15 @@ describe('AzuosNotificationBell', () => {
 
     expect(rows).toHaveLength(BELL_VISIBLE);
     expect(rows[0]).toHaveTextContent('Urgente agora');
+  });
+
+  it('leads to the history, where the read ones and the filters are', async () => {
+    const actions = setup({ items: [], unread: 0 });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Notificações' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver o histórico' }));
+
+    expect(actions.onOpenHistory).toHaveBeenCalledOnce();
   });
 
   // triste
