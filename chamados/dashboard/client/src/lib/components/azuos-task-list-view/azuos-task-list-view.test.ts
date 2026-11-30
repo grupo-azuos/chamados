@@ -3,19 +3,23 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { type TaskListModel } from '$lib/hooks/use-task-list/use-task-list.svelte';
+import {
+  dataViewActionsOf,
+  dataViewPagingOf,
+  dataViewStateOf,
+} from '$lib/utils/data-view.fixture.test-support';
 import { TEST_NOW, taskFixture } from '$lib/utils/task-fixture.test-support';
-import TaskListView, { taskFilterPanelOf } from './azuos-task-list-view.svelte';
+import TaskListView, { taskOwnerField, taskPanelFields } from './azuos-task-list-view.svelte';
 
 function setup(
   over: Partial<TaskListModel['data']> = {},
   state: Partial<TaskListModel['state']> = {},
+  layout: 'card' | 'table' = 'card',
 ) {
+  const tasks = over.tasks ?? [taskFixture()];
   const actions = {
+    ...dataViewActionsOf(() => vi.fn()),
     onViewChange: vi.fn(),
-    onSearchChange: vi.fn(),
-    onFilterChange: vi.fn(),
-    onClearFilters: vi.fn(),
-    onPageChange: vi.fn(),
     onMonthChange: vi.fn(),
     onRangeChange: vi.fn(),
     onShiftWindow: vi.fn(),
@@ -43,21 +47,15 @@ function setup(
       data: {
         area: 'infra',
         view: 'list',
-        tasks: [taskFixture()],
-        total: 1,
+        tasks,
+        visibleTasks: tasks,
+        total: tasks.length,
         alerts: { overdue: 1, dueSoon: 0 },
-        filter: {
-          search: '',
-          status: '',
-          origin: '',
-          ownerId: '',
-          mine: false,
-          overdue: false,
-          archived: 'hide' as const,
-        },
-        activeFilterCount: 0,
-        page: 1,
-        pageSize: 15,
+        listView: dataViewStateOf({
+          paging: dataViewPagingOf(layout, tasks.length),
+          cardCounts: { open: 1, overdue: 1, 'due-soon': 0, done: 0 },
+          indicatorCounts: { unowned: 0, 'pending-steps': 1, linked: 1 },
+        }),
         month: '2026-11',
         window: { from: '2026-11-16', to: '2026-12-20' },
         zoom: 'month',
@@ -72,8 +70,10 @@ function setup(
       },
       state: {
         isLoading: false,
+        isRefetching: false,
         isEmpty: false,
         isFilteredOut: false,
+        hasFilter: false,
         isTruncated: false,
         isMutating: false,
         error: null,
@@ -83,82 +83,72 @@ function setup(
       actions,
     },
   });
+
   return actions;
 }
 
 describe('AzuosTaskListView', () => {
   // feliz
-  it('lists the tasks, switches the view, filters the overdue ones and creates a new one', async () => {
+  it('lists the tasks in cards, filters by the overdue card, switches the mode and creates one', async () => {
     const actions = setup();
 
-    /* A lista é a grade de cards e a tabela (a troca do sistema esconde uma das duas pela largura). */
-    expect(
-      screen.getAllByRole('button', { name: 'Abrir a tarefa Trocar o switch da sala 2' }),
-    ).toHaveLength(2);
-    expect(screen.getByRole('table', { name: 'Lista de tarefas' })).toBeInTheDocument();
+    expect(screen.getByText('Trocar o switch da sala 2')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Atrasadas 1/ }));
+    expect(actions.onCardToggle).toHaveBeenCalledWith('overdue');
     await userEvent.click(screen.getByRole('button', { name: 'Quadro' }));
     expect(actions.onViewChange).toHaveBeenCalledWith('board');
-    await userEvent.click(screen.getByRole('button', { name: /Atrasadas/ }));
-    expect(actions.onFilterChange).toHaveBeenCalledWith('overdue', true);
     await userEvent.click(screen.getByRole('button', { name: 'Nova tarefa' }));
     expect(actions.onNew).toHaveBeenCalled();
   });
 
-  // triste
-  it('shows the skeleton while the list loads, never "no tasks"', () => {
-    setup({ tasks: [], total: 0 }, { isLoading: true });
+  // feliz
+  it('opens the task from the whole table row', async () => {
+    const actions = setup({}, {}, 'table');
 
-    expect(screen.getByLabelText('Carregando as tarefas')).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('row').at(-1)!);
+    expect(actions.onOpen).toHaveBeenCalled();
+  });
+
+  // feliz
+  it('offers the owner with the photo beside the search, and the rest in the panel', () => {
+    expect(taskOwnerField('person-ana', []).control).toBe('person');
+    expect(
+      taskPanelFields({}, [{ id: 4, label: 'Testes' } as never]).map((field) => field.key),
+    ).toEqual(['status', 'origin', 'mine', 'archived']);
+    expect(taskPanelFields({}, [{ id: 4, label: 'Testes' } as never])[0]?.options.at(-1)).toEqual({
+      value: 'stage:4',
+      label: 'Testes',
+    });
+  });
+
+  // feliz
+  it('draws the calendar in place of the list, even with no task in the month', () => {
+    setup({ view: 'calendar', tasks: [] }, { isEmpty: true });
+
     expect(screen.queryByText('Nenhuma tarefa ainda')).not.toBeInTheDocument();
   });
 
   // triste
-  it('explains the empty list and the list emptied by filters', () => {
-    setup({ tasks: [], total: 0 }, { isEmpty: true });
-    expect(screen.getByText('Nenhuma tarefa ainda')).toBeInTheDocument();
+  it('shows the skeleton while the list loads, never "no tasks"', () => {
+    setup({ tasks: [] }, { isLoading: true });
+
+    expect(screen.getByLabelText('Carregando tarefas')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText('Nenhuma tarefa ainda')).not.toBeInTheDocument();
   });
 
   // triste
-  it('shows the error with a retry', async () => {
-    const actions = setup({ tasks: [] }, { error: 'A API está fora do ar.' });
-    expect(screen.getByText('A API está fora do ar.')).toBeInTheDocument();
+  it('explains the empty list and the list emptied by the cuts', () => {
+    setup({ tasks: [] }, { isFilteredOut: true, hasFilter: true });
+
+    expect(screen.getByText('Nenhuma tarefa encontrada')).toBeInTheDocument();
+  });
+
+  // triste
+  it('shows the error with a retry, and the failure of an action', async () => {
+    const actions = setup({}, { error: 'Servidor fora.', actionError: 'Não deu para mover.' });
+
+    expect(screen.getByText('Não deu para mover.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Tentar de novo/ }));
     expect(actions.onRetry).toHaveBeenCalled();
-  });
-
-  // feliz
-  it('shows "Em uso / Arquivadas" below the filters and asks for the archived ones', async () => {
-    const actions = setup();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Arquivadas' }));
-
-    expect(actions.onFilterChange).toHaveBeenCalledWith('archived', 'only');
-  });
-
-  // triste
-  it('turns the hidden filters into chips, and the map drops the owner field', () => {
-    const base = {
-      view: 'list' as const,
-      filter: {
-        search: '',
-        status: 'open' as const,
-        origin: '' as const,
-        ownerId: 'ana',
-        mine: false,
-        overdue: true,
-        archived: 'hide' as const,
-      },
-      stages: [],
-      people: [{ id: 'ana', name: 'Ana Prado', photo: null }],
-    };
-
-    const panel = taskFilterPanelOf(base as never);
-    expect(panel.chips?.map((chip) => chip.label)).toEqual([
-      'Responsável: Ana Prado',
-      'Aberta',
-      'Atrasadas',
-    ]);
-    expect(panel.canClear).toBe(true);
-    expect(taskFilterPanelOf({ ...base, view: 'map' } as never).primary).toBeUndefined();
   });
 });
