@@ -241,10 +241,13 @@ export class MaintenancesRepository {
   }
 
   /** A máquina existe e está em uso? Agendar exige as duas coisas. */
-  async findActiveComputer(computerId: number): Promise<{ id: number } | null> {
+  /** A máquina em uso, com quem a usa — é a pessoa que o agendamento e a manutenção avisam. */
+  async findActiveComputer(
+    computerId: number,
+  ): Promise<{ id: number; responsibleId: string | null } | null> {
     return runMaybe(
       this.db
-        .select({ id: computers.id })
+        .select({ id: computers.id, responsibleId: computers.responsibleId })
         .from(computers)
         .where(
           and(
