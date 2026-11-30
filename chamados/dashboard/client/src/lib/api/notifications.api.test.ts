@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./http-client', () => ({ apiRequest: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('./http-client', () => ({
+  apiRequest: vi.fn().mockResolvedValue(undefined),
+  apiUrl: (path: string) => `/api/v1${path}`,
+}));
 
 const { apiRequest } = await import('./http-client');
 const { notificationsApi } = await import('./notifications.api');
@@ -34,6 +37,36 @@ describe('notificationsApi', () => {
       ['/notifications/settings'],
       ['/notifications/settings', { method: 'PUT', body: input }],
     ]);
+  });
+
+  it('reads the history with the filters, marks several at once and knows the stream address', async () => {
+    await notificationsApi.page({
+      page: 2,
+      pageSize: 20,
+      status: 'unread',
+      topic: 'ticket.closed',
+    });
+    await notificationsApi.markManyRead(['n-1', 'n-2']);
+
+    expect(vi.mocked(apiRequest).mock.calls).toEqual([
+      [
+        '/notifications',
+        {
+          query: {
+            page: 2,
+            pageSize: 20,
+            status: 'unread',
+            severity: undefined,
+            topic: 'ticket.closed',
+            search: undefined,
+            from: undefined,
+            to: undefined,
+          },
+        },
+      ],
+      ['/notifications/read', { method: 'POST', body: { ids: ['n-1', 'n-2'] } }],
+    ]);
+    expect(notificationsApi.streamUrl()).toBe('/api/v1/notifications/stream');
   });
 
   // triste

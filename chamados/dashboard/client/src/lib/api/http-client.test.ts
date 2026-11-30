@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { apiDownload, ApiError, apiRequest, readError, uploadFile, uploadToSignedUrl } from './http-client';
+import {
+  apiDownload,
+  ApiError,
+  apiRequest,
+  apiUrl,
+  readError,
+  uploadFile,
+  uploadToSignedUrl,
+} from './http-client';
 
 function respond(status: number, body?: unknown) {
   return vi.fn().mockResolvedValue(
@@ -224,7 +232,10 @@ describe('http-client — the odd answers of the server and the storage', () => 
 
   // triste
   it('names a download "relatorio" when the server did not choose a name', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Blob(['x']), { status: 200 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(new Blob(['x']), { status: 200 })),
+    );
 
     const downloaded = await apiDownload('/tickets/export');
 
@@ -277,5 +288,17 @@ describe('apiRequest — odd answers and empty filters', () => {
     await apiRequest('/tickets', { query: { search: '', page: undefined, area: null } });
 
     expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain('?');
+  });
+});
+
+describe('apiUrl', () => {
+  // feliz
+  it('builds the full address of a route, the same base the requests use', () => {
+    expect(apiUrl('/notifications/stream')).toBe('/api/v1/notifications/stream');
+  });
+
+  // triste
+  it('does not add a query or a second slash by itself', () => {
+    expect(apiUrl('')).toBe('/api/v1');
   });
 });
