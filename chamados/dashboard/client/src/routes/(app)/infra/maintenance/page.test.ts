@@ -80,7 +80,8 @@ describe('the infra/maintenance route with history', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     await user.click(screen.getAllByRole('button', { name: /^Ações da manutenção de/ }).at(-1)!);
-    await user.click(await screen.findByRole('menuitem', { name: 'Corrigir' }));
+    /* Nos cards (o padrão), corrigir mora no menu do card, como "Editar". */
+    await user.click(await screen.findByRole('menuitem', { name: 'Editar' }));
     dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Corrigir manutenção');
   });

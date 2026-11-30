@@ -1,25 +1,22 @@
 <!--
   @component
   O HISTÓRICO DE MANUTENÇÃO: o que já foi feito em cada equipamento, do mais recente para o mais
-  antigo.
+  antigo — na TELA DE DADOS do grupo (`AzuosDataView`, skill `ui-standards`).
 
-  O quadro de preventivas (`AzuosPreventiveBoard`) fica ACIMA da lista de propósito: ele responde
+  O quadro de preventivas (`AzuosPreventiveBoard`) fica ACIMA dos números de propósito: ele responde
   "o que falta fazer", e a lista responde "o que já foi feito". Quem abre a tela de manhã está atrás
-  da primeira pergunta. Depois vêm a busca, o filtro de tipo, a alternância entre cards (celular) e
-  tabela (monitor) e a paginação. Cada registro mostra a máquina (pelo apelido) ou o equipamento de
-  fora, o tipo, a data, quem fez, "Corrigir" e "Excluir" — que pergunta antes; o registro vai para
-  "Removidos", onde dá para desfazer. Lista cortada avisa, em vez de esconder o tamanho do
-  histórico.
+  da primeira pergunta.
 
-  Função pura de props: não busca nada e não navega. Por isso abre no Storybook carregando, vazia,
-  filtrada sem resultado e em erro.
+  - Cards principais: Preventivas, Corretivas, Troca de peça e No mês.
+  - Outros indicadores: Fora do inventário, Feitas em equipe e Sem descrição.
+  - Barra: a busca avançada, o DEPARTAMENTO em destaque e o "Filtros" com o tipo, quem fez (com a
+    foto) e quando.
+  - Lista: cards (padrão, paginados; o card inteiro abre a correção, com editar e excluir no menu)
+    ou a tabela (rola; a linha inteira abre a correção; ações no menu da coluna presa à direita).
+    Excluir pergunta antes; o registro vai para "Removidos", onde dá para desfazer. Lista cortada
+    avisa, em vez de esconder o tamanho do histórico.
 
-  - `data`: `maintenances`, `total`, `preventive`, `schedules`, `filter`, `removing` e `paging`.
-  - `state`: `isLoading`, `isRefetching`, `isEmpty`, `isFilteredOut`, `isTruncated`,
-    `isPreventiveLoading`, `isRemoving`, `error` e `actionError`.
-  - `actions`: filtros (`onSearchChange`, `onTypeChange`, `onClearFilters`), `onPageChange`,
-    `onRetry`, `onRegister(computerId?)`, `onEdit` e a exclusão (`onAskRemove`, `onCancelRemove`,
-    `onConfirmRemove`).
+  Função pura de props: não busca nada e não navega.
 -->
 <script lang="ts" module>
   import { personNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
@@ -29,7 +26,6 @@
     MAINTENANCE_TYPE_LABELS,
     maintenanceTypeLabel,
     maintenanceTypeTone,
-    type MaintenanceType,
   } from '@template/shared/domain/maintenance.util';
   import {
     type Maintenance,
@@ -37,54 +33,32 @@
     type PreventiveDue,
   } from '@template/shared/schemas/maintenance.schema';
 
-  export type MaintenanceListFilter = {
-    search: string;
-    type: MaintenanceType | '';
-    computerId: number | null;
-  };
+  import { type FilterPanelField } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
+  import { type DataViewActions, type DataViewListState } from '$lib/hooks/use-data-view/use-data-view.svelte';
+  import { type MaintenanceListView } from '$lib/hooks/use-maintenance-list/use-maintenance-list.svelte';
+  import { DATA_VIEW_PERIOD_OPTIONS } from '$lib/utils/data-view-filter.util';
 
-  /**
-   * O HISTÓRICO DE MANUTENÇÃO: o que já foi feito em cada equipamento, do mais recente para o
-   * mais antigo.
-   *
-   * Função pura de props: não busca nada e não navega. Por isso abre no Storybook carregando,
-   * vazia, filtrada sem resultado e em erro.
-   *
-   * O quadro de preventivas fica ACIMA da lista de propósito: ele responde "o que falta
-   * fazer", e a lista responde "o que já foi feito". Quem abre a tela de manhã está atrás da
-   * primeira pergunta.
-   */
   export type AzuosMaintenanceListViewProps = {
     data: {
       maintenances: Maintenance[];
+      visibleMaintenances: Maintenance[];
       total: number;
+      fetched: number;
       preventive: PreventiveDue[];
       /** As manutenções agendadas — o quadro de preventivas as mostra no alto. */
       schedules?: MaintenanceSchedule[];
-      filter: MaintenanceListFilter;
+      places: string[];
+      performers: { id: string; name: string; photo: null }[];
+      view: MaintenanceListView;
       removing: Maintenance | null;
-      paging?: {
-        page: number;
-        pageSize: number;
-        total: number;
-      };
     };
-    state: {
-      isLoading: boolean;
-      isRefetching?: boolean;
-      isEmpty: boolean;
-      isFilteredOut: boolean;
-      isTruncated: boolean;
+    state: DataViewListState & {
       isPreventiveLoading?: boolean;
       isRemoving?: boolean;
       error: string | null;
       actionError?: string | null;
     };
-    actions: {
-      onSearchChange: (search: string) => void;
-      onTypeChange: (type: MaintenanceType | '') => void;
-      onPageChange?: (page: number) => void;
-      onClearFilters: () => void;
+    actions: DataViewActions & {
       onRetry: () => void;
       onRegister: (computerId?: number) => void;
       onEdit: (maintenance: Maintenance) => void;
@@ -94,11 +68,60 @@
     };
   };
 
-  const TYPE_FILTER_OPTIONS = MAINTENANCE_TYPES.map((type) => ({
-    value: type,
-    label: MAINTENANCE_TYPE_LABELS[type],
-    tone: maintenanceTypeTone(type),
-  }));
+  /** O departamento, à vista ao lado da busca (ou "Fora do inventário"). */
+  export function maintenancePlaceField(value: string, places: string[]): FilterPanelField {
+    return {
+      key: 'place',
+      label: 'Departamento',
+      control: 'select',
+      ariaLabel: 'Filtrar por departamento',
+      allLabel: 'Todos os departamentos',
+      value,
+      options: places.map((place) => ({ value: place, label: place })),
+      searchPlaceholder: 'Buscar departamento…',
+    };
+  }
+
+  /** O painel "Todos os filtros": o tipo, quem fez (com a foto) e quando. */
+  export function maintenancePanelFields(
+    values: Record<string, string>,
+    performers: { id: string; name: string; photo: null }[],
+  ): FilterPanelField[] {
+    return [
+      {
+        key: 'type',
+        label: 'Tipo',
+        control: 'select',
+        ariaLabel: 'Filtrar por tipo',
+        allLabel: 'Todos os tipos',
+        value: values.type ?? '',
+        options: MAINTENANCE_TYPES.map((type) => ({
+          value: type,
+          label: MAINTENANCE_TYPE_LABELS[type],
+          tone: maintenanceTypeTone(type),
+        })),
+      },
+      {
+        key: 'performer',
+        label: 'Quem fez',
+        control: 'person',
+        ariaLabel: 'Filtrar por quem fez',
+        allLabel: 'Qualquer pessoa',
+        value: values.performer ?? '',
+        options: [],
+        people: performers,
+      },
+      {
+        key: 'performedIn',
+        label: 'Quando',
+        control: 'select',
+        ariaLabel: 'Filtrar por data',
+        allLabel: 'Qualquer data',
+        value: values.performedIn ?? '',
+        options: DATA_VIEW_PERIOD_OPTIONS,
+      },
+    ];
+  }
 
   /**
    * De quem é este serviço, em uma linha.
@@ -176,25 +199,24 @@
 </script>
 
 <script lang="ts">
-  import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
+  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+  import Cog from '@lucide/svelte/icons/cog';
+  import FileQuestion from '@lucide/svelte/icons/file-question';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
-  import SearchX from '@lucide/svelte/icons/search-x';
+  import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Unplug from '@lucide/svelte/icons/unplug';
+  import Users from '@lucide/svelte/icons/users';
   import Wrench from '@lucide/svelte/icons/wrench';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ActionMenu from '$lib/components/azuos-action-menu/azuos-action-menu.svelte';
-  import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import ConfirmDialog from '$lib/components/azuos-confirm-dialog/azuos-confirm-dialog.svelte';
-  import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
+  import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
+  import DataView from '$lib/components/azuos-data-view/azuos-data-view.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
-  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
-  import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
-  import CollapsibleFilters from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
-  import ListToolbar from '$lib/components/azuos-list-toolbar/azuos-list-toolbar.svelte';
-  import PreventiveBoard from '../azuos-preventive-board/azuos-preventive-board.svelte';
+  import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import {
     Table,
@@ -207,183 +229,147 @@
     TableRow,
     TableText,
   } from '$lib/components/azuos-table/azuos-table';
-  import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
-  import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
-  import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
-  import { cn } from '$lib/utils/cn';
   import { formatDate } from '$lib/utils/format-date';
+  import PreventiveBoard from '../azuos-preventive-board/azuos-preventive-board.svelte';
 
   let { data, state: viewState, actions }: AzuosMaintenanceListViewProps = $props();
 
-  const tableView = useTableViewModel();
+  const view = $derived(data.view);
 
-  const hasActiveFilter = $derived(Boolean(data.filter.search || data.filter.type));
+  const summaryCards = $derived([
+    { key: 'preventive', label: 'Preventivas', value: view.cardCounts.preventive ?? 0, icon: ShieldCheck, tone: 'success' as const },
+    { key: 'corrective', label: 'Corretivas', value: view.cardCounts.corrective ?? 0, icon: Wrench, tone: 'warning' as const },
+    { key: 'part_replacement', label: 'Troca de peça', value: view.cardCounts.part_replacement ?? 0, icon: Cog, tone: 'plum' as const },
+    { key: 'month', label: 'No mês', value: view.cardCounts.month ?? 0, icon: CalendarClock, tone: 'brand' as const },
+  ]);
+
+  const indicators = $derived([
+    { key: 'outside', label: 'Fora do inventário', count: view.indicatorCounts.outside ?? 0, tone: 'slate' as const, icon: Unplug },
+    { key: 'team', label: 'Feitas em equipe', count: view.indicatorCounts.team ?? 0, tone: 'steel' as const, icon: Users },
+    {
+      key: 'without-description',
+      label: 'Sem descrição',
+      count: view.indicatorCounts['without-description'] ?? 0,
+      tone: 'copper' as const,
+      icon: FileQuestion,
+    },
+  ]);
+
+  function menuOf(maintenance: Maintenance, editLabel: string) {
+    return {
+      label: `Ações da manutenção de ${machineLabelOf(maintenance)}`,
+      items: [
+        { id: 'edit', label: editLabel, icon: Pencil },
+        { id: 'remove', label: 'Excluir', icon: Trash2, isDestructive: true, separatorBefore: true },
+      ],
+    };
+  }
+
+  function selectMenu(maintenance: Maintenance, id: string) {
+    if (id === 'remove') return actions.onAskRemove(maintenance);
+
+    actions.onEdit(maintenance);
+  }
 </script>
 
-<div class="flex w-full flex-col gap-6">
-  <PageHeader
-    data={{
-      title: 'Manutenção',
-      description: 'O que já foi feito em cada máquina, e o que está para vencer.',
-    }}
-  >
-    <ActionButton
-      data={{ label: 'Registrar manutenção' }}
-      ui={{ icon: Plus }}
-      actions={{ onClick: () => actions.onRegister() }}
-    />
-  </PageHeader>
+<DataView
+  data={{
+    title: 'Manutenção',
+    description: 'O que já foi feito em cada máquina, e o que está para vencer.',
+    noun: ['manutenção', 'manutenções'],
+    gender: 'feminine',
+    cards: summaryCards,
+    selectedCardKey: view.cardKey,
+    indicators,
+    selectedIndicatorKeys: view.indicatorKeys,
+    search: { value: view.search, placeholder: 'O que foi feito, quem fez ou o nome do equipamento' },
+    featured: maintenancePlaceField(view.featuredValue, data.places),
+    panelFields: maintenancePanelFields(view.panelValues, data.performers),
+    panelActiveCount: view.panelActiveCount,
+    paging: view.paging,
+    empty: {
+      title: 'Nenhuma manutenção registrada',
+      description:
+        'Registre a primeira para começar o histórico. É por ele que se enxerga qual máquina dá trabalho demais.',
+    },
+  }}
+  ui={{ emptyIcon: Wrench }}
+  state={{
+    isLoading: viewState.isLoading,
+    isRefetching: viewState.isRefetching,
+    error: viewState.error,
+    isEmpty: viewState.isEmpty,
+    isFilteredOut: viewState.isFilteredOut,
+    hasFilter: viewState.hasFilter,
+  }}
+  {actions}
+>
+  {#snippet headerActions()}
+    <ActionButton data={{ label: 'Registrar manutenção' }} ui={{ icon: Plus }} actions={{ onClick: () => actions.onRegister() }} />
+  {/snippet}
 
-  <PreventiveBoard
-    data={{ rows: data.preventive, schedules: data.schedules }}
-    state={{ isLoading: viewState.isPreventiveLoading }}
-    actions={{
-      onRegister: (row) => actions.onRegister(row.computerId),
-      onRegisterMachine: (computerId) => actions.onRegister(computerId),
-    }}
-  />
+  {#snippet emptyAction()}
+    <ActionButton data={{ label: 'Registrar manutenção' }} ui={{ icon: Plus }} actions={{ onClick: () => actions.onRegister() }} />
+  {/snippet}
 
-  <!-- A falha de uma AÇÃO fica na tela, em vermelho, até resolver (CONTRIBUTING §15). -->
-  {#if viewState.actionError}
-    <ErrorState data={{ title: 'Não consegui excluir', message: viewState.actionError }} />
-  {/if}
-
-  <!-- O cartão de filtros do grupo (o de Empresas do paralegal): a busca à vista, com o filtro principal.
-       "Limpar filtros" só aparece quando há o que limpar; quando o filtro escondeu tudo,
-       quem o oferece é o aviso de lista vazia — dois botões iguais só confundem. -->
-  <div class="flex flex-col gap-3">
-    <CollapsibleFilters
-      data={{ label: 'Filtros das manutenções', activeCount: 0 }}
-      state={{ hasFilter: hasActiveFilter && !viewState.isFilteredOut }}
-      actions={{ onClear: actions.onClearFilters }}
-    >
-      {#snippet primary()}
-        <TextField
-          data={{
-            label: 'Buscar',
-            name: 'search',
-            value: data.filter.search,
-            placeholder: 'O que foi feito, quem fez ou o nome do equipamento',
-          }}
-          actions={{ onChange: actions.onSearchChange }}
-        />
-        <FilterField ui={{ className: 'sm:w-full' }} data={{ label: 'Tipo' }}>
-          <OptionPicker
-            data={{ value: data.filter.type, options: TYPE_FILTER_OPTIONS }}
-            ui={{ ariaLabel: 'Filtrar por tipo', allLabel: 'Todos os tipos' }}
-            actions={{
-              onChange: (value: string) => actions.onTypeChange(value as MaintenanceType | ''),
-            }}
-          />
-        </FilterField>
-      {/snippet}
-    </CollapsibleFilters>
-  </div>
-
-  <!-- A barra da lista: cards ou tabela à esquerda; à direita as páginas — o histórico pagina no
-       servidor nos dois formatos. Carregando, vazia ou com erro, não há lista para contar. -->
-  {#if !viewState.isLoading && !viewState.error && !viewState.isEmpty}
-    {@render listToolbar('top')}
-  {/if}
-
-  <!-- Estados na frente, conteúdo por último e sem aninhamento (CONTRIBUTING §2). -->
-  {#if viewState.error}
-    <ErrorState
-      data={{ title: 'Não consegui carregar as manutenções', message: viewState.error }}
-      state={{ isRetrying: viewState.isRefetching }}
-      actions={{ onRetry: actions.onRetry }}
-    />
-  {:else if viewState.isLoading}
-    <!-- O esqueleto tem a forma da grade de cards: a tela não pula quando a lista chega. -->
-    <div role="status" aria-label="Carregando as manutenções…" aria-busy="true" class="card-grid">
-      {#each [0, 1, 2, 3, 4, 5] as slot (slot)}
-        <Skeleton class="rounded-surface h-52 w-full" />
-      {/each}
-    </div>
-  {:else if viewState.isEmpty}
-    <EmptyState
-      data={{
-        title: 'Nenhuma manutenção registrada',
-        description:
-          'Registre a primeira para começar o histórico. É por ele que se enxerga qual máquina dá trabalho demais.',
+  {#snippet intro()}
+    <PreventiveBoard
+      data={{ rows: data.preventive, schedules: data.schedules }}
+      state={{ isLoading: viewState.isPreventiveLoading }}
+      actions={{
+        onRegister: (row) => actions.onRegister(row.computerId),
+        onRegisterMachine: (computerId) => actions.onRegister(computerId),
       }}
-      ui={{ icon: Wrench }}
-    >
-      <ActionButton
-        data={{ label: 'Registrar manutenção' }}
-        ui={{ icon: Plus }}
-        actions={{ onClick: () => actions.onRegister() }}
-      />
-    </EmptyState>
-  {:else if viewState.isFilteredOut}
-    <EmptyState
-      data={{
-        title: 'Nenhuma manutenção com esses filtros',
-        description: 'Tente limpar os filtros para ver o histórico inteiro.',
-      }}
-      ui={{ icon: SearchX }}
-    >
-      <ActionButton
-        data={{ label: 'Limpar filtros' }}
-        ui={{ variant: 'secondary' }}
-        actions={{ onClick: actions.onClearFilters }}
-      />
-    </EmptyState>
-  {:else}
-    <!-- Lista de cartões para mobile (< xl) -->
-    <div
-      class={cn('card-grid', !tableView.forceCards && 'xl:hidden')}
-      data-slot="maintenance-cards-mobile"
-    >
-      {#each data.maintenances as maintenance (maintenance.id)}
-        <!-- O cartão de registro do sistema: o card inteiro abre a correção; editar e excluir
-             moram no menu de três pontinhos. -->
-        <ContentCard
-          data={{
-            label: `Editar a manutenção de ${machineLabelOf(maintenance)}`,
-            title: machineLabelOf(maintenance),
-            code: maintenance.computerId ? maintenance.computerName : null,
-            meta: placeOf(maintenance),
-            status: { label: maintenanceTypeLabel(maintenance.type), tone: maintenanceTypeTone(maintenance.type) },
-            footer: {
-              title: performersTitleOf(maintenance),
-              subtitle: formatDate(maintenance.performedAt),
-              person: performerOf(maintenance),
-              /* Quem fez pode ser mais de uma pessoa: o rosto de cada uma, com a foto. */
-              people: performersOf(maintenance),
-            },
-            openLabel: 'Editar',
-            menu: {
-              label: `Ações da manutenção de ${machineLabelOf(maintenance)}`,
-              items: [
-                { id: 'edit', label: 'Editar', icon: Pencil },
-                { id: 'remove', label: 'Excluir', icon: Trash2, isDestructive: true, separatorBefore: true },
-              ],
-            },
-          }}
-          ui={{
-            icon: Wrench,
-            iconTone: maintenanceTypeTone(maintenance.type),
-            slot: 'maintenance-card',
-          }}
-          actions={{
-            onOpen: () => actions.onEdit(maintenance),
-            onMenuSelect: (id) =>
-              id === 'remove' ? actions.onAskRemove(maintenance) : actions.onEdit(maintenance),
-          }}
-        >
-          {#snippet body()}
-            <p class="text-ink-700 line-clamp-3 text-xs break-words">{maintenance.description ?? '—'}</p>
-          {/snippet}
-        </ContentCard>
-      {/each}
-    </div>
+    />
+  {/snippet}
 
-    <!-- Tabela para desktop (>= xl) -->
-    <div
-      class={cn('overflow-x-auto', tableView.forceCards ? 'hidden' : 'hidden xl:block')}
-      data-slot="maintenance-table-desktop"
-    >
+  {#snippet notice()}
+    <!-- A falha de uma AÇÃO fica na tela, em vermelho, até resolver (CONTRIBUTING §15). -->
+    {#if viewState.actionError}
+      <ErrorState data={{ title: 'Não consegui excluir', message: viewState.actionError }} />
+    {/if}
+    <!-- Truncar calado é mentir sobre o tamanho do histórico. -->
+    {#if viewState.isTruncated}
+      <p class="text-ink-500 text-xs">
+        Vieram as {data.fetched} manutenções mais recentes de {data.total}. A busca e o tipo também procuram no
+        servidor, para achar as mais antigas.
+      </p>
+    {/if}
+  {/snippet}
+
+  {#snippet cards()}
+    {#each data.visibleMaintenances as maintenance (maintenance.id)}
+      <!-- O cartão de registro do sistema: o card inteiro abre a correção; editar e excluir moram
+           no menu de três pontinhos. -->
+      <ContentCard
+        data={{
+          label: `Editar a manutenção de ${machineLabelOf(maintenance)}`,
+          title: machineLabelOf(maintenance),
+          code: maintenance.computerId ? maintenance.computerName : null,
+          meta: placeOf(maintenance),
+          status: { label: maintenanceTypeLabel(maintenance.type), tone: maintenanceTypeTone(maintenance.type) },
+          footer: {
+            title: performersTitleOf(maintenance),
+            subtitle: formatDate(maintenance.performedAt),
+            person: performerOf(maintenance),
+            /* Quem fez pode ser mais de uma pessoa: o rosto de cada uma, com a foto. */
+            people: performersOf(maintenance),
+          },
+          openLabel: 'Editar',
+          menu: menuOf(maintenance, 'Editar'),
+        }}
+        ui={{ icon: Wrench, iconTone: maintenanceTypeTone(maintenance.type), slot: 'maintenance-card' }}
+        actions={{ onOpen: () => actions.onEdit(maintenance), onMenuSelect: (id) => selectMenu(maintenance, id) }}
+      >
+        {#snippet body()}
+          <p class="text-ink-700 line-clamp-3 text-xs break-words">{maintenance.description ?? '—'}</p>
+        {/snippet}
+      </ContentCard>
+    {/each}
+  {/snippet}
+
+  {#snippet table()}
+    <div class="overflow-x-auto" data-slot="maintenance-table-desktop">
       <Table class="min-w-[840px]">
         <TableHeader>
           <TableRow>
@@ -396,13 +382,14 @@
           </TableRow>
         </TableHeader>
         <TableBody>
-          {#each data.maintenances as maintenance (maintenance.id)}
+          {#each data.visibleMaintenances as maintenance (maintenance.id)}
             <!-- A linha inteira abre a manutenção, como o card. -->
-            <TableRow class="align-top" onOpen={() => actions.onEdit(maintenance)}>
-              <TableCell class="text-ink-500 whitespace-nowrap text-xs">
-                {formatDate(maintenance.performedAt)}
-              </TableCell>
-              <!-- O nome numa linha só, cortado com "…" no teto da coluna (o inteiro no balão). -->
+            <TableRow
+              class="align-top"
+              aria-label={`Editar a manutenção de ${machineLabelOf(maintenance)}`}
+              onOpen={() => actions.onEdit(maintenance)}
+            >
+              <TableCell class="text-ink-500 text-xs whitespace-nowrap">{formatDate(maintenance.performedAt)}</TableCell>
               <TableCell>
                 <span class="text-ink-900 block leading-snug font-medium">
                   <TableText data={{ text: machineLabelOf(maintenance) }} ui={{ className: 'max-w-72' }} />
@@ -442,21 +429,11 @@
               </TableCell>
               <TableActionsCell>
                 <!-- A ação da linha mora no menu de três pontinhos, como no card. -->
-                  <ActionMenu
-                    data={{
-                      label: `Ações da manutenção de ${machineLabelOf(maintenance)}`,
-                      items: [
-                        { id: 'edit', label: 'Corrigir', icon: Pencil },
-                        { id: 'remove', label: 'Excluir', icon: Trash2, isDestructive: true, separatorBefore: true },
-                      ],
-                    }}
-                    ui={{ isIconOnly: true }}
-                    actions={{
-                      onSelect: (id) =>
-                        id === 'remove' ? actions.onAskRemove(maintenance) : actions.onEdit(maintenance),
-                    }}
-                  />
-
+                <ActionMenu
+                  data={menuOf(maintenance, 'Corrigir')}
+                  ui={{ isIconOnly: true }}
+                  actions={{ onSelect: (id) => selectMenu(maintenance, id) }}
+                />
               </TableActionsCell>
             </TableRow>
           {/each}
@@ -467,21 +444,8 @@
         {/snippet}
       </Table>
     </div>
-
-    <!-- As páginas também no pé: quem chegou ao fim troca de página sem rolar de volta. -->
-    {#if data.paging && data.paging.total > data.paging.pageSize && actions.onPageChange}
-      {@render listToolbar('bottom')}
-    {/if}
-
-    <!-- Truncar calado é mentir sobre o tamanho do histórico. -->
-    {#if viewState.isTruncated}
-      <p class="text-ink-500 text-xs">
-        Mostrando {data.maintenances.length} de {data.total} manutenções. Use os filtros para chegar
-        ao que procura.
-      </p>
-    {/if}
-  {/if}
-</div>
+  {/snippet}
+</DataView>
 
 <ConfirmDialog
   data={{
@@ -493,28 +457,6 @@
     confirmingLabel: 'Excluindo…',
   }}
   ui={{ tone: 'danger' }}
-  state={{
-    isOpen: data.removing !== null,
-    isConfirming: viewState.isRemoving,
-    error: viewState.actionError,
-  }}
+  state={{ isOpen: data.removing !== null, isConfirming: viewState.isRemoving, error: viewState.actionError }}
   actions={{ onConfirm: actions.onConfirmRemove, onCancel: actions.onCancelRemove }}
 />
-
-{#snippet listToolbar(position: 'top' | 'bottom')}
-  <ListToolbar
-    data={{
-      layout: 'card',
-      scroll: { loaded: data.maintenances.length, totalItems: data.total },
-      pages: {
-        page: data.paging?.page ?? 1,
-        pageSize: data.paging?.pageSize ?? Math.max(1, data.maintenances.length),
-        totalItems: data.paging?.total ?? data.maintenances.length,
-      },
-      noun: ['manutenção', 'manutenções'],
-      gender: 'feminine',
-    }}
-    ui={{ position }}
-    actions={{ onPageChange: (page: number) => actions.onPageChange?.(page) }}
-  />
-{/snippet}
