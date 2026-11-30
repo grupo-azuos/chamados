@@ -3,6 +3,8 @@ import {
   softwareProjectListQuerySchema,
   softwareProjectSchema,
   updateSoftwareProjectSchema,
+  createSoftwareProjectStatusSchema,
+  softwareProjectStatusOptionSchema,
 } from '@template/shared/schemas/software-project.schema';
 import {
   softwareTimelineListQuerySchema,
@@ -27,6 +29,8 @@ import { z } from 'zod';
 export class SoftwareProjectDto extends createZodDto(softwareProjectSchema) {}
 export class CreateSoftwareProjectDto extends createZodDto(createSoftwareProjectSchema) {}
 export class UpdateSoftwareProjectDto extends createZodDto(updateSoftwareProjectSchema) {}
+export class CreateSoftwareProjectStatusDto extends createZodDto(createSoftwareProjectStatusSchema) {}
+export class SoftwareProjectStatusOptionDto extends createZodDto(softwareProjectStatusOptionSchema) {}
 export class SoftwareProjectListQueryDto extends createZodDto(softwareProjectListQuerySchema) {}
 
 export class SoftwareProjectListResponseDto extends createZodDto(

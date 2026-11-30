@@ -59,9 +59,8 @@ function only(change: Partial<ReturnType<typeof clearedStateOf>>) {
 describe('projectDataViewConfig', () => {
   // feliz
   it('cuts by each card', () => {
-    expect(only({ cardKey: 'active' })).toEqual([1]);
-    expect(only({ cardKey: 'maintenance' })).toEqual([2]);
-    expect(only({ cardKey: 'deprecated' })).toEqual([3]);
+    expect(only({ cardKey: 'all' })).toEqual([1, 2, 3]);
+    expect(only({ panel: { status: 'maintenance' } })).toEqual([2]);
     expect(only({ cardKey: 'with-tickets' })).toEqual([1]);
   });
 
@@ -82,6 +81,6 @@ describe('projectDataViewConfig', () => {
 
   // triste
   it('finds nothing when the cuts do not meet', () => {
-    expect(only({ cardKey: 'deprecated', featured: 'u-ana' })).toEqual([]);
+    expect(only({ panel: { status: 'deprecated' }, featured: 'u-ana' })).toEqual([]);
   });
 });

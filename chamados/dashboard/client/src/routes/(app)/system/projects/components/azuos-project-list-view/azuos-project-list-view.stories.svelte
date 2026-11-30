@@ -65,7 +65,7 @@
 
   const listView = dataViewStateOf({
     paging: dataViewPagingOf('card', projects.length),
-    cardCounts: { active: 2, maintenance: 1, deprecated: 0, 'with-tickets': 1 },
+    cardCounts: { all: 3, 'with-tickets': 1 },
     indicatorCounts: { 'with-prs': 2, unowned: 1, 'without-github': 0 },
   });
   const baseData = { items: projects, visibleItems: projects, responsibles: [], listView, deleting: null };

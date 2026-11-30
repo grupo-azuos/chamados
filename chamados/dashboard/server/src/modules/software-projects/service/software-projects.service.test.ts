@@ -66,6 +66,8 @@ function makeService(
   drills?: BoardDrillResolver,
 ) {
   const repository = {
+    listStatusNames: vi.fn().mockResolvedValue(['active', 'maintenance', 'deprecated']),
+    insertStatus: vi.fn().mockResolvedValue(undefined),
     list: vi.fn().mockResolvedValue({ rows: [projectRow()], total: 1 }),
     findById: vi.fn().mockResolvedValue(projectRow()),
     insert: vi.fn().mockResolvedValue(projectRow()),
@@ -121,6 +123,32 @@ function makeService(
 }
 
 describe('SoftwareProjectsService', () => {
+  // feliz
+  it('registers a custom status with the author and reuses names without case differences', async () => {
+    const listStatusNames = vi.fn().mockResolvedValueOnce(['active']).mockResolvedValueOnce(['active', 'Em homologação']);
+    const { service, repository } = makeService({ listStatusNames });
+    expect(await service.registerStatus(admin, '  Em   homologação  ')).toEqual({ value: 'Em homologação', label: 'Em homologação' });
+    expect(repository.insertStatus).toHaveBeenCalledWith('Em homologação', admin.email);
+    listStatusNames.mockResolvedValue(['Em homologação']);
+    expect(await service.registerStatus(admin, 'em homologação')).toEqual({ value: 'Em homologação', label: 'Em homologação' });
+    expect(repository.insertStatus).toHaveBeenCalledOnce();
+  });
+
+  // triste
+  it('refuses status creation before writing when the person cannot edit systems', async () => {
+    const { service, repository } = makeService();
+    await expect(service.registerStatus({ ...admin, roles: { sistema: 'user' }, role: 'user' }, 'Em teste')).rejects.toThrow();
+    expect(repository.insertStatus).not.toHaveBeenCalled();
+    expect(repository.listStatusNames).not.toHaveBeenCalled();
+  });
+
+  // feliz
+  it('keeps labels of existing systems without offering any built-in catalog', async () => {
+    const { service, repository } = makeService({ listStatusNames: vi.fn().mockResolvedValue(['active']) });
+    expect(await service.statusOptions(admin)).toEqual([{ value: 'active', label: 'Ativo' }]);
+    expect(await service.registerStatus(admin, 'ATIVO')).toEqual({ value: 'active', label: 'Ativo' });
+    expect(repository.insertStatus).not.toHaveBeenCalled();
+  });
   it('rejects internal managers before writing a project even with an external admin role', async () => {
     const { service, repository } = makeService();
     const manager: RequestUser = {

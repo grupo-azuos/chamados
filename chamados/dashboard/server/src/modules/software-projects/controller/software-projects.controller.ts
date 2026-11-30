@@ -30,6 +30,8 @@ import {
   SoftwareProjectListQueryDto,
   SoftwareProjectListResponseDto,
   UpdateSoftwareProjectDto,
+  CreateSoftwareProjectStatusDto,
+  SoftwareProjectStatusOptionDto,
 } from '../dto/software-project.dto';
 import {
   type GithubSyncAllResult,
@@ -68,6 +70,20 @@ export class SoftwareProjectsController {
     @Query() query: ProjectMapQueryDto,
   ): Promise<ProjectMapDto> {
     return this.service.map(user, query);
+  }
+
+  @Get('statuses')
+  @ApiOperation({ summary: 'Lista as situações cadastradas e já usadas pelos sistemas' })
+  @ApiOkResponse({ type: SoftwareProjectStatusOptionDto, isArray: true })
+  async statusOptions(@CurrentUser() user: RequestUser): Promise<SoftwareProjectStatusOptionDto[]> {
+    return this.service.statusOptions(user);
+  }
+
+  @Post('statuses')
+  @ApiOperation({ summary: 'Cadastra uma situação pela busca do campo, sem duplicar nomes' })
+  @ApiCreatedResponse({ type: SoftwareProjectStatusOptionDto })
+  async registerStatus(@CurrentUser() user: RequestUser, @Body() body: CreateSoftwareProjectStatusDto): Promise<SoftwareProjectStatusOptionDto> {
+    return this.service.registerStatus(user, body.name);
   }
 
   @Get(':id')

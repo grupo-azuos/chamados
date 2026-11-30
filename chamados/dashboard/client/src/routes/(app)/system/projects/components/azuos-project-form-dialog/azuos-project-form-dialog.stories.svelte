@@ -8,11 +8,12 @@
   const mockModel: SoftwareProjectFormModel = {
     data: {
       mode: 'create',
+      statusOptions: [{ value: 'Em homologação', label: 'Em homologação' }, { value: 'Em uso', label: 'Em uso' }],
       fields: {
         name: { value: '', error: null },
         description: { value: '', error: null },
         repositoryUrl: { value: '', error: null },
-        status: { value: 'active', error: null },
+        status: { value: '', error: null },
         color: { value: 'blue', error: null },
         responsibleId: { value: '', error: null },
       },
@@ -25,12 +26,16 @@
     },
     state: {
       isSubmitting: false,
+      isLoadingStatuses: false,
+      isCreatingStatus: false,
+      statusError: null,
       error: null,
     },
     actions: {
       onChange: fn(),
       onBlur: fn(),
       onSubmit: fn(),
+      onCreateStatus: fn(),
     },
   };
 
@@ -71,7 +76,7 @@
     open: true,
     model: {
       ...mockModel,
-      state: { isSubmitting: false, error: 'O nome do sistema já está em uso.' },
+      state: { ...mockModel.state, error: 'O nome do sistema já está em uso.' },
     },
     onClose: fn(),
   }}

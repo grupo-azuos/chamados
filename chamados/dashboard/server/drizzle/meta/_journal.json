@@ -351,6 +351,13 @@
       "when": 1796025886732,
       "tag": "0049_notifications_realtime_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796072240440,
+      "tag": "0050_project-status-catalog",
+      "breakpoints": true
     }
   ]
 }

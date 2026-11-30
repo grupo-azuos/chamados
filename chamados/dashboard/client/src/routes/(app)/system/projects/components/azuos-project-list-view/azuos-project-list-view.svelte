@@ -4,10 +4,10 @@
   (`AzuosDataView`, skill `ui-standards`).
 
   - Cabeçalho: "Sincronizar todos" (só com `canSyncAll`) e "Novo sistema" (só para quem edita).
-  - Cards principais: Ativos, Em manutenção, Legado e Com chamados abertos.
+  - Cards principais: Sistemas e Com chamados abertos; situação é filtrada pelo cadastro.
   - Outros indicadores: Com PRs abertos, Sem responsável e Sem GitHub.
   - Barra: a busca avançada, o RESPONSÁVEL em destaque (com a foto) e o "Filtros" com quando foi
-    alterado.
+    alterado e a situação cadastrada.
   - O modo de ver (Lista ou Mapa), logo acima do conteúdo. A Lista é cards (padrão, paginados; o card
     inteiro abre a página do sistema; o repositório abre no GitHub em nova aba) ou a tabela (rola;
     a linha inteira abre o sistema). No menu de três pontinhos, "Sincronizar" (com `canSync`) e,
@@ -19,6 +19,7 @@
   Função pura de props: não busca nada e não navega.
 -->
 <script lang="ts" module>
+  import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
   import { type SoftwareProject } from '@template/shared/schemas/software-project.schema';
   import type { Snippet } from 'svelte';
 
@@ -30,6 +31,7 @@
   export type AzuosProjectListViewProps = {
     data: {
       items: SoftwareProject[];
+      statuses?: string[];
       visibleItems: SoftwareProject[];
       responsibles: { id: string; name: string; photo: null }[];
       /** Lista (cards ou tabela) ou Mapa (cada sistema numa ilha com issues, PRs e chamados). */
@@ -85,8 +87,11 @@
   }
 
   /** O painel "Todos os filtros": quando o sistema foi alterado. */
-  export function projectPanelFields(values: Record<string, string>): FilterPanelField[] {
+  export function projectPanelFields(values: Record<string, string>, statuses: readonly string[] = []): FilterPanelField[] {
     return [
+      { key: 'status', label: 'Situação', control: 'select', ariaLabel: 'Filtrar por situação', allLabel: 'Todas as situações',
+        value: values.status ?? '', options: [...new Set(statuses)].sort((a, b) => softwareProjectStatusLabel(a).localeCompare(softwareProjectStatusLabel(b), 'pt-BR'))
+          .map((value) => ({ value, label: softwareProjectStatusLabel(value) })) },
       {
         key: 'updatedIn',
         label: 'Alterado em',
@@ -101,8 +106,6 @@
 </script>
 
 <script lang="ts">
-  import Archive from '@lucide/svelte/icons/archive';
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Code2 from '@lucide/svelte/icons/code-2';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
@@ -112,8 +115,6 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import UserX from '@lucide/svelte/icons/user-x';
-  import Wrench from '@lucide/svelte/icons/wrench';
-  import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ConfirmDialog from '$lib/components/azuos-confirm-dialog/azuos-confirm-dialog.svelte';
@@ -155,9 +156,7 @@
   ]);
 
   const summaryCards = $derived([
-    { key: 'active', label: 'Ativos', value: view.cardCounts.active ?? 0, icon: CircleCheck, tone: 'success' as const },
-    { key: 'maintenance', label: 'Em manutenção', value: view.cardCounts.maintenance ?? 0, icon: Wrench, tone: 'warning' as const },
-    { key: 'deprecated', label: 'Legado', value: view.cardCounts.deprecated ?? 0, icon: Archive, tone: 'neutral' as const },
+    { key: 'all', label: 'Sistemas', value: view.cardCounts.all ?? 0, icon: Code2, tone: 'brand' as const },
     { key: 'with-tickets', label: 'Com chamados abertos', value: view.cardCounts['with-tickets'] ?? 0, icon: LifeBuoy, tone: 'brand' as const },
   ]);
 
@@ -234,7 +233,7 @@
       selectedIndicatorKeys: view.indicatorKeys,
       search: { value: view.search, placeholder: 'Nome, repositório, descrição ou responsável' },
       featured: projectResponsibleField(view.featuredValue, data.responsibles),
-      panelFields: projectPanelFields(view.panelValues),
+      panelFields: projectPanelFields(view.panelValues, data.statuses ?? data.items.map((project) => project.status)),
       panelActiveCount: view.panelActiveCount,
       paging: view.paging,
       empty: {

@@ -52,7 +52,7 @@ describe.skipIf(!testDatabaseUrl)('Software timeline batch upsert (e2e)', () => 
     await started.truncate('software_timeline_events', 'software_projects');
     const [project] = await started.db
       .insert(softwareProjects)
-      .values({ name: 'Chamados', repositoryUrl: 'org/repo', createdBy: 'ti@empresa.com.br' })
+      .values({ name: 'Chamados', status: 'Em uso', repositoryUrl: 'org/repo', createdBy: 'ti@empresa.com.br' })
       .returning();
     projectId = project!.id;
   });

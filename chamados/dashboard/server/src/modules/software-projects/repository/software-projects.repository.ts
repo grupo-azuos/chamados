@@ -13,6 +13,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  ne,
   or,
   type SQL,
   sql,
@@ -29,6 +30,7 @@ import {
   type SoftwareProjectRow,
 } from '../../../lib/db/schema/software-projects.schema';
 import { softwareTimelineEvents } from '../../../lib/db/schema/software-timeline-events.schema';
+import { softwareProjectStatuses } from '../../../lib/db/schema/software-project-statuses.schema';
 import { tasks } from '../../../lib/db/schema/tasks.schema';
 import { tickets } from '../../../lib/db/schema/tickets.schema';
 
@@ -87,6 +89,24 @@ function taskFilters(filter: ProjectMapFilter): SQL[] {
 @Injectable()
 export class SoftwareProjectsRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
+
+  /** Une o cadastro com as situações já usadas, sem depender de uma lista fixa ou alterar sistemas antigos. */
+  async listStatusNames(): Promise<string[]> {
+    const rows = await runQuery(
+      this.db.select({ name: softwareProjectStatuses.name }).from(softwareProjectStatuses)
+        .union(this.db.select({ name: softwareProjects.status }).from(softwareProjects))
+        .orderBy(sql`1`),
+      'listar as situações dos sistemas',
+    );
+    return rows.map((row) => row.name);
+  }
+
+  async insertStatus(name: string, createdBy: string): Promise<void> {
+    await runQuery(
+      this.db.insert(softwareProjectStatuses).values({ name, createdBy }).onConflictDoNothing(),
+      'cadastrar a situação do sistema',
+    );
+  }
 
   /**
    * Os fatos do mapa dos projetos: os sistemas (os escolhidos, ou todos os em uso), os eventos do
@@ -198,7 +218,8 @@ export class SoftwareProjectsRepository {
         .from(softwareProjects)
         .where(
           and(
-            inArray(softwareProjects.status, ['active', 'maintenance']),
+            /* Mantém a indisponibilidade dos legados antigos; situações cadastradas são aceitas. */
+            ne(softwareProjects.status, 'deprecated'),
             isNotNull(softwareProjects.githubRepoOwner),
             isNotNull(softwareProjects.githubRepoName),
             isNull(softwareProjects.archivedAt),
@@ -217,7 +238,7 @@ export class SoftwareProjectsRepository {
         .where(
           and(
             eq(softwareProjects.id, id),
-            inArray(softwareProjects.status, ['active', 'maintenance']),
+            ne(softwareProjects.status, 'deprecated'),
             isNotNull(softwareProjects.githubRepoOwner),
             isNotNull(softwareProjects.githubRepoName),
             isNull(softwareProjects.archivedAt),
@@ -364,6 +385,7 @@ export class SoftwareProjectsRepository {
           ilike(softwareProjects.name, term),
           ilike(softwareProjects.description, term),
           ilike(softwareProjects.repositoryUrl, term),
+          ilike(softwareProjects.status, term),
         ),
       );
     }

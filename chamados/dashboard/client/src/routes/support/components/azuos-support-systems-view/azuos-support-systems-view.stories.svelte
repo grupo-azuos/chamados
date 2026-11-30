@@ -22,7 +22,7 @@
   ];
   const view = dataViewStateOf({
     paging: dataViewPagingOf('card', systems.length),
-    cardCounts: { active: 1, maintenance: 1, 'with-tickets': 1, 'with-issues': 2 },
+    cardCounts: { all: 2, 'with-tickets': 1, 'with-issues': 2 },
     indicatorCounts: { deprecated: 0, moved: 1, still: 1 },
   });
   const data = { systems, visibleSystems: systems, total: systems.length, view };
