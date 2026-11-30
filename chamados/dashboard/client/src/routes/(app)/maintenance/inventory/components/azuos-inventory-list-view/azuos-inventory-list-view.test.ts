@@ -1,7 +1,9 @@
 import { type InventoryItem } from '@template/shared/schemas/inventory-item.schema';
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
 
 import InventoryListView, {
   type InventoryListFilterValues,
@@ -71,12 +73,39 @@ function setup(props: Record<string, unknown> = {}) {
 describe('AzuosInventoryListView', () => {
   // feliz
   it('shows the product with its category, place and measure', () => {
-    setup();
+    const { container } = setup();
+    const cards = within(container.querySelector('[data-slot="inventory-cards"]') as HTMLElement);
 
-    expect(screen.getByRole('heading', { name: 'Cadeira giratória' })).toBeInTheDocument();
-    expect(screen.getByText('Mobiliário')).toBeInTheDocument();
-    expect(screen.getByText('Sala da contabilidade · Unidade')).toBeInTheDocument();
-    expect(screen.getByText('PAT-0101')).toBeInTheDocument();
+    expect(cards.getByRole('heading', { name: 'Cadeira giratória' })).toBeInTheDocument();
+    expect(cards.getByText('Mobiliário')).toBeInTheDocument();
+    expect(cards.getByText('Sala da contabilidade · Unidade')).toBeInTheDocument();
+    expect(cards.getByText('PAT-0101')).toBeInTheDocument();
+  });
+
+  /* A tabela é o outro modo da mesma lista (padrão do grupo): mesmas linhas, ações no menu. */
+  it('lists the same products in the table, with the person and the menu', async () => {
+    const onAskDelete = vi.fn();
+    const { container } = setup({
+      data: {
+        items: [item({ userId: 'u-1', userName: 'Marta Lima', department: 'Contabilidade' })],
+        total: 1,
+        filter: emptyFilter,
+        deleting: null,
+      },
+      actions: { ...actions, onAskDelete },
+    });
+    const table = within(container.querySelector('[data-slot="inventory-table"]') as HTMLElement);
+
+    expect(table.getByText('Cadeira giratória')).toBeInTheDocument();
+    expect(table.getByText('Contabilidade · Sala da contabilidade')).toBeInTheDocument();
+    expect(table.getByText('Marta Lima')).toBeInTheDocument();
+    expect(table.queryByText('Sem foto')).toBeNull();
+
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(table.getByRole('button', { name: 'Ações de Cadeira giratória' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Excluir' }));
+
+    expect(onAskDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
   });
 
   /* A foto é o que faz reconhecer o produto antes de ler o nome. */
@@ -101,13 +130,14 @@ describe('AzuosInventoryListView', () => {
   it('asks to correct and to delete the product that was clicked', async () => {
     const onEdit = vi.fn();
     const onAskDelete = vi.fn();
-    setup({ actions: { ...actions, onEdit, onAskDelete } });
+    const { container } = setup({ actions: { ...actions, onEdit, onAskDelete } });
+    const cards = within(container.querySelector('[data-slot="inventory-cards"]') as HTMLElement);
 
     /* Editar e excluir moram no menu de três pontinhos do cartão, nunca em ícone solto. */
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    await user.click(screen.getByRole('button', { name: 'Ações de Cadeira giratória' }));
+    await user.click(cards.getByRole('button', { name: 'Ações de Cadeira giratória' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Editar' }));
-    await user.click(screen.getByRole('button', { name: 'Ações de Cadeira giratória' }));
+    await user.click(cards.getByRole('button', { name: 'Ações de Cadeira giratória' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Excluir' }));
 
     expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
@@ -137,7 +167,10 @@ describe('AzuosInventoryListView', () => {
       state: { ...settled, isLoading: true },
     });
 
-    expect(screen.getByText('Carregando o inventário…')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Carregando o inventário' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
     expect(screen.queryByText('Nenhum produto cadastrado ainda')).toBeNull();
   });
 
@@ -230,6 +263,8 @@ describe('AzuosInventoryListView — the filters and the note of a product', () 
     await userEvent.type(screen.getByRole('textbox', { name: 'Buscar' }), 'c');
     expect(actions.onSearchChange).toHaveBeenCalledWith('c');
 
+    /* A foto mora atrás do "Filtros", no cartão de filtros do grupo. */
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
     const photo = screen.getByRole('group', { name: 'Filtrar por foto' });
     await userEvent.click(within(photo).getByRole('button', { name: 'Sem foto' }));
     expect(actions.onWithoutPhotoOnlyChange).toHaveBeenCalledWith(true);
@@ -253,10 +288,14 @@ describe('AzuosInventoryListView — pages of cards', () => {
     const many = Array.from({ length: 14 }, (_, index) =>
       item({ id: index + 1, name: `Produto ${index + 1}` }),
     );
+    /* Nos cards (a preferência "ver sempre em cards"), a barra da lista mostra as páginas. */
+    const tableView = useTableViewModel();
+    tableView.actions.onToggle();
+    onTestFinished(() => tableView.actions.onToggle());
     setup({ data: { items: many, total: 14, filter: emptyFilter, deleting: null } });
 
     expect(screen.getAllByRole('heading', { name: /^Produto / })).toHaveLength(12);
-    await userEvent.click(screen.getByRole('button', { name: /próxima/i }));
+    await userEvent.click(screen.getAllByRole('button', { name: /próxima/i })[0]!);
     expect(screen.getAllByRole('heading', { name: /^Produto / })).toHaveLength(2);
   });
 

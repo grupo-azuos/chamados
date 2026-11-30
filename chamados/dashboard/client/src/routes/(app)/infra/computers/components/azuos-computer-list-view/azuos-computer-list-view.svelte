@@ -178,6 +178,7 @@
 </script>
 
 <script lang="ts">
+  import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
   import BellRing from '@lucide/svelte/icons/bell-ring';
   import CircleFadingArrowUp from '@lucide/svelte/icons/circle-fading-arrow-up';
   import Cpu from '@lucide/svelte/icons/cpu';
@@ -198,7 +199,7 @@
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
-  import PaginationBar from '$lib/components/azuos-pagination-bar/azuos-pagination-bar.svelte';
+  import ListToolbar from '$lib/components/azuos-list-toolbar/azuos-list-toolbar.svelte';
   import ReportExportActions from '$lib/components/azuos-report-export-actions/azuos-report-export-actions.svelte';
   import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
   import StatCardGrid from '$lib/components/azuos-stat-card-grid/azuos-stat-card-grid.svelte';
@@ -315,10 +316,8 @@
   }
 </script>
 
-<!-- max-w-(--breakpoint-2xl), e não 6xl como as outras listas: a tabela do inventário junta máquina,
-     responsável, saúde, manutenção com a próxima data, chamados, situação e visto por último, e
-     no 6xl a última coluna ficava cortada mesmo em tela cheia. -->
-<div class="mx-auto flex w-full max-w-(--breakpoint-2xl) flex-col gap-6">
+<!-- A largura é da casca (`page-frame`): a tela não define largura máxima. -->
+<div class="flex w-full flex-col gap-6">
   <PageHeader
     data={{
       title: 'Inventário',
@@ -372,6 +371,12 @@
     />
   </div>
 
+  <!-- A barra da lista: cards ou tabela à esquerda; à direita, nos cards, as páginas; na tabela,
+       que rola inteira, a contagem. -->
+  {#if !state.isLoading && !state.error && !state.isEmpty}
+    {@render listToolbar('top')}
+  {/if}
+
   <!-- Estados na frente, conteúdo por último e sem aninhamento (CONTRIBUTING §2). -->
   {#if state.error}
     <ErrorState
@@ -380,7 +385,12 @@
       actions={{ onRetry: actions.onRetry }}
     />
   {:else if state.isLoading}
-    <p class="text-ink-500 py-10 text-center text-sm">Carregando os computadores…</p>
+    <!-- O esqueleto tem a forma da grade de cards: a tela não pula quando a lista chega. -->
+    <div role="status" aria-label="Carregando os computadores…" aria-busy="true" class="card-grid">
+      {#each [0, 1, 2, 3, 4, 5] as slot (slot)}
+        <Skeleton class="rounded-surface h-52 w-full" />
+      {/each}
+    </div>
   {:else if state.isEmpty}
     <EmptyState
       data={{
@@ -423,20 +433,8 @@
           />
         {/each}
       </div>
-      {#if showsPaging && data.paging && actions.onPageChange}
-        <PaginationBar
-          data={{
-            page: data.paging.page,
-            pageSize: data.paging.pageSize,
-            total: data.paging.total,
-            noun: ['computador', 'computadores'],
-          }}
-          actions={{ onPageChange: actions.onPageChange }}
-        />
-      {:else}
-        <p class="text-muted-foreground px-1 text-right text-xs">
-          {data.computers.length} computador(es) listado(s)
-        </p>
+      {#if showsPaging}
+        {@render listToolbar('bottom')}
       {/if}
     </div>
 
@@ -459,3 +457,19 @@
     {/if}
   {/if}
 </div>
+
+{#snippet listToolbar(position: 'top' | 'bottom')}
+  <ListToolbar
+    data={{
+      scroll: { loaded: data.computers.length, totalItems: data.total },
+      pages: {
+        page: data.paging?.page ?? 1,
+        pageSize: data.paging?.pageSize ?? Math.max(1, data.computers.length),
+        totalItems: data.paging?.total ?? data.computers.length,
+      },
+      noun: ['computador', 'computadores'],
+    }}
+    ui={{ position }}
+    actions={{ onPageChange: (page: number) => actions.onPageChange?.(page) }}
+  />
+{/snippet}
