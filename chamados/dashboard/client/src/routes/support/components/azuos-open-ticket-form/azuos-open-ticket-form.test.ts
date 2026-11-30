@@ -161,6 +161,14 @@ describe('AzuosOpenTicketForm', () => {
     expect(
       screen.getByText('Ar-condicionado, mobiliário, iluminação, estrutura'),
     ).toBeInTheDocument();
+
+    const infraCard = screen.getByRole('group', { name: 'Infraestrutura' });
+    const sistemaCard = screen.getByRole('group', { name: 'Sistema' });
+    const manutencaoCard = screen.getByRole('group', { name: 'Manutenção' });
+
+    expect(infraCard.querySelector('.bg-hue-blue')).toBeInTheDocument();
+    expect(sistemaCard.querySelector('.bg-hue-plum')).toBeInTheDocument();
+    expect(manutencaoCard.querySelector('.bg-hue-copper')).toBeInTheDocument();
   });
 
   it('chooses the area by clicking its card, and moves on to who is filing the ticket', async () => {
