@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import SegmentedControl, { wrapsOf } from './azuos-segmented-control.svelte';
+import SegmentedControl from './azuos-segmented-control.svelte';
 
 const options = [
   { value: 'open', label: 'Abertos' },
@@ -79,40 +79,42 @@ describe('AzuosSegmentedControl — muitas opções', () => {
     { value: 'other', label: 'Outro' },
   ];
 
-  afterEach(() => {
-    Reflect.deleteProperty(HTMLElement.prototype, 'offsetTop');
-  });
-
   // feliz
-  /* As opções que não cabem quebram linha dentro do trilho, que troca a pílula pelo canto do card. */
-  it('wraps the options that do not fit, with the card corner instead of the pill', () => {
-    Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
-      configurable: true,
-      get(this: HTMLElement) {
-        return this.textContent?.trim() === 'Outro' ? 40 : 0;
-      },
-    });
+  /* Numa linha só: o que não cabe rola por dentro, e a seta da ponta diz que há mais. */
+  it('keeps one line, scrolls inside and shows the arrow on the side with hidden options', async () => {
     render(SegmentedControl, {
-      props: { data: { value: 'other', options: many }, ui: { ariaLabel: 'Tipo' }, actions: { onChange: vi.fn() } },
+      props: { data: { value: 'preventive', options: many }, ui: { ariaLabel: 'Tipo' }, actions: { onChange: vi.fn() } },
     });
-
     const group = screen.getByRole('group', { name: 'Tipo' });
-    expect(group).toHaveClass('flex-wrap');
-    expect(group).not.toHaveClass('overflow-x-auto');
-    expect(group).toHaveAttribute('data-wrapped', 'true');
-    expect(group).toHaveClass('rounded-surface');
+    expect(group).toHaveClass('flex-nowrap');
+    expect(group).toHaveClass('overflow-x-auto');
+    expect(group).not.toHaveClass('flex-wrap');
+
+    Object.defineProperty(group, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(group, 'scrollWidth', { configurable: true, value: 640 });
+    await fireEvent.scroll(group);
+
+    const next = screen.getByRole('button', { name: 'Ver as opções da direita' });
+    expect(next).toHaveAttribute('tabindex', '-1');
+    expect(screen.queryByRole('button', { name: 'Ver as opções da esquerda' })).toBeNull();
+    await userEvent.click(next);
+    await fireEvent.scroll(group);
+
+    expect(group.scrollLeft).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Ver as opções da esquerda' })).toBeInTheDocument();
   });
 
   // triste
-  /* Numa linha só, continua a pílula; sem opção nenhuma, não há o que medir. */
-  it('keeps the pill on a single line and measures nothing without options', () => {
+  /* Tudo cabendo, nenhuma seta; na variante de destaque, nunca. */
+  it('shows no arrow when the options fit, nor in the prominent variant', async () => {
     render(SegmentedControl, {
       props: { data: { value: 'open', options }, ui: { ariaLabel: 'Recorte' }, actions: { onChange: vi.fn() } },
     });
-
     const group = screen.getByRole('group', { name: 'Recorte' });
-    expect(group).toHaveClass('rounded-full');
-    expect(group).not.toHaveAttribute('data-wrapped');
-    expect(wrapsOf(document.createElement('div'))).toBe(false);
+    Object.defineProperty(group, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(group, 'scrollWidth', { configurable: true, value: 300 });
+    await fireEvent.scroll(group);
+
+    expect(screen.queryByRole('button', { name: /Ver as opções/ })).toBeNull();
   });
 });
