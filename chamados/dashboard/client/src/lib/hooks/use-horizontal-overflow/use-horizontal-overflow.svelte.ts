@@ -36,10 +36,13 @@ export function overflowOf(box: {
 
 /**
  * Quanto anda um passo: a largura do primeiro item mais o espaço entre eles — uma coluna do
- * quadro por clique. Sem item, quase a caixa inteira.
+ * quadro, uma opção da fileira, por clique. Sem item, quase a caixa inteira.
  */
 export function stepOf(node: HTMLElement): number {
-  const first = node.firstElementChild as HTMLElement | null;
+  /* O destaque que desliza (`aria-hidden`) também mora na faixa: o passo é o de um item de verdade. */
+  const first = [...node.children].find(
+    (child): child is HTMLElement => child instanceof HTMLElement && child.getAttribute('aria-hidden') !== 'true',
+  );
   if (!first || first.offsetWidth === 0) return Math.max(node.clientWidth * 0.8, 1);
   const gap = Number.parseFloat(getComputedStyle(node).columnGap);
 

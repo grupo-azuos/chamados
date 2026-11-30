@@ -10,11 +10,11 @@
   em branco por cima, com sombra. O destaque não é pintado em cada botão: ele DESLIZA até a opção
   escolhida. A variante `prominent` tira o trilho e pinta a ligada no azul principal.
 
-  `aria-pressed` diz ao leitor de tela qual está ligado. Quando as opções não cabem (muitas
-  opções, diálogo estreito, celular), elas QUEBRAM LINHA dentro do trilho — nada fica escondido
-  nem cortado na lateral. Em mais de uma linha, o trilho troca a pílula pelo canto do card
-  (`rounded-surface`, concêntrico com as pílulas de dentro): uma pílula alta viraria um ovo, e o
-  canto cortaria a primeira opção.
+  `aria-pressed` diz ao leitor de tela qual está ligado. O trilho fica SEMPRE NUMA LINHA SÓ:
+  quebrar em duas linhas parecia outro controle. Quando as opções não cabem (muitas opções,
+  diálogo estreito, celular), o trilho rola POR DENTRO, sem a barra nativa, e uma seta discreta
+  aparece na ponta do lado em que há opção escondida (`AzuosOverflowArrows`). O trilho nunca passa
+  da largura de quem o contém: nada é cortado na lateral do diálogo.
 
   - `data`: o valor ligado e as opções.
   - `ui`: o `ariaLabel`, a variante e classes extras.
@@ -30,19 +30,11 @@
     state?: { isDisabled?: boolean };
     actions: { onChange: (value: string) => void };
   };
-
-  /** As opções quebraram linha: a última não está na mesma altura da primeira. */
-  export function wrapsOf(node: HTMLElement): boolean {
-    const buttons = node.querySelectorAll<HTMLElement>('button');
-    const first = buttons[0];
-    const last = buttons[buttons.length - 1];
-    if (!first || !last) return false;
-
-    return last.offsetTop > first.offsetTop;
-  }
 </script>
 
 <script lang="ts">
+  import OverflowArrows from '$lib/components/azuos-overflow-arrows/azuos-overflow-arrows.svelte';
+  import { HorizontalOverflow } from '$lib/hooks/use-horizontal-overflow/use-horizontal-overflow.svelte';
   import { slidingIndicator } from '$lib/motion/sliding-indicator';
   import { cn } from '$lib/utils/cn';
 
@@ -50,25 +42,8 @@
 
   const isProminent = $derived(ui.variant === 'prominent');
 
-  let group: HTMLDivElement | undefined = $state();
-  let isWrapped = $state(false);
-
-  /* Mede de novo quando o trilho muda de largura (o diálogo abre, a janela estreita) e quando as
-     opções mudam. */
-  $effect(() => {
-    void data.options.length;
-    if (!group) return;
-    const node = group;
-    const measure = () => {
-      isWrapped = wrapsOf(node);
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-
-    return () => observer.disconnect();
-  });
+  /* O que sobra de cada lado do trilho: é o que acende as setas das pontas. */
+  const overflow = new HorizontalOverflow();
 
   function choose(value: string) {
     if (value === data.value) return;
@@ -77,11 +52,11 @@
 </script>
 
 <!-- O escolhido não pinta o próprio fundo: um destaque só DESLIZA até ele, como no menu. -->
+<div class={cn('relative inline-flex max-w-full min-w-0', isProminent && 'w-full sm:w-auto')}>
 <div
-  bind:this={group}
+  {@attach overflow.attach}
   role="group"
   aria-label={ui.ariaLabel}
-  data-wrapped={isWrapped ? 'true' : undefined}
   use:slidingIndicator={{
     selector: '[aria-pressed="true"]',
     indicatorClass: isProminent ? 'rounded-full bg-primary' : 'rounded-full bg-segment-selected shadow-xs',
@@ -89,9 +64,10 @@
   }}
   class={cn(
     /* O trilho tem o tamanho das opções (padrão Apple), e não a largura da tela: uma pílula
-       esticada com metade vazia parecia um campo. Quando não cabe, as opções quebram linha. */
-    'bg-muted inline-flex w-fit max-w-full flex-wrap gap-1 p-1',
-    isWrapped ? 'rounded-surface' : 'rounded-full',
+       esticada com metade vazia parecia um campo. Quando não cabe, rola por dentro, numa linha,
+       sem a barra nativa — quem avisa que há mais são as setas das pontas. */
+    'bg-muted inline-flex w-fit max-w-full flex-nowrap gap-1 overflow-x-auto rounded-full p-1',
+    '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
     isProminent && 'w-full gap-2 bg-transparent p-0 sm:w-auto',
     ui.className,
   )}
@@ -119,4 +95,11 @@
       {option.label}
     </button>
   {/each}
+</div>
+{#if !isProminent}
+  <OverflowArrows
+    state={{ canScrollStart: overflow.canScrollStart, canScrollEnd: overflow.canScrollEnd }}
+    actions={{ onStep: overflow.step }}
+  />
+{/if}
 </div>
