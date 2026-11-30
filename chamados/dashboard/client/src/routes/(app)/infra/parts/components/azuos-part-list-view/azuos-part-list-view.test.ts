@@ -3,8 +3,12 @@ import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import PartListView, { type PartListFilter, type PartSummary } from './azuos-part-list-view.svelte';
-import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
+import { type DataViewPaging } from '$lib/hooks/use-data-view/use-data-view.svelte';
+import { type PartListView } from '$lib/hooks/use-part-list/use-part-list.svelte';
+import PartListViewComponent, {
+  partFeaturedField,
+  partPanelFields,
+} from './azuos-part-list-view.svelte';
 
 function part(over: Partial<Part> = {}): Part {
   return {
@@ -21,394 +25,182 @@ function part(over: Partial<Part> = {}): Part {
   };
 }
 
-const summary: PartSummary = { kinds: 8, items: 23, outOfStock: 1 };
+function pagingOf(layout: 'card' | 'table', total: number): DataViewPaging {
+  return {
+    layout,
+    scroll: { loaded: total, totalItems: total, hasMore: false },
+    pages: { page: 1, pageSize: 12, totalItems: total, totalPages: 1 },
+  };
+}
 
-const emptyFilter: PartListFilter = {
-  search: '',
-  category: '',
-  condition: '',
-  inStockOnly: false,
-  outOfStockOnly: false,
-};
+function viewOf(over: Partial<PartListView> = {}): PartListView {
+  return {
+    paging: pagingOf('card', 1),
+    search: '',
+    featuredValue: '',
+    panelValues: { condition: '', createdIn: '' },
+    panelActiveCount: 0,
+    cardKey: null,
+    cardCounts: { 'in-stock': 7, 'out-of-stock': 1, linked: 0, recent: 2 },
+    indicatorKeys: [],
+    indicatorCounts: { 'last-one': 1, 'edited-recently': 0 },
+    ...over,
+  };
+}
 
-const actions = {
-  onSearchChange: vi.fn(),
-  onCategoryChange: vi.fn(),
-  onConditionChange: vi.fn(),
-  onInStockOnlyChange: vi.fn(),
-  onOutOfStockOnlyChange: vi.fn(),
-  onClearFilters: vi.fn(),
-  onRetry: vi.fn(),
-  onRegister: vi.fn(),
-  onEdit: vi.fn(),
-  onMove: vi.fn(),
-  onOpenLedger: vi.fn(),
-};
+function actionsOf() {
+  return {
+    onSearchChange: vi.fn(),
+    onFeaturedChange: vi.fn(),
+    onPanelFilterChange: vi.fn(),
+    onClearPanel: vi.fn(),
+    onCardToggle: vi.fn(),
+    onIndicatorToggle: vi.fn(),
+    onClearAll: vi.fn(),
+    onPageChange: vi.fn(),
+    onLoadMore: vi.fn(),
+    onRetry: vi.fn(),
+    onRegister: vi.fn(),
+    onEdit: vi.fn(),
+    onMove: vi.fn(),
+    onOpenLedger: vi.fn(),
+  };
+}
 
-const settled: {
-  isLoading: boolean;
-  isEmpty: boolean;
-  isFilteredOut: boolean;
-  isTruncated: boolean;
-  error: string | null;
-} = {
+const settled = {
   isLoading: false,
+  isRefetching: false,
   isEmpty: false,
   isFilteredOut: false,
+  hasFilter: false,
   isTruncated: false,
-  error: null,
+  error: null as string | null,
 };
 
-function renderView(over: { parts?: Part[]; state?: Partial<typeof settled> } = {}) {
-  return render(PartListView, {
+function renderView(
+  over: {
+    parts?: Part[];
+    view?: Partial<PartListView>;
+    state?: Partial<typeof settled>;
+    total?: number;
+  } = {},
+) {
+  const parts = over.parts ?? [part()];
+  const actions = actionsOf();
+  render(PartListViewComponent, {
     props: {
       data: {
-        parts: over.parts ?? [part()],
-        total: over.parts?.length ?? 1,
-        summary,
-        filter: emptyFilter,
+        parts,
+        visibleParts: parts,
+        total: over.total ?? parts.length,
+        fetched: parts.length,
+        shelfUnits: 23,
+        view: viewOf(over.view),
       },
       state: { ...settled, ...over.state },
       actions,
     },
   });
+
+  return actions;
 }
 
-/* Em "só cards" a tabela some de vez, em qualquer largura: nem a classe `xl:block` fica. */
-function hasCardsOnlyTable(): boolean {
-  return Array.from(document.querySelectorAll('.overflow-x-auto')).some(
-    (element) => element.classList.contains('hidden') && !element.classList.contains('xl:block'),
-  );
-}
+describe('AzuosPartListView — the data screen', () => {
+  // feliz
+  it('shows the four cards, the shelf total and the chips, and filters by them', async () => {
+    const actions = renderView();
 
-describe('AzuosPartListView — stat card shortcuts and filter bar', () => {
-  function renderWithFilter(filter: Partial<PartListFilter> = {}) {
-    return render(PartListView, {
-      props: {
-        data: { parts: [part()], total: 1, summary, filter: { ...emptyFilter, ...filter } },
-        state: settled,
-        actions,
-      },
+    expect(screen.getByText('23 na prateleira')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Sem estoque 1/ }));
+    expect(actions.onCardToggle).toHaveBeenCalledWith('out-of-stock');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Só uma na prateleira 1: filtrar a lista' }),
+    );
+    expect(actions.onIndicatorToggle).toHaveBeenCalledWith('last-one');
+  });
+
+  // feliz
+  it('offers the category beside the search and the rest in the panel', () => {
+    expect(partFeaturedField('ssd')).toMatchObject({
+      key: 'category',
+      control: 'select',
+      value: 'ssd',
     });
-  }
+    expect(partPanelFields({ condition: 'used' }).map((field) => [field.key, field.value])).toEqual(
+      [
+        ['condition', 'used'],
+        ['createdIn', ''],
+      ],
+    );
+  });
 
   // feliz
-  it('turns "on the shelf" into a shortcut for the in-stock filter', async () => {
-    renderWithFilter();
+  it('opens the ledger from the card, moves from its footer and edits from its menu', async () => {
+    const actions = renderView({ parts: [part(), part({ id: 2, name: 'Fone', balance: 0 })] });
 
     await userEvent.click(
-      screen.getByRole('button', { name: /^Peças na prateleira .+: filtrar a lista$/ }),
+      screen.getByRole('button', { name: /Ver o histórico de SSD 240 GB Kingston/ }),
     );
+    expect(actions.onOpenLedger).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
 
-    expect(actions.onInStockOnlyChange).toHaveBeenLastCalledWith(true);
-  });
-
-  it('turns "out of stock" into a shortcut for the out-of-stock filter', async () => {
-    renderWithFilter();
-
-    await userEvent.click(
-      screen.getByRole('button', { name: /^Sem estoque .+: filtrar a lista$/ }),
-    );
-
-    expect(actions.onOutOfStockOnlyChange).toHaveBeenLastCalledWith(true);
-  });
-
-  it('marks the card while the filter is on, and clears both on a second click', async () => {
-    renderWithFilter({ inStockOnly: true });
-
-    const card = screen.getByRole('button', { name: /^Peças na prateleira .+: tirar o filtro$/ });
-    expect(card).toHaveAttribute('aria-pressed', 'true');
-
-    await userEvent.click(card);
-    expect(actions.onInStockOnlyChange).toHaveBeenLastCalledWith(false);
-    expect(actions.onOutOfStockOnlyChange).toHaveBeenLastCalledWith(false);
-  });
-
-  it('offers the stock choice as a named filter, not a loose checkbox', async () => {
-    renderWithFilter();
-    /* Categoria, condição e estoque moram atrás do "Filtros", no cartão de filtros do grupo. */
-    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
-
-    expect(screen.getByText('Estoque')).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).toBeNull();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Com estoque' }));
-    expect(actions.onInStockOnlyChange).toHaveBeenLastCalledWith(true);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Sem estoque' }));
-    expect(actions.onOutOfStockOnlyChange).toHaveBeenLastCalledWith(true);
-  });
-
-  // triste
-  it('hides the clear button while no filter is on, and shows it once one is', () => {
-    const view = renderWithFilter();
-    expect(screen.queryByRole('button', { name: 'Limpar filtros' })).toBeNull();
-    view.unmount();
-
-    renderWithFilter({ category: 'memory' as PartListFilter['category'] });
-    expect(screen.getByRole('button', { name: 'Limpar filtros' })).toBeInTheDocument();
-  });
-
-  it('does not turn the total card into a shortcut', () => {
-    renderWithFilter();
-
-    expect(screen.queryByRole('button', { name: /Tipos de peça/ })).toBeNull();
-  });
-});
-
-describe('AzuosPartListView', () => {
-  // feliz
-  it('shows the part with its condition and what is on the shelf', () => {
-    renderView();
-
-    const table = screen.getByRole('table');
-
-    expect(within(table).getByText('SSD 240 GB Kingston')).toBeInTheDocument();
-    /* "Nova" também é o rótulo da pastilha de filtro de condição, fora da tabela. */
-    expect(within(table).getByText('Nova')).toBeInTheDocument();
-    expect(within(table).getByText('3')).toBeInTheDocument();
-  });
-
-  it('opens the entry form for that part', async () => {
-    const user = userEvent.setup();
-    renderView();
-
-    await user.click(screen.getAllByRole('button', { name: 'Entrada' })[0]!);
-
+    const [entry] = screen.getAllByRole('button', { name: 'Entrada' });
+    await userEvent.click(entry!);
     expect(actions.onMove).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 'in');
+
+    /* Sem saldo, não há saída. */
+    expect(screen.getAllByRole('button', { name: 'Saída' })[1]).toBeDisabled();
   });
 
-  it('opens the ledger from the part name', async () => {
-    const user = userEvent.setup();
-    renderView();
+  // feliz
+  it('opens the ledger from the whole row of the table, and the row menu does its own action', async () => {
+    const actions = renderView({ view: { paging: pagingOf('table', 1) } });
 
-    await user.click(screen.getAllByRole('button', { name: 'SSD 240 GB Kingston' })[0]!);
+    await userEvent.click(screen.getByRole('row', { name: /Ver o histórico de SSD/ }));
+    expect(actions.onOpenLedger).toHaveBeenCalledOnce();
 
-    expect(actions.onOpenLedger).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de SSD 240 GB Kingston' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Corrigir' }));
+    expect(actions.onEdit).toHaveBeenCalledOnce();
+    expect(actions.onOpenLedger).toHaveBeenCalledOnce();
   });
 
   // triste
-  /* Prateleira vazia NÃO some da lista: é por ela que alguém descobre o que comprar. */
-  it('keeps a part with an empty shelf on the list', () => {
+  it('keeps a part with an empty shelf on the list, marked in the strip', () => {
     renderView({ parts: [part({ balance: 0 })] });
 
-    expect(screen.getAllByText('SSD 240 GB Kingston')[0]).toBeInTheDocument();
-    expect(screen.getAllByText('0')[0]).toBeInTheDocument();
+    const card = screen.getByRole('button', { name: /Ver o histórico de SSD/ }).closest('[data-slot]') as HTMLElement;
+    expect(within(card.parentElement as HTMLElement).getByText('Sem estoque')).toBeInTheDocument();
   });
 
-  /* Sem peça não há saída possível: o botão trava antes de a pessoa levar uma recusa, e o menu
-     da linha nem oferece a saída. */
-  it('blocks the exit when there is nothing to take', async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    renderView({ parts: [part({ balance: 0 })] });
-
-    expect(screen.getAllByRole('button', { name: 'Saída' })[0]).toBeDisabled();
-    expect(screen.getAllByText('Sem estoque').length).toBeGreaterThan(0);
-    await user.click(screen.getAllByRole('button', { name: 'Ações de SSD 240 GB Kingston' }).at(-1)!);
-    expect(await screen.findByRole('menuitem', { name: 'Entrada' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Saída' })).not.toBeInTheDocument();
-  });
-
-  it('shows the reason the storeroom did not load', () => {
-    renderView({ state: { error: 'Não consegui falar com o servidor.' } });
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Não consegui falar com o servidor.');
-  });
-
-  it('separates an empty storeroom from a filter that hid everything', () => {
-    renderView({ parts: [], state: { isEmpty: true } });
-
-    expect(screen.getByText('Nenhuma peça cadastrada')).toBeInTheDocument();
-  });
-
-  it('offers to clear the filters when they hid everything', () => {
-    renderView({ parts: [], state: { isFilteredOut: true } });
-
-    expect(screen.getByRole('button', { name: 'Limpar filtros' })).toBeInTheDocument();
-  });
-
-  it('does not announce an empty storeroom while it is still loading', () => {
-    renderView({ parts: [], state: { isLoading: true } });
-
-    expect(screen.getByRole('status', { name: 'Carregando as peças…' })).toBeInTheDocument();
-    expect(screen.queryByText('Nenhuma peça cadastrada')).not.toBeInTheDocument();
-  });
-
-  /* Truncar calado é mentir sobre o tamanho do depósito. */
+  // triste
   it('says the list was cut instead of hiding it', () => {
-    render(PartListView, {
-      props: {
-        data: { parts: [part()], total: 240, summary, filter: emptyFilter },
-        state: { ...settled, isTruncated: true },
-        actions,
-      },
-    });
+    renderView({ total: 340, state: { isTruncated: true } });
 
-    expect(screen.getByText(/Mostrando 1 de 240 peças/)).toBeInTheDocument();
-  });
-});
-
-/** Escolhe a segunda opção de um seletor, seja ele de pastilhas ou de lista com busca. */
-async function chooseSecond(label: string) {
-  const group = screen.queryByRole('group', { name: label });
-  if (group) {
-    await userEvent.click(within(group).getAllByRole('button')[1]!);
-    return;
-  }
-  await userEvent.click(screen.getByRole('button', { name: label }));
-  const popup = [...document.querySelectorAll('[data-slot="popover-content"]')].at(
-    -1,
-  ) as HTMLElement;
-  await userEvent.click(within(popup).getAllByRole('button', { hidden: true })[1]!);
-}
-
-describe('AzuosPartListView — search, filters and the buttons of each row', () => {
-  // feliz
-  it('searches and filters by category and condition', async () => {
-    renderView();
-    await userEvent.type(screen.getByRole('textbox', { name: 'Buscar' }), 's');
-    expect(actions.onSearchChange).toHaveBeenCalledWith('s');
-    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
-    await chooseSecond('Filtrar por categoria');
-    expect(actions.onCategoryChange).toHaveBeenCalled();
-    await chooseSecond('Filtrar por condição');
-    expect(actions.onConditionChange).toHaveBeenCalled();
-  });
-
-  // feliz
-  it('moves, corrects and opens the ledger from the cards and from the table', async () => {
-    vi.mocked(actions.onMove).mockClear();
-    vi.mocked(actions.onEdit).mockClear();
-    vi.mocked(actions.onOpenLedger).mockClear();
-    renderView();
-
-    /* No card, Entrada e Saída ficam no rodapé; na tabela, tudo mora no menu da linha. */
-    const exits = screen.getAllByRole('button', { name: 'Saída' });
-    const entries = screen.getAllByRole('button', { name: 'Entrada' });
-    for (const button of [...exits, ...entries]) await userEvent.click(button);
-    expect(actions.onMove).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 'out');
-    expect(actions.onMove).toHaveBeenCalledTimes(exits.length + entries.length);
-
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const rowMenu = () => screen.getAllByRole('button', { name: 'Ações de SSD 240 GB Kingston' }).at(-1)!;
-    for (const item of ['Entrada', 'Saída']) {
-      await user.click(rowMenu());
-      await user.click(await screen.findByRole('menuitem', { name: item }));
-    }
-    expect(actions.onMove).toHaveBeenCalledTimes(exits.length + entries.length + 2);
-    await user.click(rowMenu());
-    await user.click(await screen.findByRole('menuitem', { name: 'Corrigir' }));
-    expect(actions.onEdit).toHaveBeenCalledTimes(1);
-    await user.click(rowMenu());
-    await user.click(await screen.findByRole('menuitem', { name: 'Ver o histórico' }));
-    expect(actions.onOpenLedger).toHaveBeenCalledTimes(1);
-    vi.mocked(actions.onOpenLedger).mockClear();
-
-    const names = screen.getAllByRole('button', { name: 'SSD 240 GB Kingston' });
-    for (const button of names) await userEvent.click(button);
-    expect(actions.onOpenLedger).toHaveBeenCalledTimes(names.length);
-  });
-});
-
-describe('part-list-view — the record card', () => {
-  // feliz
-  it('opens the ledger from the card and edits from its menu', async () => {
-    vi.mocked(actions.onEdit).mockClear();
-    vi.mocked(actions.onOpenLedger).mockClear();
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    renderView();
-
-    await user.click(
-      screen.getByRole('button', { name: 'Ver o histórico de SSD 240 GB Kingston' }),
-    );
-    expect(actions.onOpenLedger).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
-    await user.click(screen.getAllByRole('button', { name: 'Ações de SSD 240 GB Kingston' })[0]!);
-    await user.click(await screen.findByRole('menuitem', { name: 'Editar' }));
-    expect(actions.onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+    expect(screen.getByText(/Vieram 1 de 340 peças/)).toBeInTheDocument();
   });
 
   // triste
-  it('marks an empty shelf in the strip of the card', () => {
-    const { container } = renderView({ parts: [part({ balance: 0 })] });
-    const strip = container.querySelector('[data-slot="part-card-strip"]');
-    expect(strip).toHaveTextContent('Sem estoque');
+  it('separates an empty storeroom from a filter that hid everything', async () => {
+    const empty = renderView({ parts: [], state: { isEmpty: true } });
+    expect(screen.getByText('Nenhuma peça cadastrada')).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Cadastrar peça' }).at(-1)!);
+    expect(empty.onRegister).toHaveBeenCalled();
   });
-});
 
-describe('part-list-view — cards only', () => {
-  // feliz
-  it('hides the table completely when the person asked for cards only', () => {
-    const tableView = useTableViewModel();
-    tableView.actions.onToggle();
-    try {
-      renderView();
+  // triste
+  it('offers to clear everything when the filters hid every part', async () => {
+    const actions = renderView({ parts: [], state: { isFilteredOut: true, hasFilter: true } });
 
-      expect(hasCardsOnlyTable()).toBe(true);
-    } finally {
-      tableView.actions.onToggle();
-    }
+    expect(screen.getByText('Nenhuma peça encontrada')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(actions.onClearAll).toHaveBeenCalledOnce();
   });
-});
 
-/* Quem pediu menos movimento ao sistema recebe a rolagem seca, sem deslizar. */
-function stubReducedMotion() {
-  const original = window.matchMedia;
-  /* Só a consulta de movimento muda: as de largura seguem como estão, para a tela não virar celular. */
-  window.matchMedia = (query: string) =>
-    ({
-      matches: query.includes('prefers-reduced-motion'),
-      media: query,
-      onchange: null,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      dispatchEvent: () => false,
-    }) as MediaQueryList;
+  // triste
+  it('shows the reason the storeroom did not load', () => {
+    renderView({ state: { error: 'Banco fora do ar.' } });
 
-  return () => {
-    window.matchMedia = original;
-  };
-}
-
-describe('AzuosPartListView — reduced motion', () => {
-  // feliz
-  it('scrolls to the filters without animation when the person prefers less motion', async () => {
-    const restore = stubReducedMotion();
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    try {
-      renderView();
-
-      await userEvent.click(
-        screen.getByRole('button', { name: /^Sem estoque .+: filtrar a lista$/ }),
-      );
-
-      expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'auto' }));
-    } finally {
-      restore();
-    }
-  });
-});
-
-describe('AzuosPartListView — out of stock filter already on', () => {
-  // feliz
-  it('lights the "out of stock" shortcut when the filter is on', () => {
-    render(PartListView, {
-      props: {
-        data: {
-          parts: [part()],
-          total: 1,
-          summary,
-          filter: { ...emptyFilter, outOfStockOnly: true },
-        },
-        state: settled,
-        actions,
-      },
-    });
-
-    expect(
-      screen.getByRole('button', { name: /^Sem estoque .+: tirar o filtro$/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Banco fora do ar.')).toBeInTheDocument();
   });
 });

@@ -298,7 +298,16 @@ describe('AzuosPartLedgerDialog — closing and cards only', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('hides the table completely when the person asked for cards only', () => {
+  /* Cards por padrão (padrão de tela de dados): sem escolha da pessoa, a tabela some de vez. */
+  it('hides the table completely while the person keeps the cards (the default)', () => {
+    render(PartLedgerDialog, {
+      props: { data: { part: part(), movements: [movement()], removing: null }, actions },
+    });
+
+    expect(hasCardsOnlyTable()).toBe(true);
+  });
+
+  it('shows the table again once the person chose the list', () => {
     const tableView = useTableViewModel();
     tableView.actions.onToggle();
     try {
@@ -306,7 +315,7 @@ describe('AzuosPartLedgerDialog — closing and cards only', () => {
         props: { data: { part: part(), movements: [movement()], removing: null }, actions },
       });
 
-      expect(hasCardsOnlyTable()).toBe(true);
+      expect(hasCardsOnlyTable()).toBe(false);
     } finally {
       tableView.actions.onToggle();
     }
@@ -343,16 +352,22 @@ describe('AzuosPartLedgerDialog — inside the dialog surface', () => {
 
   /* A barra da lista do grupo: o formato à esquerda, a contagem à direita, numa linha só. */
   it('puts the count beside the toggle, in the same row', () => {
-    render(PartLedgerDialog, {
-      props: {
-        data: { part: part(), movements: [movement(), movement({ id: 11 })], removing: null },
-        actions,
-      },
-    });
+    const tableView = useTableViewModel();
+    tableView.actions.onToggle();
+    try {
+      render(PartLedgerDialog, {
+        props: {
+          data: { part: part(), movements: [movement(), movement({ id: 11 })], removing: null },
+          actions,
+        },
+      });
 
-    const toolbar = document.querySelector('[data-slot="part-ledger-toolbar"]') as HTMLElement;
-    expect(within(toolbar).getByText('2 de 2 movimentações')).toBeInTheDocument();
-    expect(within(toolbar).getByRole('group', { name: 'Formato da lista' })).toBeInTheDocument();
+      const toolbar = document.querySelector('[data-slot="part-ledger-toolbar"]') as HTMLElement;
+      expect(within(toolbar).getByText('2 de 2 movimentações')).toBeInTheDocument();
+      expect(within(toolbar).getByRole('group', { name: 'Formato da lista' })).toBeInTheDocument();
+    } finally {
+      tableView.actions.onToggle();
+    }
   });
 
   // triste
