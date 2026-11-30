@@ -18,9 +18,7 @@ export const DEPARTMENT_NAME_MAX_LENGTH = 120;
 export type Department = string;
 
 /**
- * Os departamentos que existem SÓ AQUI, sem par na lista do RH. Continuam escolhíveis, abaixo
- * dos do RH e separados por uma linha: quem os usa sabe o que são, mas eles não são da lista
- * oficial.
+ * Os nomes locais antigos ficam apenas para leitura do histórico, nunca como opções novas.
  *
  * O COMPUTADOR não os usa: ele guarda só o departamento oficial, pelo id do RH, e o local antigo
  * ficou na observação (migration 0027).
@@ -88,7 +86,9 @@ export function legacyCodesOf(name: Department): string[] {
 export function isSameDepartment(stored: string | null | undefined, wanted: Department): boolean {
   if (!stored) return false;
 
-  return normalizeDepartment(departmentLabel(stored)) === normalizeDepartment(departmentLabel(wanted));
+  return (
+    normalizeDepartment(departmentLabel(stored)) === normalizeDepartment(departmentLabel(wanted))
+  );
 }
 
 function normalizeDepartment(text: string): string {
@@ -100,26 +100,18 @@ export function departmentLabel(department: Department): string {
   return LEGACY_DEPARTMENT_NAMES[department] ?? department;
 }
 
-/** Os departamentos que se podem escolher: os do RH e, depois, os que existem só aqui. */
+/** O catálogo do RH; `local` permanece por compatibilidade com respostas antigas. */
 export type DepartmentCatalog = { rh: readonly string[]; local: readonly string[] };
 
 export type DepartmentChoice = { value: Department; label: string; separatorBefore?: boolean };
 
 /**
- * As opções do seletor, na ordem em que aparecem: as do RH primeiro e as daqui depois de uma
- * linha divisória.
- *
- * O departamento daqui que o RH passar a ter some do grupo de baixo — a mesma opção duas vezes
- * faria a pessoa escolher uma e o relatório contar as duas como diferentes.
+ * As opções do seletor: SÓ os departamentos do RH. Os fixos daqui (`LOCAL_DEPARTMENTS`) não são
+ * mais oferecidos — o departamento é estritamente o do RH. Eles continuam no catálogo só para
+ * mostrar o nome de registro antigo que ainda os guarda.
  */
 export function departmentChoices(catalog: DepartmentCatalog): DepartmentChoice[] {
-  const official = new Set(catalog.rh.map(normalize));
-  const extra = catalog.local.filter((name) => !official.has(normalize(name)));
-
-  return [
-    ...catalog.rh.map((name) => ({ value: name, label: name })),
-    ...extra.map((name, index) => ({ value: name, label: name, separatorBefore: index === 0 })),
-  ];
+  return catalog.rh.map((name) => ({ value: name, label: name }));
 }
 
 /**
@@ -159,7 +151,9 @@ export function departmentFromText(
   const exact = names.find((name) => normalize(name) === wanted);
   if (exact) return exact;
 
-  const inside = names.filter((name) => new RegExp(`\\b${escapeRegExp(normalize(name))}\\b`).test(wanted));
+  const inside = names.filter((name) =>
+    new RegExp(`\\b${escapeRegExp(normalize(name))}\\b`).test(wanted),
+  );
 
   return inside.length === 1 ? (inside[0] ?? null) : null;
 }

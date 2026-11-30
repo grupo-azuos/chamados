@@ -13,7 +13,10 @@ import {
   withCurrentDepartment,
 } from './department.util';
 
-const catalog = { rh: ['Contábil', 'Departamento Pessoal', 'Fiscal'], local: [...LOCAL_DEPARTMENTS] };
+const catalog = {
+  rh: ['Contábil', 'Departamento Pessoal', 'Fiscal'],
+  local: [...LOCAL_DEPARTMENTS],
+};
 
 describe('departmentLabel', () => {
   // feliz
@@ -29,33 +32,20 @@ describe('departmentLabel', () => {
 
 describe('departmentChoices', () => {
   // feliz
-  it('lists HR departments first and the local ones after a divider', () => {
+  it('offers only the HR departments, never the fixed local ones', () => {
     const choices = departmentChoices(catalog);
 
     expect(choices.map((choice) => choice.value)).toEqual([
       'Contábil',
       'Departamento Pessoal',
       'Fiscal',
-      'ANALYZE',
-      'CERTIFICADO',
-      'RECEPÇÃO',
     ]);
-    expect(choices.filter((choice) => choice.separatorBefore).map((choice) => choice.value)).toEqual([
-      'ANALYZE',
-    ]);
+    expect(departmentNames(catalog)).not.toContain('ANALYZE');
   });
 
   // triste
-  it('drops a local department once HR has it, so it never shows twice', () => {
-    const names = departmentNames({ rh: ['Recepção', 'Fiscal'], local: [...LOCAL_DEPARTMENTS] });
-
-    expect(names).toEqual(['Recepção', 'Fiscal', 'ANALYZE', 'CERTIFICADO']);
-  });
-
-  it('draws no divider when HR has nothing to offer', () => {
-    const choices = departmentChoices({ rh: [], local: ['ANALYZE'] });
-
-    expect(choices).toEqual([{ value: 'ANALYZE', label: 'ANALYZE', separatorBefore: true }]);
+  it('offers nothing when HR has nothing, instead of falling back to the fixed ones', () => {
+    expect(departmentChoices({ rh: [], local: ['ANALYZE'] })).toEqual([]);
   });
 });
 
@@ -93,7 +83,11 @@ describe('withCurrentDepartment', () => {
   it('adds a department HR no longer has, so editing does not seem to erase it', () => {
     const extended = withCurrentDepartment(choices, 'Marketing');
 
-    expect(extended.at(-1)).toEqual({ value: 'Marketing', label: 'Marketing', separatorBefore: true });
+    expect(extended.at(-1)).toEqual({
+      value: 'Marketing',
+      label: 'Marketing',
+      separatorBefore: true,
+    });
   });
 });
 
