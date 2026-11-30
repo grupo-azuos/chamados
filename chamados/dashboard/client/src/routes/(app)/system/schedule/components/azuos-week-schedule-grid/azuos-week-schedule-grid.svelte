@@ -66,6 +66,8 @@
       onProjectFilterChange?: (value: string) => void;
       onAuthorFilterChange?: (value: string) => void;
       onTypeFilterChange?: (value: string) => void;
+      onSearchChange?: (value: string) => void;
+      onClearPanel?: () => void;
       onClearFilters?: () => void;
     };
   };
@@ -114,9 +116,8 @@
   import LoadingState from '$lib/components/azuos-loading-state/azuos-loading-state.svelte';
   import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
   import StatCardGrid from '$lib/components/azuos-stat-card-grid/azuos-stat-card-grid.svelte';
-  import { cn } from '$lib/utils/cn';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
+  import FilterPanel from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
   import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
   import * as Tooltip from '$lib/components/azuos-tooltip/azuos-tooltip';
@@ -133,7 +134,6 @@
 
   let { data, state: gridState, actions }: AzuosWeekScheduleGridProps = $props();
   let newAppointmentTooltipOpen = $state(false);
-  let filterTooltipOpen = $state<string | null>(null);
 
   const hours = [
     '08:00',
@@ -330,65 +330,36 @@
 
     {#if data.filters}
       {@const filters = data.filters}
-      <!-- Os filtros moram sobre o fundo da página, e não num card (filtro em card é proibido). -->
-      <div>
-        <div class="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {#each [{ key: 'project', label: 'Projeto', hint: 'Filtrar agendamentos, PRs, issues e merges por projeto', value: filters.project, options: filters.projectOptions, onChange: actions.onProjectFilterChange }, { key: 'author', label: 'Autor', hint: 'Filtrar PRs, issues e merges pelo autor registrado no GitHub', value: filters.author, options: filters.authorOptions, onChange: actions.onAuthorFilterChange }, { key: 'type', label: 'Tipo', hint: 'Mostrar PRs, issues, merges ou todos na agenda', value: filters.type, options: [{ value: '', label: 'Todos' }, { value: 'pr', label: 'PRs' }, { value: 'issue', label: 'Issues' }, { value: 'merge', label: 'Merges locais' }], onChange: actions.onTypeFilterChange }] as filter (filter.key)}
-            <div
-              class="min-w-0 space-y-1.5 {filter.key === 'type'
-                ? 'sm:col-span-2 xl:col-span-1'
-                : ''}"
-            >
-              <span class="text-xs font-medium text-muted-foreground">{filter.label}</span>
-              <Tooltip.Root
-                open={filterTooltipOpen === filter.key}
-                onOpenChange={(open) => (filterTooltipOpen = open ? filter.key : null)}
-              >
-                <Tooltip.Trigger
-                  >{#snippet child({ props })}
-                    <span
-                      {...props}
-                      tabindex="-1"
-                      class="block min-w-0"
-                      onfocusin={() => (filterTooltipOpen = filter.key)}
-                      onfocusout={() => (filterTooltipOpen = null)}
-                    >
-                      <OptionPicker
-                        data={{ value: filter.value, options: filter.options }}
-                        ui={{
-                          ariaLabel: `Filtrar por ${filter.label.toLowerCase()}`,
-                          fullWidth: true,
-                          mode: 'combobox',
-                          searchPlaceholder: `Buscar ${filter.label.toLowerCase()}…`,
-                        }}
-                        actions={{ onChange: (value) => filter.onChange?.(value) }}
-                      />
-                    </span>
-                  {/snippet}</Tooltip.Trigger
-                >
-                <Tooltip.Content>{filter.hint}</Tooltip.Content>
-              </Tooltip.Root>
-            </div>
-          {/each}
-          {#if filters.isActive}
-            <Tooltip.Root>
-              <Tooltip.Trigger>
-                {#snippet child({ props })}
-                  <button
-                    {...props}
-                    type="button"
-                    class={cn(actionButton({ variant: 'ghost', size: 'lg' }), 'sm:col-span-2 sm:w-fit xl:col-span-3')}
-                    onclick={actions.onClearFilters}>Limpar filtros</button
-                  >
-                {/snippet}
-              </Tooltip.Trigger>
-              <Tooltip.Content
-                >Mostrar todos os projetos, autores, PRs, issues e merges</Tooltip.Content
-              >
-            </Tooltip.Root>
-          {/if}
-        </div>
-      </div>
+      <FilterPanel
+        data={{
+          search: { value: filters.search ?? '', placeholder: 'Agendamento, projeto, atividade ou autor' },
+          primary: { key: 'project', label: 'Projeto', control: 'select', ariaLabel: 'Filtrar por projeto',
+            allLabel: 'Todos os projetos', value: filters.project,
+            options: filters.projectOptions.filter((option) => option.value !== ''), searchPlaceholder: 'Buscar projeto…' },
+          fields: [
+            { key: 'author', label: 'Autor no GitHub', control: 'select', ariaLabel: 'Filtrar por autor',
+              allLabel: 'Todos os autores', value: filters.author,
+              options: filters.authorOptions.filter((option) => option.value !== ''), searchPlaceholder: 'Buscar autor…' },
+            { key: 'type', label: 'Tipo', control: 'select', ariaLabel: 'Filtrar por tipo',
+              allLabel: 'Todos', value: filters.type,
+              options: [{ value: 'pr', label: 'PRs' }, { value: 'issue', label: 'Issues' }, { value: 'merge', label: 'Merges locais' }],
+              searchPlaceholder: 'Buscar tipo…' },
+          ],
+          activeCount: Number(Boolean(filters.author)) + Number(Boolean(filters.type)),
+          canClear: filters.isActive,
+        }}
+        ui={{ layout: 'popover', ariaLabel: 'Filtros do cronograma' }}
+        actions={{
+          onSearchChange: (value) => actions.onSearchChange?.(value),
+          onFieldChange: (key, value) => {
+            if (key === 'project') actions.onProjectFilterChange?.(value);
+            if (key === 'author') actions.onAuthorFilterChange?.(value);
+            if (key === 'type') actions.onTypeFilterChange?.(value);
+          },
+          onClearFilters: () => actions.onClearFilters?.(),
+          onClearPanel: () => actions.onClearPanel?.(),
+        }}
+      />
     {/if}
 
     {#if gridState.isLoading}

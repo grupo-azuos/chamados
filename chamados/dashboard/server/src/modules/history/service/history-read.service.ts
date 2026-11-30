@@ -1,5 +1,21 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { type DirectoryUser } from '@template/shared/schemas/user.schema';
+import { COMPUTER_KIND_LABELS } from '@template/shared/domain/computer-kind.util';
+import { DISPOSAL_TYPE_LABELS } from '@template/shared/domain/disposal.util';
+import {
+  INVENTORY_CATEGORY_LABELS,
+  INVENTORY_UNIT_LABELS,
+} from '@template/shared/domain/inventory-catalog.util';
+import { MAINTENANCE_TYPE_LABELS } from '@template/shared/domain/maintenance.util';
+import { SOFTWARE_PROJECT_STATUS_LABELS } from '@template/shared/domain/software-project.util';
+import { TASK_STATUS_LABELS } from '@template/shared/domain/task-flow.util';
+import {
+  TICKET_AREA_LABELS,
+  TICKET_PROBLEM_TYPE_LABELS,
+} from '@template/shared/domain/ticket-catalog.util';
+import {
+  TICKET_PRIORITY_LABELS,
+  TICKET_STATUS_CATALOG,
+} from '@template/shared/domain/ticket-status.util';
 import {
   historyKindOf,
   type HistoryChange,
@@ -7,13 +23,16 @@ import {
   type HistoryPage,
   type HistoryQuery,
 } from '@template/shared/schemas/history.schema';
+import { type DirectoryUser } from '@template/shared/schemas/user.schema';
 
 import { type RequestUser } from '../../../lib/auth/request-user.type';
 import { USER_DIRECTORY_PROVIDER } from '../../../lib/auth/user-directory.token';
 import { type UserDirectoryProvider } from '../../../lib/auth/user-directory.type';
+import { departmentNameOf } from '../../../lib/db/reference-names.util';
 import { type HistoryRow } from '../../../lib/db/schema/history.schema';
 import { getRoleInContext } from '../../../lib/policy/access.policy';
 import { assertCanRead } from '../../../lib/policy/policy-assert.util';
+import { DepartmentsService } from '../../departments/service/departments.service';
 import { HistoryRepository } from '../repository/history.repository';
 
 /**
@@ -31,15 +50,31 @@ export class HistoryReadService {
     @Optional()
     @Inject(USER_DIRECTORY_PROVIDER)
     private readonly directory?: UserDirectoryProvider,
+    @Optional()
+    private readonly departments?: DepartmentsService,
   ) {}
 
   async list(user: RequestUser, query: HistoryQuery): Promise<HistoryPage> {
     assertCanRead(getRoleInContext(user, query.module), 'o histórico deste módulo');
     const actorId = query.actor === 'me' ? user.id : null;
     const [page, people] = await Promise.all([this.repository.list(query, actorId), this.people()]);
+    const hasDepartmentId = page.rows.some((row) =>
+      row.changes.some((change) => change.field === 'departmentId'),
+    );
+    const ids = page.rows.flatMap((row) =>
+      row.changes
+        .filter((change) => change.field === 'computerId')
+        .flatMap((change) => [change.from, change.to])
+        .map(Number)
+        .filter((id) => Number.isInteger(id) && id > 0),
+    );
+    const [computers] = await Promise.all([
+      this.repository.computerNames([...new Set(ids)]),
+      hasDepartmentId ? this.warmDepartments() : Promise.resolve(),
+    ]);
 
     return {
-      items: page.rows.map((row) => toHistoryEntry(row, people)),
+      items: page.rows.map((row) => toHistoryEntry(row, people, computers)),
       total: page.total,
       page: query.page,
       pageSize: query.pageSize,
@@ -50,14 +85,32 @@ export class HistoryReadService {
   private async people(): Promise<Map<string, DirectoryUser>> {
     if (!this.directory) return new Map();
     try {
-      return new Map((await this.directory.listUsers()).map((person) => [person.id, person]));
+      const users = this.directory.listAllUsers
+        ? await this.directory.listAllUsers()
+        : await this.directory.listUsers();
+
+      return new Map(users.map((person) => [person.id, person]));
     } catch {
       return new Map();
     }
   }
+
+  /* Garante a tabela de nomes de departamentos do RH em memória antes de traduzir `departmentId`. */
+  private async warmDepartments(): Promise<void> {
+    if (!this.departments) return;
+    try {
+      await this.departments.officialOptions();
+    } catch {
+      /* Segue com o que já está em memória — o histórico não cai porque o RH falhou. */
+    }
+  }
 }
 
-export function toHistoryEntry(row: HistoryRow, people: Map<string, DirectoryUser>): HistoryEntry {
+export function toHistoryEntry(
+  row: HistoryRow,
+  people: Map<string, DirectoryUser>,
+  computers = new Map<number, string>(),
+): HistoryEntry {
   const name = (row.actorId && people.get(row.actorId)?.name) || row.actorEmail;
 
   return {
@@ -65,7 +118,9 @@ export function toHistoryEntry(row: HistoryRow, people: Map<string, DirectoryUse
     action: row.action,
     kind: historyKindOf(row.action),
     target: { type: row.targetType, id: row.targetId, label: row.targetLabel },
-    changes: row.changes.map(toChange),
+    changes: row.changes
+      .map((change) => toChange(change, people, computers))
+      .filter((change) => change.from !== change.to),
     actor: { id: row.actorId, name: name ?? null },
     occurredAt: row.occurredAt.toISOString(),
   };
@@ -74,12 +129,95 @@ export function toHistoryEntry(row: HistoryRow, people: Map<string, DirectoryUse
 /** O valor gravado em texto: a lista vira "a, b", e o que não é texto nem número, JSON. */
 export function historyValueText(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null;
-  if (Array.isArray(value)) return value.length ? value.map((item) => historyValueText(item)).join(', ') : null;
+  if (Array.isArray(value))
+    return value.length ? value.map((item) => historyValueText(item)).join(', ') : null;
   if (typeof value === 'object') return JSON.stringify(value);
 
   return String(value);
 }
 
-function toChange(change: { field: string; from: unknown; to: unknown }): HistoryChange {
-  return { field: change.field, from: historyValueText(change.from), to: historyValueText(change.to) };
+const PERSON_FIELDS = new Set([
+  'performedByIds',
+  'performedById',
+  'responsibleId',
+  'assigneeId',
+  'requesterId',
+  'watcherIds',
+  'participantIds',
+  'userId',
+]);
+
+function peopleOf(value: unknown, people: Map<string, DirectoryUser>) {
+  const ids = Array.isArray(value) ? value : [value];
+  return ids
+    .filter((id) => typeof id === 'string' && id !== '')
+    .map((id: string) => ({
+      id,
+      name: people.get(id)?.name ?? 'Pessoa indisponível',
+    }));
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(TICKET_STATUS_CATALOG).map(([key, item]) => [key, item.label]),
+  ),
+  ...TASK_STATUS_LABELS,
+  ...SOFTWARE_PROJECT_STATUS_LABELS,
+};
+
+function labelFrom(map: Record<string, string>, value: unknown): string | null {
+  return map[String(value)] ?? historyValueText(value);
+}
+
+const FIELD_FORMATTERS: Record<
+  string,
+  (value: unknown, computers: Map<number, string>) => string | null
+> = {
+  computerId: (value, computers) => computers.get(Number(value)) ?? 'Máquina indisponível',
+  departmentId: (value) => departmentNameOf(Number(value)) ?? 'Departamento indisponível',
+  type: (value) => labelFrom(MAINTENANCE_TYPE_LABELS, value),
+  kind: (value) => labelFrom(COMPUTER_KIND_LABELS, value),
+  disposalType: (value) => labelFrom(DISPOSAL_TYPE_LABELS, value),
+  area: (value) => labelFrom(TICKET_AREA_LABELS, value),
+  priority: (value) => labelFrom(TICKET_PRIORITY_LABELS, value),
+  status: (value) => labelFrom(STATUS_LABELS, value),
+  problemType: (value) => labelFrom(TICKET_PROBLEM_TYPE_LABELS, value),
+  category: (value) => labelFrom(INVENTORY_CATEGORY_LABELS, value),
+  unit: (value) => labelFrom(INVENTORY_UNIT_LABELS, value),
+};
+
+function isDateValue(field: string, value: unknown): value is string {
+  return field.endsWith('At') && typeof value === 'string' && !Number.isNaN(Date.parse(value));
+}
+
+function valueOf(field: string, value: unknown, computers: Map<number, string>): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  const format = FIELD_FORMATTERS[field];
+  if (format) return format(value, computers);
+  if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
+  if (isDateValue(field, value))
+    return new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  return historyValueText(value);
+}
+
+function toChange(
+  change: { field: string; from: unknown; to: unknown },
+  people: Map<string, DirectoryUser>,
+  computers: Map<number, string>,
+): HistoryChange {
+  if (!PERSON_FIELDS.has(change.field))
+    return {
+      field: change.field,
+      from: valueOf(change.field, change.from, computers),
+      to: valueOf(change.field, change.to, computers),
+    };
+  const fromPeople = peopleOf(change.from, people);
+  const toPeople = peopleOf(change.to, people);
+  return {
+    field: change.field,
+    from: fromPeople.map((person) => person.name).join(', ') || null,
+    to: toPeople.map((person) => person.name).join(', ') || null,
+    fromPeople,
+    toPeople,
+  };
 }

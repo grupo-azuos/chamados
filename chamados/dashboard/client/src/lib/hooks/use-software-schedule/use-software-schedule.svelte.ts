@@ -1,4 +1,5 @@
 import { SvelteDate, SvelteMap } from 'svelte/reactivity';
+import { matchesAdvancedSearch } from '@template/shared/domain/advanced-search.util';
 import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 import { type SoftwareProject } from '@template/shared/schemas/software-project.schema';
 import { type SoftwareScheduleEvent } from '@template/shared/schemas/software-schedule.schema';
@@ -16,7 +17,7 @@ export type ScheduleViewMode = 'day' | 'week' | 'month';
 /** A visão com que o cronograma abre. */
 export const DEFAULT_SCHEDULE_VIEW_MODE: ScheduleViewMode = 'month';
 
-export type ScheduleFilters = { project: string; author: string; type: string };
+export type ScheduleFilters = { project: string; author: string; type: string; search?: string };
 export type ScheduleFilterData = ScheduleFilters & {
   projectOptions: { value: string; label: string }[];
   authorOptions: { value: string; label: string }[];
@@ -28,7 +29,18 @@ function filterGithubEvents(events: SoftwareTimelineEvent[], filters: ScheduleFi
     (event) =>
       (!filters.project || String(event.projectId) === filters.project) &&
       (!filters.author || peopleKeysOf(event).includes(filters.author)) &&
-      (!filters.type || event.type === filters.type),
+      (!filters.type || event.type === filters.type) &&
+      matchesAdvancedSearch(
+        [
+          event.title,
+          event.description,
+          event.projectName,
+          event.authorName,
+          event.author,
+          event.externalId,
+        ],
+        filters.search,
+      ),
   );
 }
 
@@ -121,7 +133,7 @@ function scheduleFilterData(
 ): ScheduleFilterData {
   return {
     ...filters,
-    isActive: Boolean(filters.project || filters.author || filters.type),
+    isActive: Boolean(filters.project || filters.author || filters.type || filters.search?.trim()),
     projectOptions: projectFilterOptions(projects, events, githubEvents),
     authorOptions: authorFilterOptions(githubEvents, filters.author),
   };
@@ -180,6 +192,8 @@ export type SoftwareScheduleModel = {
     onProjectFilterChange: (value: string) => void;
     onAuthorFilterChange: (value: string) => void;
     onTypeFilterChange: (value: string) => void;
+    onSearchChange: (value: string) => void;
+    onClearPanel: () => void;
     onClearFilters: () => void;
   };
 };
@@ -357,7 +371,12 @@ function buildDays(
 function buildCalendar(input: CalendarInput): Omit<SoftwareScheduleModel['data'], 'githubDay'> {
   const { current, mode, rawEvents, rawGithubEvents, projects, filters } = input;
   const events = rawEvents.filter(
-    (event) => !filters.project || String(event.projectId) === filters.project,
+    (event) =>
+      (!filters.project || String(event.projectId) === filters.project) &&
+      matchesAdvancedSearch(
+        [event.title, event.note, event.projectName, event.createdByName],
+        filters.search,
+      ),
   );
   const githubEvents = filterGithubEvents(rawGithubEvents, filters);
   const monthName = MONTHS_PT[current.getMonth()] ?? '';
@@ -473,7 +492,13 @@ export function useSoftwareScheduleModel(): SoftwareScheduleModel {
 
   /* A janela do dia depende só do dia aberto e da página — e do calendário, que não muda ao abri-la. */
   const githubDay = $derived(
-    selectedGithubDay(calendar.days, githubDayDate, githubDayPage, githubDayPageSize, githubDayType),
+    selectedGithubDay(
+      calendar.days,
+      githubDayDate,
+      githubDayPage,
+      githubDayPageSize,
+      githubDayType,
+    ),
   );
 
   /* Objeto estável, com cada campo lido na hora: quem lê `data.days` não é avisado quando só a
@@ -544,6 +569,15 @@ export function useSoftwareScheduleModel(): SoftwareScheduleModel {
       },
       onTypeFilterChange: (value) => {
         filters.type = value === 'pr' || value === 'issue' || value === 'merge' ? value : '';
+        githubDayPage = 1;
+      },
+      onSearchChange: (value) => {
+        filters.search = value;
+        githubDayPage = 1;
+      },
+      onClearPanel: () => {
+        filters.author = '';
+        filters.type = '';
         githubDayPage = 1;
       },
       onClearFilters: () => {

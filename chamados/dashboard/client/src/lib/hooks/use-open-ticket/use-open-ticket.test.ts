@@ -6,6 +6,17 @@ import { ApiError } from '$lib/api/http-client';
 import Harness from './use-open-ticket-harness.test.svelte';
 import { type OpenTicketModel, withAccountProfile } from './use-open-ticket.svelte';
 
+vi.mock('$lib/api/departments.api', () => ({
+  departmentsApi: {
+    catalog: vi.fn().mockResolvedValue({
+      rh: ['Contábil', 'Fiscal'],
+      rhOptions: [],
+      local: [],
+      isRhAvailable: true,
+    }),
+  },
+}));
+
 vi.mock('$lib/api/tickets.api', () => ({
   ticketsApi: {
     create: vi.fn(),
@@ -76,6 +87,7 @@ function mountModel(): OpenTicketModel {
  */
 async function fillMinimum(model: OpenTicketModel): Promise<void> {
   model.actions.onChange('area', 'infra');
+  model.actions.onChange('department', 'Contábil');
   model.actions.onChange('requesterName', 'Ana Souza');
   model.actions.onChange('contactPhone', '11 98765-4321');
   model.actions.onChange('description', 'A internet caiu na minha sala.');
@@ -345,7 +357,7 @@ describe('useOpenTicketModel', () => {
 
     await waitFor(() => expect(model.state.isNameLocked).toBe(true));
     expect(model.data.fields.requesterName.value).toBe('Bia Costa');
-    expect(model.data.fields.department.value).toBe('fiscal');
+    expect(model.data.fields.department.value).toBe('Fiscal');
     expect(model.data.fields.contactPhone.value).not.toBe('');
 
     model.actions.onChange('requesterName', 'Outro nome');
@@ -502,6 +514,7 @@ describe('useOpenTicketModel — the account defaults and the screenshot being d
     );
     const model = mountModel();
     model.actions.onChange('contactPhone', '62 91111-2222');
+    model.actions.onChange('department', 'Contábil');
     await waitFor(() => expect(model.data.fields.contactPhone.value).toBe('62 91111-2222'));
 
     resolveDefaults({

@@ -8,7 +8,13 @@ import { type TicketWatchersRepository } from '../repository/ticket-watchers.rep
 import { describeChange, TicketPeopleService } from './ticket-people.service';
 
 const directoryUsers = [
-  { id: 'bia', name: 'Bia Costa', email: 'bia@azuos.com.br', banned: false, image: 'https://x/bia.png' },
+  {
+    id: 'bia',
+    name: 'Bia Costa',
+    email: 'bia@azuos.com.br',
+    banned: false,
+    image: 'https://x/bia.png',
+  },
   { id: 'caio', name: 'Caio Reis', email: 'caio@azuos.com.br', banned: false },
   { id: 'dani', name: 'Dani Alves', email: 'dani@azuos.com.br', banned: false },
   { id: 'eva', name: 'Eva Banida', email: 'eva@azuos.com.br', banned: true },
@@ -34,7 +40,10 @@ function setup(current: { userId: string; userName: string }[] = []) {
   };
   const histories = { record: vi.fn() };
   const service = new TicketPeopleService(
-    { listUsers: vi.fn().mockResolvedValue(directoryUsers) } as unknown as UserDirectoryProvider,
+    {
+      listAllUsers: vi.fn().mockResolvedValue(directoryUsers),
+      listUsers: vi.fn().mockResolvedValue([]),
+    } as unknown as UserDirectoryProvider,
     watchers as unknown as TicketWatchersRepository,
     histories as unknown as TicketHistoriesRepository,
   );
@@ -60,7 +69,11 @@ describe('TicketPeopleService', () => {
 
     await service.attachOnOpening(ticket, ['bia', 'caio'], 'bia@azuos.com.br');
 
-    expect(watchers.add).toHaveBeenCalledWith(7, [{ userId: 'caio', userName: 'Caio Reis' }], 'bia@azuos.com.br');
+    expect(watchers.add).toHaveBeenCalledWith(
+      7,
+      [{ userId: 'caio', userName: 'Caio Reis' }],
+      'bia@azuos.com.br',
+    );
   });
 
   // feliz
@@ -69,7 +82,11 @@ describe('TicketPeopleService', () => {
 
     await service.replace(ticket, ['dani'], author);
 
-    expect(watchers.add).toHaveBeenCalledWith(7, [{ userId: 'dani', userName: 'Dani Alves' }], author.email);
+    expect(watchers.add).toHaveBeenCalledWith(
+      7,
+      [{ userId: 'dani', userName: 'Dani Alves' }],
+      author.email,
+    );
     expect(watchers.remove).toHaveBeenCalledWith(7, ['caio'], author.id);
     expect(histories.record).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -126,7 +143,9 @@ describe('TicketPeopleService.directoryWithPhotos', () => {
   function serviceWith(everyone: unknown, access: unknown) {
     return new TicketPeopleService(
       {
-        listAllUsers: vi.fn(() => (everyone instanceof Error ? Promise.reject(everyone) : Promise.resolve(everyone))),
+        listAllUsers: vi.fn(() =>
+          everyone instanceof Error ? Promise.reject(everyone) : Promise.resolve(everyone),
+        ),
         listUsers: vi.fn().mockResolvedValue(access),
       } as unknown as UserDirectoryProvider,
       {} as TicketWatchersRepository,

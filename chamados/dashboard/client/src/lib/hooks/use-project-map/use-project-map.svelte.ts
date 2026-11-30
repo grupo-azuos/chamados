@@ -1,4 +1,5 @@
 import { createQuery } from '@tanstack/svelte-query';
+import { matchesAdvancedSearch } from '@template/shared/domain/advanced-search.util';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
 import { type ProjectMapEntry } from '@template/shared/schemas/project-map.schema';
 import { derived, writable } from 'svelte/store';
@@ -35,6 +36,7 @@ export type ProjectMapPrefs = {
 export type ProjectMapModel = {
   data: {
     view: ProjectView;
+    search: string;
     entries: ProjectMapEntry[];
     projects: { id: number; name: string }[];
     projectIds: string[];
@@ -48,6 +50,7 @@ export type ProjectMapModel = {
   };
   state: { isLoading: boolean; error: string | null };
   actions: {
+    onSearchChange: (search: string) => void;
     onViewChange: (view: ProjectView) => void;
     onProjectsChange: (projectIds: string[]) => void;
     onIslandMove: (projectId: string, position: { x: number; y: number }) => void;
@@ -103,7 +106,33 @@ export function parseProjectMapPrefs(raw: unknown): ProjectMapPrefs | null {
   };
 }
 
+/** A busca preserva a ilha inteira e seus vínculos quando encontra os termos nos seus registros. */
+export function searchProjectMapEntries(
+  entries: ProjectMapEntry[],
+  search: string,
+): ProjectMapEntry[] {
+  return entries.filter((entry) =>
+    matchesAdvancedSearch(
+      [
+        entry.project.name,
+        entry.project.repositoryUrl,
+        ...entry.events.flatMap((event) => [event.title, event.externalId, event.author]),
+        ...entry.tickets.map((ticket) => ticket.description),
+        ...entry.tasks.map((task) => task.title),
+        ...entry.commits.flatMap((commit) => [
+          commit.message,
+          commit.authorName,
+          commit.authorLogin,
+        ]),
+        ...entry.branches.map((branch) => branch.name),
+      ],
+      search,
+    ),
+  );
+}
+
 export function useProjectMapModel(): ProjectMapModel {
+  let search = $state('');
   const prefsStore = persistedFilterStore<ProjectMapPrefs>({
     screen: 'projects-map',
     defaults: DEFAULTS,
@@ -161,8 +190,11 @@ export function useProjectMapModel(): ProjectMapModel {
       get view() {
         return prefs.current.view;
       },
+      get search() {
+        return search;
+      },
       get entries() {
-        return map.current.data?.entries ?? [];
+        return searchProjectMapEntries(map.current.data?.entries ?? [], search);
       },
       get period() {
         return { from: prefs.current.from, to: prefs.current.to };
@@ -205,6 +237,9 @@ export function useProjectMapModel(): ProjectMapModel {
       },
     },
     actions: {
+      onSearchChange: (value) => {
+        search = value;
+      },
       onViewChange: (view) => prefsStore.update((current) => ({ ...current, view })),
       onProjectsChange: (projectIds) =>
         prefsStore.update((current) => ({ ...current, projectIds })),

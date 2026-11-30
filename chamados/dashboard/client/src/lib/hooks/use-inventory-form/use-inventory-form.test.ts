@@ -6,6 +6,10 @@ import { ApiError } from '$lib/api/http-client';
 import Harness from './use-inventory-form-harness.test.svelte';
 import { type InventoryFormModel } from './use-inventory-form.svelte';
 
+vi.mock('$lib/api/departments.api', () => ({
+  departmentsApi: { catalog: vi.fn().mockResolvedValue({ rh: ['Fiscal'], local: [] }) },
+}));
+
 vi.mock('$lib/api/inventory-items.api', () => ({
   inventoryItemsApi: {
     create: vi.fn(),
@@ -15,6 +19,7 @@ vi.mock('$lib/api/inventory-items.api', () => ({
 }));
 
 const { inventoryItemsApi } = await import('$lib/api/inventory-items.api');
+const { departmentsApi } = await import('$lib/api/departments.api');
 
 function item(over: Partial<InventoryItem> = {}): InventoryItem {
   return {
@@ -57,6 +62,14 @@ function mountModel(
 }
 
 beforeEach(() => {
+  vi.mocked(departmentsApi.catalog)
+    .mockReset()
+    .mockResolvedValue({
+      rh: ['Fiscal'],
+      rhOptions: [{ id: 1, name: 'Fiscal' }],
+      local: [],
+      isRhAvailable: true,
+    });
   vi.mocked(inventoryItemsApi.create).mockReset().mockResolvedValue(item());
   vi.mocked(inventoryItemsApi.update).mockReset().mockResolvedValue(item());
   /* O jsdom não implementa o endereço temporário de arquivo; a prévia só precisa existir. */
@@ -65,6 +78,20 @@ beforeEach(() => {
 });
 
 describe('useInventoryFormModel', () => {
+  // feliz
+  it('offers only the HR catalog even when an existing item has an old department', async () => {
+    const model = mountModel(item({ department: 'ANALYZE' }));
+    await waitFor(() => expect(model.data.departments).toEqual(['Fiscal']));
+    expect(model.data.fields.department.value).toBe('ANALYZE');
+  });
+
+  // triste
+  it('does not offer old or fixed departments when HR cannot be read', async () => {
+    vi.mocked(departmentsApi.catalog).mockRejectedValue(new Error('HR unavailable'));
+    const model = mountModel(item({ department: 'ANALYZE' }));
+    await waitFor(() => expect(departmentsApi.catalog).toHaveBeenCalled());
+    expect(model.data.departments).toEqual([]);
+  });
   // feliz
   it('starts empty when there is no product to correct', () => {
     const model = mountModel();

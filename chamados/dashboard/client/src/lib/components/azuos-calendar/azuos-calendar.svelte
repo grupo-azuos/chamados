@@ -146,7 +146,6 @@
   const CELL_CLASS = cn(
     'group/day relative aspect-square h-full w-full p-0 text-center select-none',
     '[&:first-child[data-selected]_[data-bits-day]]:rounded-l-box [&:last-child[data-selected]_[data-bits-day]]:rounded-r-box',
-    'data-today:rounded-box data-today:bg-accent data-today:text-accent-foreground data-today:data-selected:rounded-none',
     'data-outside-month:text-muted-foreground data-disabled:text-muted-foreground data-disabled:opacity-50',
   );
   const RANGE_CELL_CLASS =
@@ -157,7 +156,10 @@
     'focus-visible:ring-ring/50 focus-visible:relative focus-visible:z-10 focus-visible:ring-3',
     'data-disabled:pointer-events-none data-unavailable:line-through',
   );
-  const SINGLE_DAY_CLASS = 'data-selected:bg-primary data-selected:text-primary-foreground';
+  /* Hoje se marca no PRÓPRIO dia (o círculo), não na célula: na célula o fundo era um quadrado, e
+     com hoje escolhido o quadrado claro aparecia atrás do círculo azul. */
+  const SINGLE_DAY_CLASS =
+    'data-today:bg-accent data-today:text-accent-foreground data-selected:bg-primary data-selected:text-primary-foreground data-today:data-selected:bg-primary data-today:data-selected:text-primary-foreground';
   const RANGE_DAY_CLASS = cn(
     'data-range-middle:bg-accent data-range-middle:text-accent-foreground data-range-middle:rounded-none',
     'data-range-start:rounded-box data-range-start:bg-primary data-range-start:text-primary-foreground',

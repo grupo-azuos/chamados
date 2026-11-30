@@ -90,6 +90,62 @@ export function historyTargetLabel(type: string | null | undefined): string {
  */
 export const HISTORY_SEARCH_PLACEHOLDER = 'Protocolo, nome da máquina, produto ou sistema';
 
+/** Os campos da API têm nomes próprios para quem lê o histórico. */
+export const HISTORY_FIELD_LABELS: Record<string, string> = {
+  computerId: 'Máquina',
+  otherMachine: 'Outro equipamento',
+  type: 'Tipo',
+  kind: 'Tipo',
+  description: 'Descrição',
+  performedByIds: 'Quem fez',
+  performedById: 'Quem fez',
+  performedAt: 'Data do serviço',
+  name: 'Nome',
+  displayName: 'Apelido',
+  responsibleId: 'Responsável',
+  assigneeId: 'Responsável',
+  requesterId: 'Solicitante',
+  watcherIds: 'Quem acompanha',
+  participantIds: 'Participantes',
+  userId: 'Responsável',
+  userName: 'Nome do responsável',
+  departmentId: 'Departamento',
+  department: 'Departamento',
+  status: 'Situação',
+  priority: 'Urgência',
+  problemType: 'Tipo de problema',
+  area: 'Área',
+  title: 'Título',
+  note: 'Observação',
+  notes: 'Observações',
+  reason: 'Motivo',
+  disposalReason: 'Motivo do descarte',
+  disposalType: 'Tipo de descarte',
+  disposedAt: 'Data do descarte',
+  quantity: 'Quantidade',
+  balance: 'Saldo',
+  category: 'Categoria',
+  unit: 'Medida',
+  location: 'Local',
+  code: 'Código',
+  files: 'Arquivos',
+  date: 'Data',
+  startTime: 'Horário inicial',
+  endTime: 'Horário final',
+  dueAt: 'Prazo',
+  projectId: 'Sistema',
+  ticketId: 'Chamado',
+  partId: 'Peça',
+  itemId: 'Produto',
+  contactPhone: 'Telefone',
+  notifyWhatsapp: 'Avisar no WhatsApp',
+  anydeskId: 'AnyDesk',
+};
+
+export function historyFieldLabel(field: string): string {
+  return HISTORY_FIELD_LABELS[field] ?? (/^[A-ZÀ-Ú]/u.test(field) ? field : 'Informação alterada');
+}
+
 export const HISTORY_KINDS = ['created', 'updated', 'archived', 'restored'] as const;
 
 export type HistoryKind = (typeof HISTORY_KINDS)[number];
@@ -130,6 +186,8 @@ export const historyChangeSchema = z.object({
   field: z.string(),
   from: z.string().nullable(),
   to: z.string().nullable(),
+  fromPeople: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+  toPeople: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 });
 
 export type HistoryChange = z.infer<typeof historyChangeSchema>;
@@ -139,7 +197,11 @@ export const historyEntrySchema = z.object({
   id: z.string(),
   action: z.string(),
   kind: z.enum(HISTORY_KINDS),
-  target: z.object({ type: z.string().nullable(), id: z.string().nullable(), label: z.string().nullable() }),
+  target: z.object({
+    type: z.string().nullable(),
+    id: z.string().nullable(),
+    label: z.string().nullable(),
+  }),
   changes: z.array(historyChangeSchema),
   /** Nulo é máquina: o bot do WhatsApp, o webhook da rede, o agente dos computadores. */
   actor: z.object({ id: z.string().nullable(), name: z.string().nullable() }),

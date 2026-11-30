@@ -23,23 +23,17 @@ function setup(listOptions = vi.fn().mockResolvedValue(OPTIONS)) {
 
 describe('DepartmentsService', () => {
   // feliz
-  it('offers the HR departments and, apart, the local ones', async () => {
+  it('offers only HR departments', async () => {
     const { service } = setup();
 
     await expect(service.catalog()).resolves.toEqual({
       rh: ['Contábil', 'Fiscal'],
       rhOptions: OPTIONS,
-      local: ['ANALYZE', 'CERTIFICADO', 'RECEPÇÃO'],
+      local: [],
       isRhAvailable: true,
     });
     expect(departmentNameOf(11)).toBe('Fiscal');
-    await expect(service.names()).resolves.toEqual([
-      'Contábil',
-      'Fiscal',
-      'ANALYZE',
-      'CERTIFICADO',
-      'RECEPÇÃO',
-    ]);
+    await expect(service.names()).resolves.toEqual(['Contábil', 'Fiscal']);
   });
 
   it('reads HR once every five minutes, not on every form', async () => {
@@ -62,16 +56,19 @@ describe('DepartmentsService', () => {
     listNames.mockRejectedValue(new Error('gestao_rh fora do ar'));
     advance(HR_DEPARTMENTS_TTL_MS + 1);
 
-    await expect(service.catalog()).resolves.toMatchObject({ rh: ['Contábil', 'Fiscal'], isRhAvailable: true });
+    await expect(service.catalog()).resolves.toMatchObject({
+      rh: ['Contábil', 'Fiscal'],
+      isRhAvailable: true,
+    });
   });
 
-  it('says HR is unavailable, and still offers the local ones, when no list was ever read', async () => {
+  it('says HR is unavailable without offering local departments when no list was ever read', async () => {
     const { service } = setup(vi.fn().mockRejectedValue(new Error('gestao_rh fora do ar')));
 
     await expect(service.catalog()).resolves.toEqual({
       rh: [],
       rhOptions: [],
-      local: ['ANALYZE', 'CERTIFICADO', 'RECEPÇÃO'],
+      local: [],
       isRhAvailable: false,
     });
   });

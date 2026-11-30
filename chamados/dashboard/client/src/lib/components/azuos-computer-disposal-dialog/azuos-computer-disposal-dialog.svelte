@@ -22,6 +22,7 @@
     type DisposalType,
   } from '@template/shared/domain/disposal.util';
   import { DISPOSAL_REASON_MAX_LENGTH } from '@template/shared/schemas/computer.schema';
+  import type { AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
 
   /**
    * DESCARTAR UMA MÁQUINA — a pergunta, com o tipo e o motivo.
@@ -33,10 +34,10 @@
    * Função pura de props: o que foi escolhido sai no `onConfirm`. O componente não grava nada.
    */
   export type AzuosComputerDisposalDialogProps = {
-    data: { computerName: string };
-    state?: { isOpen?: boolean; isConfirming?: boolean; error?: string | null };
+    data: { computerName?: string; computers?: AzuosComputerSearchOption[] };
+    state?: { isOpen?: boolean; isConfirming?: boolean; isLoadingComputers?: boolean; error?: string | null };
     actions: {
-      onConfirm: (input: { type: DisposalType; reason: string }) => void;
+      onConfirm: (input: { type: DisposalType; reason: string; computerId?: number }) => void;
       onCancel: () => void;
     };
   };
@@ -54,6 +55,7 @@
 </script>
 
 <script lang="ts">
+  import LaptopIcon from '@lucide/svelte/icons/laptop';
   import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
   import {
     Dialog,
@@ -72,10 +74,31 @@
   /* Estado puramente visual: o que está escolhido enquanto o diálogo está aberto. */
   let type = $state<DisposalType>('defect');
   let reason = $state('');
+  let computerId = $state('');
 
   /* O erro do motivo é conferido aqui porque o campo é o único obrigatório, e a recusa
      precisa aparecer colada nele — não depois de uma ida ao servidor. */
   let hasTried = $state(false);
+
+  /* Ao reabrir o diálogo, começa limpo para não sobrar erro nem texto de uma tentativa anterior. */
+  $effect(() => {
+    if (!dialogState?.isOpen) return;
+    type = 'defect';
+    reason = '';
+    computerId = '';
+    hasTried = false;
+  });
+
+  const machineOptions = $derived(
+    (data.computers ?? []).map((computer) => ({
+      value: computer.value,
+      label:
+        computer.code && computer.code !== computer.label
+          ? `${computer.label} (${computer.code})`
+          : computer.label,
+      icon: LaptopIcon,
+    })),
+  );
 
   const reasonError = $derived(
     hasTried && reason.trim() === '' ? 'Diga por que a máquina saiu de uso' : null,
@@ -84,8 +107,9 @@
   function confirm(): void {
     hasTried = true;
     if (reason.trim() === '') return;
+    if (data.computers && !data.computers.some((computer) => computer.value === computerId)) return;
 
-    actions.onConfirm({ type, reason: reason.trim() });
+    actions.onConfirm({ type, reason: reason.trim(), ...(data.computers ? { computerId: Number(computerId) } : {}) });
   }
 </script>
 
@@ -96,12 +120,38 @@
   <DialogContent showCloseButton={false}>
     <!-- O cabeçalho da casa: título e descrição, sem selo de ícone desenhado à mão. -->
     <DialogHeader>
-      <DialogTitle>Descartar esta máquina?</DialogTitle>
+      <DialogTitle>{data.computers ? 'Cadastrar descarte' : 'Descartar esta máquina?'}</DialogTitle>
       <DialogDescription>
-        {data.computerName} sai das listas do dia a dia e vai para o Descarte. Nada é apagado: o
+        {data.computerName ?? 'A máquina escolhida'} sai das listas do dia a dia e vai para o Descarte. Nada é apagado: o
         histórico, as manutenções e as peças dela continuam salvos, e ela pode voltar depois.
       </DialogDescription>
     </DialogHeader>
+
+    {#if data.computers}
+      <div class="flex flex-col gap-1.5">
+        <span class="text-ink-700 text-sm font-medium">Máquina</span>
+        <!-- Mesmo seletor com busca do chamado e da manutenção: nunca diálogo dentro de diálogo. -->
+        <OptionPicker
+          data={{ value: computerId, options: machineOptions }}
+          ui={{
+            ariaLabel: 'Máquina para descarte',
+            placeholder: 'Escolha a máquina',
+            fullWidth: true,
+            mode: 'combobox',
+            searchPlaceholder: 'Buscar máquina…',
+            showSelectedTooltip: true,
+          }}
+          state={{ isDisabled: dialogState?.isConfirming || dialogState?.isLoadingComputers }}
+          actions={{ onChange: (value: string) => (computerId = value) }}
+        />
+        {#if dialogState?.isLoadingComputers}
+          <span class="text-muted-foreground text-xs">Carregando as máquinas do inventário…</span>
+        {/if}
+        {#if hasTried && !computerId}
+          <p class="text-destructive text-xs" role="alert">Escolha a máquina para descartar</p>
+        {/if}
+      </div>
+    {/if}
 
     <div class="flex flex-col gap-1.5">
       <span class="text-ink-700 text-sm font-medium">Tipo de descarte</span>

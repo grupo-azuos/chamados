@@ -8,7 +8,7 @@
   const actions = { onConfirm: () => {}, onCancel: () => {} };
 
   const { Story } = defineMeta({
-    title: 'Features/Computers/AzuosComputerDisposalDialog',
+    title: 'Composers/AzuosComputerDisposalDialog',
     component: ComputerDisposalDialog,
   });
 </script>
@@ -38,3 +38,7 @@
     actions,
   }}
 />
+
+<Story name="ChooseMachine" args={{ data: { computers: [{ value: '9', label: 'Máquina da recepção', code: 'RECEP-09' }] }, state: { isOpen: true }, actions }} />
+<Story name="LoadingMachines" args={{ data: { computers: [] }, state: { isOpen: true, isLoadingComputers: true }, actions }} />
+<Story name="NoMachines" args={{ data: { computers: [] }, state: { isOpen: true }, actions }} />

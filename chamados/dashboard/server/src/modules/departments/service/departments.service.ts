@@ -1,8 +1,12 @@
-import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   type Department,
   type DepartmentOption,
-  LOCAL_DEPARTMENTS,
   departmentNames,
 } from '@template/shared/domain/department.util';
 import { type DepartmentCatalogResponse } from '@template/shared/schemas/department.schema';
@@ -19,7 +23,7 @@ const HR_UNAVAILABLE =
   'Não consegui ler a lista de departamentos do RH para conferir o departamento. Tente de novo em instantes.';
 
 /**
- * Os departamentos que se podem escolher: os do RH e os que existem só aqui.
+ * Os departamentos que se podem escolher são exclusivamente os do RH.
  *
  * Duas decisões:
  *
@@ -27,8 +31,7 @@ const HR_UNAVAILABLE =
  *    sem cache, cada um seria uma consulta ao RH. Departamento novo leva no máximo isso para
  *    aparecer.
  *  - **Falha não esvazia a lista.** Se o RH não responde, vale a última lista lida. Sem nenhuma,
- *    a resposta diz `isRhAvailable: false` e traz só os daqui: o formulário continua
- *    funcionando, e a tela explica por que a lista está curta.
+ *    a resposta diz `isRhAvailable: false` e não oferece departamentos inventados.
  *
  * Sem policy de pessoa: quem abre chamado, mesmo sem módulo nenhum, precisa escolher o
  * departamento — e a lista não tem nada de sigiloso.
@@ -49,7 +52,7 @@ export class DepartmentsService {
     return {
       rh: (rh ?? []).map((option) => option.name),
       rhOptions: rh ?? [],
-      local: [...LOCAL_DEPARTMENTS],
+      local: [],
       isRhAvailable: rh !== null,
     };
   }

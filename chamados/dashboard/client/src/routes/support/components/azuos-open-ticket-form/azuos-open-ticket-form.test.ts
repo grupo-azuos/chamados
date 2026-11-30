@@ -132,7 +132,10 @@ describe('AzuosOpenTicketForm', () => {
         screenshotName: null,
         attachments: [],
         opened: null,
-        assignees: ['Ana', 'Bia', 'Caio', 'Dani', 'Edu'].map((name) => ({ value: `u-${name}`, label: name })),
+        assignees: ['Ana', 'Bia', 'Caio', 'Dani', 'Edu'].map((name) => ({
+          value: `u-${name}`,
+          label: name,
+        })),
       },
     });
 
@@ -153,6 +156,11 @@ describe('AzuosOpenTicketForm', () => {
     expect(screen.getByText('Manutenção')).toBeInTheDocument();
     expect(screen.queryByLabelText(/seu nome/i)).not.toBeInTheDocument();
     expect(screen.getByText(/etapa 1 de 5/i)).toBeInTheDocument();
+    expect(screen.getByText('Rede, impressora, computador, acesso remoto')).toBeInTheDocument();
+    expect(screen.getByText('Erro, pedido de melhoria, acesso a uma tela')).toBeInTheDocument();
+    expect(
+      screen.getByText('Ar-condicionado, mobiliário, iluminação, estrutura'),
+    ).toBeInTheDocument();
   });
 
   it('chooses the area by clicking its card, and moves on to who is filing the ticket', async () => {
@@ -267,9 +275,8 @@ describe('AzuosOpenTicketForm', () => {
     expect(onBlur).not.toHaveBeenCalledWith('projectId');
   });
 
-  /* O departamento da pessoa pode não estar na lista (RH fora do ar, setor novo): ela digita
-     e o chamado guarda o nome como veio. */
-  it('takes a typed department that is not on the list', async () => {
+  // feliz
+  it('picks the department from the HR list by searching', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     setup({
@@ -279,21 +286,24 @@ describe('AzuosOpenTicketForm', () => {
         screenshotName: null,
         attachments: [],
         opened: null,
-        departmentOptions: [{ value: 'ANALYZE', label: 'ANALYZE' }],
+        departmentOptions: [
+          { value: 'Fiscal', label: 'Fiscal' },
+          { value: 'Societário', label: 'Societário' },
+        ],
       },
       actions: { ...actions, onChange },
     });
 
     await advanceTo(user, 2);
     await user.click(screen.getByRole('button', { name: 'Departamento' }));
-    await user.type(screen.getByPlaceholderText('Busque ou digite o departamento'), 'Societário');
-    await user.click(screen.getByText('Usar “Societário”'));
+    await user.type(screen.getByPlaceholderText('Buscar departamento…'), 'Soci');
+    await user.click(screen.getByText('Societário'));
 
     expect(onChange).toHaveBeenCalledWith('department', 'Societário');
   });
 
   // triste
-  it('offers no typed department while the search is blank', async () => {
+  it('never offers a typed department that HR does not have', async () => {
     const user = userEvent.setup();
     setup({
       data: {
@@ -302,13 +312,13 @@ describe('AzuosOpenTicketForm', () => {
         screenshotName: null,
         attachments: [],
         opened: null,
-        departmentOptions: [{ value: 'ANALYZE', label: 'ANALYZE' }],
+        departmentOptions: [{ value: 'Fiscal', label: 'Fiscal' }],
       },
     });
 
     await advanceTo(user, 2);
     await user.click(screen.getByRole('button', { name: 'Departamento' }));
-    await user.type(screen.getByPlaceholderText('Busque ou digite o departamento'), '   ');
+    await user.type(screen.getByPlaceholderText('Buscar departamento…'), 'Inventado');
 
     expect(screen.queryByText(/^Usar/)).not.toBeInTheDocument();
   });
@@ -651,7 +661,7 @@ describe('AzuosOpenTicketForm', () => {
   it('blocks the fields while submitting, so two clicks do not open two tickets', () => {
     setup({ state: { isSubmitting: true } });
 
-    expect(screen.getByText('Infraestrutura').closest('button')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Infraestrutura' })).toBeDisabled();
   });
 
   /* Trocar de área nasce vazia de propósito (ver `use-open-ticket`): é a primeira escolha de
@@ -686,7 +696,9 @@ describe('AzuosOpenTicketForm', () => {
     const { rerender } = setup({ actions: { ...actions, onOpenAnother } });
     await advanceTo(user, 4);
 
-    await rerender({ data: { ...base, fields, opened: { protocol: 'CH-0013', whatsAppLink: null } } });
+    await rerender({
+      data: { ...base, fields, opened: { protocol: 'CH-0013', whatsAppLink: null } },
+    });
     await user.click(screen.getByRole('button', { name: /abrir outro chamado/i }));
     await rerender({ data: { ...base, fields: { ...fields, area: field('') }, opened: null } });
 
@@ -767,7 +779,16 @@ describe('AzuosOpenTicketForm — every field reports to the model', () => {
     const user = userEvent.setup();
     vi.mocked(actions.onChange).mockClear();
     vi.mocked(actions.onBlur).mockClear();
-    setup({ data: { fields, notifyWhatsapp: false, screenshotName: null, attachments: [], opened: null, departmentOptions: [{ value: 'financeiro', label: 'Financeiro' }] } });
+    setup({
+      data: {
+        fields,
+        notifyWhatsapp: false,
+        screenshotName: null,
+        attachments: [],
+        opened: null,
+        departmentOptions: [{ value: 'financeiro', label: 'Financeiro' }],
+      },
+    });
 
     await advanceTo(user, 1);
     await user.type(screen.getByRole('textbox', { name: /Seu nome/ }), '!');
@@ -776,7 +797,10 @@ describe('AzuosOpenTicketForm — every field reports to the model', () => {
     expect(actions.onBlur).toHaveBeenCalledWith('requesterName');
     await user.type(screen.getByRole('textbox', { name: /Seu WhatsApp/ }), '1');
     await user.tab();
-    expect(actions.onChange).toHaveBeenCalledWith('contactPhone', expect.stringContaining('62 99999-9999'));
+    expect(actions.onChange).toHaveBeenCalledWith(
+      'contactPhone',
+      expect.stringContaining('62 99999-9999'),
+    );
     expect(actions.onBlur).toHaveBeenCalledWith('contactPhone');
 
     await advanceTo(user, 1);
@@ -840,7 +864,11 @@ describe('AzuosOpenTicketForm — every field reports to the model', () => {
     const user = userEvent.setup();
     setup({
       data: {
-        fields: { ...fields, area: field('sistema'), customSystemName: field('Planilha', 'Nome grande demais') },
+        fields: {
+          ...fields,
+          area: field('sistema'),
+          customSystemName: field('Planilha', 'Nome grande demais'),
+        },
         notifyWhatsapp: false,
         screenshotName: null,
         attachments: [],
@@ -854,8 +882,17 @@ describe('AzuosOpenTicketForm — every field reports to the model', () => {
 
     cleanup();
     setup({
-      data: { fields: { ...fields, area: field('sistema') }, notifyWhatsapp: false, screenshotName: null, attachments: [], opened: null },
-      state: { systemProjectsError: 'Não consegui carregar os sistemas.', systemProjectsLoading: true },
+      data: {
+        fields: { ...fields, area: field('sistema') },
+        notifyWhatsapp: false,
+        screenshotName: null,
+        attachments: [],
+        opened: null,
+      },
+      state: {
+        systemProjectsError: 'Não consegui carregar os sistemas.',
+        systemProjectsLoading: true,
+      },
     });
     await advanceTo(user, 2);
     expect(screen.getByText('Não consegui carregar os sistemas.')).toBeInTheDocument();
@@ -872,7 +909,10 @@ describe('AzuosOpenTicketForm — every field reports to the model', () => {
         screenshotName: null,
         attachments: [],
         opened: null,
-        assignees: ['Ana', 'Bia', 'Caio', 'Dani', 'Edu'].map((name) => ({ value: `u-${name}`, label: name })),
+        assignees: ['Ana', 'Bia', 'Caio', 'Dani', 'Edu'].map((name) => ({
+          value: `u-${name}`,
+          label: name,
+        })),
       },
       state: { isNameLocked: true },
     });
@@ -947,6 +987,8 @@ describe('AzuosOpenTicketForm — linking people before anyone was linked', () =
     await user.click(screen.getByRole('button', { name: 'Vincular outras pessoas' }));
 
     expect(screen.getByText('Quem mais acompanha')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Pessoas vinculadas/ })).toHaveTextContent('Escolha as pessoas');
+    expect(screen.getByRole('button', { name: /Pessoas vinculadas/ })).toHaveTextContent(
+      'Escolha as pessoas',
+    );
   });
 });

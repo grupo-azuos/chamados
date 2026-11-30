@@ -172,6 +172,9 @@ describe('AzuosWeekScheduleGrid', () => {
       },
     });
     expect(screen.getByRole('button', { name: 'Filtrar por projeto' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Filtrar por autor' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Filtros · 1/ }));
+    expect(await screen.findByText('Todos os filtros')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Filtrar por autor' })).toBeInTheDocument();
     const chooseType = async (label: string) => {
       await userEvent.click(screen.getByRole('button', { name: 'Filtrar por tipo' }));
@@ -184,6 +187,7 @@ describe('AzuosWeekScheduleGrid', () => {
     expect(actions.onTypeFilterChange).toHaveBeenCalledWith('issue');
     await chooseType('Merges locais');
     expect(actions.onTypeFilterChange).toHaveBeenCalledWith('merge');
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     expect(actions.onClearFilters).toHaveBeenCalledOnce();
   });
@@ -229,7 +233,8 @@ describe('AzuosWeekScheduleGrid', () => {
     const actions = renderView();
     /* O cabeçalho e o resumo vêm primeiro; a navegação do período, logo depois. */
     const previous = screen.getByRole('button', { name: 'Semana anterior' });
-    for (let index = 0; index < 10 && document.activeElement !== previous; index++) await userEvent.tab();
+    for (let index = 0; index < 10 && document.activeElement !== previous; index++)
+      await userEvent.tab();
     expect(previous).toHaveFocus();
     await waitFor(() => expect(previous).toHaveAttribute('aria-describedby'));
     expect(document.getElementById(previous.getAttribute('aria-describedby')!)).toHaveTextContent(
@@ -645,7 +650,7 @@ describe('AzuosWeekScheduleGrid — toolbar', () => {
   });
 
   // feliz
-  it('explains each filter when its picker receives focus', async () => {
+  it('keeps search and project visible while extra filters stay in the panel', async () => {
     renderView({
       data: {
         filters: {
@@ -658,18 +663,12 @@ describe('AzuosWeekScheduleGrid — toolbar', () => {
         },
       },
     });
-    const picker = screen.getByRole('button', { name: 'Filtrar por projeto' });
-    picker.focus();
-    expect(
-      await screen.findByText('Filtrar agendamentos, PRs, issues e merges por projeto'),
-    ).toBeInTheDocument();
-    await fireEvent.focusOut(picker);
-    await waitFor(() =>
-      expect(
-        screen.queryByText('Filtrar agendamentos, PRs, issues e merges por projeto'),
-      ).not.toBeInTheDocument(),
-    );
-    expect(screen.queryByRole('button', { name: 'Limpar filtros' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Buscar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filtrar por projeto' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Filtrar por tipo' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
+    expect(await screen.findByText('Todos os filtros')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filtrar por tipo' })).toBeInTheDocument();
   });
 });
 
