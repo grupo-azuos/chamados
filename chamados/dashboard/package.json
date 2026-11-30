@@ -1,6 +1,6 @@
 {
   "name": "template-workspace",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "private": true,
   "license": "MIT",
   "description": "Azuos Chamados — Nest de um lado, React do outro, SQLite no meio.",
