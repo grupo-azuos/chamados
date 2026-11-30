@@ -2,7 +2,7 @@ import { partCategoryLabel, partConditionLabel } from '@template/shared/domain/p
 import { type Part } from '@template/shared/schemas/part.schema';
 
 import { type DataViewConfig } from '$lib/hooks/use-data-view/use-data-view.svelte';
-import { daysSince, isWithinPeriod } from '$lib/utils/data-view-period.util';
+import { daysSince, isWithinPeriod } from '$lib/utils/data-view-filter.util';
 
 /**
  * A DEFINIÇÃO DA TELA DE DADOS DO DEPÓSITO — o que a busca olha, os quatro cards principais, os

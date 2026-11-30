@@ -1,4 +1,7 @@
 /**
+ * AS OPÇÕES DOS FILTROS da tela de dados que saem da própria lista: os PERÍODOS dos filtros de data,
+ * os valores de um campo e as PESSOAS de um campo (para o seletor de pessoa, com a foto).
+ *
  * OS PERÍODOS DOS FILTROS DE DATA da tela de dados ("Cadastrada em", "Alterada em") — os mesmos em
  * toda tela, para "Últimos 7 dias" querer dizer a mesma coisa em todo lugar. `''` é "qualquer
  * data" (o padrão, que não filtra).
@@ -61,4 +64,32 @@ export function distinctValues(values: readonly (string | null | undefined)[]): 
   return [...new Set(values.filter((value): value is string => Boolean(value)))].sort((a, b) =>
     a.localeCompare(b, 'pt-BR'),
   );
+}
+
+/** Uma pessoa de um campo do registro: o id (quando o registro guardou) e o nome. */
+export type DataViewPersonEntry = { id?: string | null; name?: string | null };
+
+/**
+ * As pessoas de um campo, sem repetir, na ordem alfabética — as do seletor de pessoa do filtro
+ * (`select-standard`). O valor é o id; quando o registro só guardou o nome, o nome vira o id (e o
+ * rosto acha a foto pelo nome, no diretório de pessoas).
+ */
+export function distinctPeople(
+  entries: readonly DataViewPersonEntry[],
+): { id: string; name: string; photo: null }[] {
+  const people = new Map<string, string>();
+  for (const entry of entries) {
+    const name = entry.name?.trim();
+    if (!name) continue;
+    people.set(entry.id || name, name);
+  }
+
+  return [...people.entries()]
+    .map(([id, name]) => ({ id, name, photo: null }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+/** O valor da pessoa no filtro: o id, ou o nome quando o registro não guardou o id. */
+export function personKeyOf(entry: DataViewPersonEntry): string {
+  return entry.id || entry.name?.trim() || '';
 }
