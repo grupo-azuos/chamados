@@ -1,25 +1,22 @@
 <!--
   @component
-  A fila de chamados do painel do TI.
+  A FILA DE CHAMADOS do painel do TI — na TELA DE DADOS do grupo (`AzuosDataView`, skill
+  `ui-standards`).
 
-  Função pura de props: não busca nada e não navega. Por isso abre no Storybook carregando, vazia,
-  filtrada sem resultado e em erro — estados que, num componente que busca sozinho, só apareceriam
-  desligando o servidor.
+  - Cabeçalho: "Chamados", com o relatório (Excel, Word, PDF) do recorte à vista.
+  - Cards principais: Abertos, Em atendimento, Aguardando (solicitante, terceiro ou peça) e
+    Resolvidos (com o tempo médio). Os números são os do atendimento inteiro da área.
+  - Outros indicadores: Sem responsável, Urgência alta, Abertos na semana e Cancelados.
+  - Barra: a busca avançada, o DEPARTAMENTO em destaque e o "Filtros" com a situação, a urgência,
+    o tipo de problema (os da área), o responsável (com a foto) e, na fila de Sistema, o sistema.
+  - DOIS MODOS de ver a mesma fila, na troca da barra da lista: a LISTA — cards (padrão, paginados;
+    o card inteiro abre a ficha) ou a tabela (rola; a linha inteira abre a ficha) — e o QUADRO
+    (`board`, o `AzuosTicketKanbanBoard`), com todos os chamados do recorte em colunas por etapa.
 
   Não há botão de excluir, e a ausência é a regra do sistema: chamado sai da fila mudando de
-  estágio, nunca sumindo. E o estágio muda na FICHA do chamado, lançando um histórico — daqui só se
-  abre a ficha.
+  estágio, nunca sumindo — e o estágio muda na FICHA, lançando um histórico.
 
-  DOIS MODOS de ver a mesma fila, na troca da barra da lista (`AzuosListToolbar`): a LISTA (tabela ou cards, paginada)
-  e o QUADRO (`board`, o `AzuosTicketKanbanBoard` que a rota entrega), com todos os chamados do
-  recorte em colunas por etapa. Os filtros, os cartões do topo e os estados (carregando, vazio,
-  filtrado, erro) são os mesmos nos dois — muda só o desenho do conteúdo. No quadro não há páginas:
-  quando o recorte passa do que ele traz de uma vez, a tela avisa.
-
-  `data` leva a área, os chamados, o total, os números do painel, o filtro, as opções de
-  departamento, de responsável e de sistema (só Sistema), a paginação e o modo; `state`,
-  carregamento, vazio, filtrado, truncado, erro e exportação; `actions`, um para cada filtro, limpar,
-  tentar de novo, abrir a ficha, exportar, trocar de página e de modo; `board`, o quadro.
+  Função pura de props: não busca nada e não navega.
 -->
 <script lang="ts" module>
   import { type DepartmentChoice } from '@template/shared/domain/department.util';
@@ -29,8 +26,6 @@
     ticketProblemTypeLabel,
     ticketProblemTypeOptionsForArea,
     type TicketArea,
-    type TicketDepartment,
-    type TicketProblemType,
   } from '@template/shared/domain/ticket-catalog.util';
   import {
     TICKET_PRIORITIES,
@@ -41,36 +36,19 @@
     ticketPriorityTone,
     ticketStatusLabel,
     ticketStatusTone,
-    type TicketPriority,
-    type TicketStatus,
-    type TicketStatusGroup,
   } from '@template/shared/domain/ticket-status.util';
   import { type ReportFormat } from '@template/shared/schemas/report.schema';
   import { TICKET_UNASSIGNED_FILTER, type Ticket } from '@template/shared/schemas/ticket.schema';
-
-  import { type TicketDashboard } from '$lib/api/tickets.api';
-  import { type OptionPickerOption } from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
   import type { Snippet } from 'svelte';
 
-  /** Uma pessoa no filtro de responsável: nome, valor e a foto. */
-  export type TicketAssigneeFilterOption = OptionPickerOption;
-
-  export type TicketListFilter = {
-    search: string;
-    status: TicketStatus | '';
-    /**
-     * Um GRUPO de estágios de uma vez ("aguardando", "resolvidos") — o filtro dos cartões do
-     * topo que contam mais de um estágio. Nunca vale junto com `status`: um limpa o outro.
-     */
-    statusGroup?: TicketStatusGroup | '';
-    priority: TicketPriority | '';
-    department: TicketDepartment | '';
-    problemType: TicketProblemType | '';
-    /** O id do responsável, `TICKET_UNASSIGNED_FILTER` para os sem ninguém. Ausente = todos. */
-    assigneeId?: string;
-    /** O sistema (só na fila de Sistema), pelo id em texto. Ausente ou '' = todos. */
-    projectId?: string;
-  };
+  import { type TicketDashboard } from '$lib/api/tickets.api';
+  import { type FilterPanelField } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
+  import { type DataViewActions, type DataViewListState } from '$lib/hooks/use-data-view/use-data-view.svelte';
+  import {
+    type TicketAssigneeFilterOption,
+    type TicketListView,
+    type TicketProjectFilterOption,
+  } from '$lib/hooks/use-ticket-list/use-ticket-list.svelte';
 
   /** Lista (tabela ou cards) ou quadro. */
   export type TicketListViewMode = 'list' | 'kanban';
@@ -80,48 +58,27 @@
       /** A área da fila: é ela que diz quais tipos de problema o filtro oferece. */
       area: TicketArea;
       tickets: Ticket[];
+      visibleTickets: Ticket[];
       total: number;
+      fetched: number;
       dashboard: TicketDashboard | null;
-      filter: TicketListFilter;
-      /** Os departamentos do RH e, depois da linha, os daqui. */
       departmentOptions?: DepartmentChoice[];
-      /** "Sem responsável" e quem atende a área, com a foto — o filtro de responsável. */
       assigneeOptions?: TicketAssigneeFilterOption[];
-      paging?: {
-        page: number;
-        pageSize: number;
-        total: number;
-      };
-      /** Os sistemas cadastrados — o filtro "Sistema", que só a fila de Sistema tem. */
-      projectOptions?: OptionPickerOption[];
+      projectOptions?: TicketProjectFilterOption[];
       /** O modo à vista. Sem ele, lista. */
-      view?: TicketListViewMode;
+      queueView?: TicketListViewMode;
+      view: TicketListView;
     };
-    state: {
-      isLoading: boolean;
-      isRefetching?: boolean;
-      isEmpty: boolean;
-      isFilteredOut: boolean;
-      isTruncated: boolean;
+    state: DataViewListState & {
       isDashboardLoading?: boolean;
       error: string | null;
       exportingFormat?: ReportFormat | null;
       exportError?: string | null;
     };
-    actions: {
-      onSearchChange: (search: string) => void;
-      onStatusChange: (status: TicketStatus | '') => void;
-      onStatusGroupChange?: (group: TicketStatusGroup | '') => void;
-      onPriorityChange: (priority: TicketPriority | '') => void;
-      onDepartmentChange: (department: TicketDepartment | '') => void;
-      onProblemTypeChange: (problemType: TicketProblemType | '') => void;
-      onAssigneeChange?: (assigneeId: string) => void;
-      onProjectChange?: (projectId: string) => void;
-      onClearFilters: () => void;
+    actions: DataViewActions & {
       onRetry: () => void;
       onAnswer: (ticket: Ticket) => void;
       onExportReport: (format: ReportFormat) => void;
-      onPageChange?: (page: number) => void;
       /** Lista ou quadro. Sem ela (ou sem `board`), a troca só tem tabela e cards. */
       onViewChange?: (view: TicketListViewMode) => void;
     };
@@ -129,117 +86,131 @@
     board?: Snippet;
   };
 
-  const STATUS_FILTER_OPTIONS = TICKET_STATUSES.map((status) => ({
+  const STATUS_OPTIONS = TICKET_STATUSES.map((status) => ({
     value: status,
     label: TICKET_STATUS_LABELS[status],
     tone: ticketStatusTone(status),
   }));
 
-  const PRIORITY_FILTER_OPTIONS = TICKET_PRIORITIES.map((priority) => ({
+  const PRIORITY_OPTIONS = TICKET_PRIORITIES.map((priority) => ({
     value: priority,
     label: TICKET_PRIORITY_LABELS[priority],
     tone: ticketPriorityTone(priority),
   }));
 
   /**
-   * O tempo médio em palavras.
-   *
-   * Nulo NÃO vira "0 h": zero anunciaria atendimento instantâneo num sistema que ainda não
-   * resolveu nada. Abaixo de uma hora sai em minutos, porque "0,3 h" ninguém lê.
+   * O tempo médio em palavras. Nulo NÃO vira "0 h": zero anunciaria atendimento instantâneo num
+   * sistema que ainda não resolveu nada. Abaixo de uma hora sai em minutos, porque "0,3 h" ninguém lê.
    */
-  const STATUS_GROUP_LABELS: Record<TicketStatusGroup, string> = {
-    waiting: 'Aguardando',
-    solved: 'Resolvidos',
-  };
-
-  /**
-   * As etiquetas dos filtros ligados no painel — busca e departamento ficam à vista e não
-   * entram. O grupo de situação (dos cartões do topo) também vira etiqueta.
-   */
-  export function ticketFilterChips(
-    filter: TicketListFilter,
-    problemTypeOptions: readonly { value: string; label: string }[],
-    assigneeOptions: readonly { value: string; label: string }[] = [],
-    projectOptions: readonly { value: string; label: string }[] = [],
-  ): { key: string; label: string }[] {
-    const chips: ({ key: string; label: string } | null)[] = [
-      filter.status ? { key: 'status', label: `Situação: ${TICKET_STATUS_LABELS[filter.status]}` } : null,
-      filter.statusGroup
-        ? { key: 'statusGroup', label: `Situação: ${STATUS_GROUP_LABELS[filter.statusGroup]}` }
-        : null,
-      filter.priority
-        ? { key: 'priority', label: `Urgência: ${TICKET_PRIORITY_LABELS[filter.priority]}` }
-        : null,
-      filter.problemType
-        ? {
-            key: 'problemType',
-            label:
-              problemTypeOptions.find((option) => option.value === filter.problemType)?.label ??
-              'Tipo de problema',
-          }
-        : null,
-      assigneeChip(filter.assigneeId, assigneeOptions),
-      projectChip(filter.projectId, projectOptions),
-    ];
-
-    return chips.filter((chip): chip is { key: string; label: string } => chip !== null);
-  }
-
-  /* Responsável que saiu da lista (deixou de atender a área) continua filtrável pelo link
-     salvo: a etiqueta diz "Responsável" em vez de sumir com o filtro ligado. */
-  function assigneeChip(
-    assigneeId: string | undefined,
-    options: readonly { value: string; label: string }[],
-  ): { key: string; label: string } | null {
-    if (!assigneeId) return null;
-
-    const name = options.find((option) => option.value === assigneeId)?.label;
-    if (assigneeId === TICKET_UNASSIGNED_FILTER) return { key: 'assigneeId', label: '(Sem responsável)' };
-
-    return { key: 'assigneeId', label: name ? `Responsável: ${name}` : 'Responsável' };
-  }
-
-  /* Sistema que saiu do cadastro continua filtrável pelo filtro salvo: a etiqueta diz "Sistema". */
-  function projectChip(
-    projectId: string | undefined,
-    options: readonly { value: string; label: string }[],
-  ): { key: string; label: string } | null {
-    if (!projectId) return null;
-
-    const name = options.find((option) => option.value === projectId)?.label;
-
-    return { key: 'projectId', label: name ? `Sistema: ${name}` : 'Sistema' };
-  }
-
   export function formatAverage(hours: number | null | undefined): string {
     if (hours === null || hours === undefined) return '—';
     if (hours < 1) return `${Math.round(hours * 60)} min`;
 
     return `${hours.toFixed(1).replace('.', ',')} h`;
   }
+
+  /** O departamento, à vista ao lado da busca: os nomes vêm do RH e crescem. */
+  export function ticketDepartmentField(value: string, options: DepartmentChoice[]): FilterPanelField {
+    return {
+      key: 'department',
+      label: 'Departamento',
+      control: 'select',
+      ariaLabel: 'Filtrar por departamento',
+      allLabel: 'Todos os departamentos',
+      value,
+      options,
+      searchPlaceholder: 'Buscar departamento…',
+    };
+  }
+
+  /**
+   * O painel "Todos os filtros": a situação, a urgência, o tipo de problema (os DA ÁREA — "Impressora"
+   * não é assunto de quem cuida de cadeira e mesa), o responsável (o campo de pessoa, com a foto, e
+   * "(Sem responsável)" antes) e, só na fila de Sistema, o sistema.
+   */
+  export function ticketPanelFields(input: {
+    values: Record<string, string>;
+    area: TicketArea;
+    assigneeOptions: TicketAssigneeFilterOption[];
+    projectOptions: TicketProjectFilterOption[];
+  }): FilterPanelField[] {
+    const { values } = input;
+    const people = input.assigneeOptions
+      .filter((option) => option.value !== TICKET_UNASSIGNED_FILTER)
+      .map((option) => ({ id: option.value, name: option.label, photo: option.avatar?.url ?? null }));
+    const fields: FilterPanelField[] = [
+      {
+        key: 'status',
+        label: 'Situação',
+        control: 'select',
+        ariaLabel: 'Filtrar por situação',
+        allLabel: 'Todas',
+        value: values.status ?? '',
+        options: STATUS_OPTIONS,
+      },
+      {
+        key: 'priority',
+        label: 'Urgência',
+        control: 'pills',
+        ariaLabel: 'Filtrar por urgência',
+        allLabel: 'Qualquer',
+        value: values.priority ?? '',
+        options: PRIORITY_OPTIONS,
+      },
+      {
+        key: 'problemType',
+        label: 'Tipo de problema',
+        control: 'select',
+        ariaLabel: 'Filtrar por tipo de problema',
+        allLabel: 'Todos os tipos',
+        value: values.problemType ?? '',
+        options: ticketProblemTypeOptionsForArea(input.area),
+      },
+      {
+        key: 'assigneeId',
+        label: 'Responsável',
+        control: 'person',
+        ariaLabel: 'Filtrar por responsável',
+        allLabel: 'Todos os responsáveis',
+        value: values.assigneeId ?? '',
+        options: [{ value: TICKET_UNASSIGNED_FILTER, label: '(Sem responsável)' }],
+        people,
+      },
+    ];
+    if (input.area !== 'sistema') return fields;
+
+    return [
+      ...fields,
+      {
+        key: 'projectId',
+        label: 'Sistema',
+        control: 'select',
+        ariaLabel: 'Filtrar por sistema',
+        allLabel: 'Todos os sistemas',
+        value: values.projectId ?? '',
+        options: input.projectOptions,
+        searchPlaceholder: 'Buscar sistema…',
+      },
+    ];
+  }
 </script>
 
 <script lang="ts">
+  import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import CircleSlash from '@lucide/svelte/icons/circle-slash';
+  import Flame from '@lucide/svelte/icons/flame';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Headset from '@lucide/svelte/icons/headset';
   import Hourglass from '@lucide/svelte/icons/hourglass';
   import Inbox from '@lucide/svelte/icons/inbox';
-  import SearchX from '@lucide/svelte/icons/search-x';
+  import UserX from '@lucide/svelte/icons/user-x';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
-  import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
-  import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
+  import DataView from '$lib/components/azuos-data-view/azuos-data-view.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import FilterPanel, {
-    type FilterPanelField,
-  } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
-  import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
-  import ListToolbar from '$lib/components/azuos-list-toolbar/azuos-list-toolbar.svelte';
-  import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
   import ReportExportActions from '$lib/components/azuos-report-export-actions/azuos-report-export-actions.svelte';
-  import StatCardGrid from '$lib/components/azuos-stat-card-grid/azuos-stat-card-grid.svelte';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import {
     Table,
@@ -252,414 +223,195 @@
     TableRow,
     TableText,
   } from '$lib/components/azuos-table/azuos-table';
-  import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
   import TicketCard from '$lib/components/azuos-ticket-card/azuos-ticket-card.svelte';
-  import { cn } from '$lib/utils/cn';
 
-  let { data, state, actions, board }: AzuosTicketListViewProps = $props();
+  let { data, state: viewState, actions, board }: AzuosTicketListViewProps = $props();
+
+  const view = $derived(data.view);
+  const dashboard = $derived(data.dashboard);
 
   /* O quadro só existe quando a rota o entrega E sabe trocar de modo. */
   const hasBoard = $derived(Boolean(board && actions.onViewChange));
-  const isBoard = $derived(hasBoard && data.view === 'kanban');
-  /* O quadro aparece no lugar do conteúdo; os estados da fila continuam valendo antes dele. */
-  const showsBoard = $derived(
-    isBoard && !state.error && !state.isLoading && !state.isEmpty && !state.isFilteredOut,
-  );
+  const isBoard = $derived(hasBoard && data.queueView === 'kanban');
 
-  const tableView = useTableViewModel();
+  const summaryCards = $derived([
+    { key: 'open', label: 'Abertos', value: dashboard?.open ?? 0, icon: CircleAlert, tone: 'danger' as const },
+    { key: 'in_progress', label: 'Em atendimento', value: dashboard?.inProgress ?? 0, icon: Headset, tone: 'info' as const },
+    {
+      key: 'waiting',
+      label: 'Aguardando',
+      value: dashboard?.waiting ?? 0,
+      hint: 'solicitante, terceiro ou peça',
+      icon: Hourglass,
+      tone: 'warning' as const,
+    },
+    /* O tempo médio mora AQUI, e não num quinto cartão: quatro por linha é o limite do que se
+       compara de relance, e a média é uma leitura dos resolvidos. */
+    {
+      key: 'solved',
+      label: 'Resolvidos',
+      value: dashboard?.resolved ?? 0,
+      hint: dashboard?.resolved ? `tempo médio: ${formatAverage(dashboard.averageResolutionHours)}` : 'nada resolvido ainda',
+      icon: CircleCheck,
+      tone: 'success' as const,
+    },
+  ]);
+
+  const indicators = $derived([
+    { key: 'unassigned', label: 'Sem responsável', count: view.indicatorCounts.unassigned ?? 0, tone: 'warning' as const, icon: UserX },
+    { key: 'high', label: 'Urgência alta', count: view.indicatorCounts.high ?? 0, tone: 'danger' as const, icon: Flame },
+    { key: 'recent', label: 'Abertos na semana', count: view.indicatorCounts.recent ?? 0, tone: 'brand' as const, icon: CalendarPlus },
+    { key: 'cancelled', label: 'Cancelados', count: view.indicatorCounts.cancelled ?? 0, tone: 'neutral' as const, icon: CircleSlash },
+  ]);
 
   /* A foto de quem atende vem das opções do filtro de responsável, que já trazem o rosto. */
   function photoOf(assigneeId: string | null | undefined): string | null {
     if (!assigneeId) return null;
 
-    return data.assigneeOptions?.find((option) => option.value === assigneeId)?.avatarUrl ?? null;
-  }
-
-  const dashboard = $derived(data.dashboard);
-
-  /* Os tipos de problema SÃO OS DA ÁREA da fila (#13): oferecer "Impressora" a quem cuida de
-     cadeira e mesa é um filtro que nunca devolve nada. `$derived`, e não constante: a pessoa
-     troca de contexto no cabeçalho sem sair da tela. */
-  const problemTypeFilterOptions = $derived(ticketProblemTypeOptionsForArea(data.area));
-
-  /* Departamento à vista, ao lado da busca: os nomes vêm do RH e crescem. */
-  const departmentField: FilterPanelField = $derived({
-    key: 'department',
-    label: 'Departamento',
-    control: 'select',
-    ariaLabel: 'Filtrar por departamento',
-    allLabel: 'Todos os departamentos',
-    value: data.filter.department,
-    options: data.departmentOptions ?? [],
-    searchPlaceholder: 'Buscar departamento…',
-  });
-
-  const projectField: FilterPanelField = $derived({
-    key: 'projectId',
-    label: 'Sistema',
-    control: 'select',
-    ariaLabel: 'Filtrar por sistema',
-    allLabel: 'Todos os sistemas',
-    value: data.filter.projectId ?? '',
-    options: data.projectOptions ?? [],
-    searchPlaceholder: 'Buscar sistema…',
-  });
-
-  /* O painel intercala lista suspensa (situação, tipo de problema: muitas opções) e pastilhas
-     (urgência: três). */
-  const filterFields: FilterPanelField[] = $derived([
-    {
-      key: 'status',
-      label: 'Situação',
-      control: 'select',
-      ariaLabel: 'Filtrar por situação',
-      allLabel: 'Todas',
-      value: data.filter.status,
-      options: STATUS_FILTER_OPTIONS,
-    },
-    {
-      key: 'priority',
-      label: 'Urgência',
-      control: 'pills',
-      ariaLabel: 'Filtrar por urgência',
-      allLabel: 'Qualquer',
-      value: data.filter.priority,
-      options: PRIORITY_FILTER_OPTIONS,
-    },
-    {
-      key: 'problemType',
-      label: 'Tipo de problema',
-      control: 'select',
-      ariaLabel: 'Filtrar por tipo de problema',
-      allLabel: 'Todos os tipos',
-      value: data.filter.problemType,
-      options: problemTypeFilterOptions,
-    },
-    {
-      key: 'assigneeId',
-      label: 'Responsável',
-      control: 'select',
-      ariaLabel: 'Filtrar por responsável',
-      allLabel: 'Todos os responsáveis',
-      value: data.filter.assigneeId ?? '',
-      options: data.assigneeOptions ?? [],
-      searchPlaceholder: 'Buscar pessoa…',
-    },
-    /* O sistema é assunto só da fila de Sistema — era o filtro do antigo Kanban de Sistema. */
-    ...(data.area === 'sistema' ? [projectField] : []),
-  ]);
-
-  /** Qual ação da fila cada filtro do painel (e cada etiqueta) chama. */
-  const FILTER_ACTIONS: Record<string, (value: string) => void> = {
-    department: (value) => actions.onDepartmentChange(value as TicketDepartment | ''),
-    status: (value) => actions.onStatusChange(value as TicketStatus | ''),
-    statusGroup: (value) => actions.onStatusGroupChange?.(value as TicketStatusGroup | ''),
-    priority: (value) => actions.onPriorityChange(value as TicketPriority | ''),
-    problemType: (value) => actions.onProblemTypeChange(value as TicketProblemType | ''),
-    assigneeId: (value) => actions.onAssigneeChange?.(value),
-    projectId: (value) => actions.onProjectChange?.(value),
-  };
-
-  function changeFilter(key: string, value: string) {
-    FILTER_ACTIONS[key]?.(value);
+    return data.assigneeOptions?.find((option) => option.value === assigneeId)?.avatar?.url ?? null;
   }
 
   function formatDate(value: string): string {
     return new Date(value).toLocaleDateString('pt-BR');
   }
-
-  const hasActiveFilter = $derived(
-    Boolean(
-      data.filter.search ||
-        data.filter.status ||
-        data.filter.statusGroup ||
-        data.filter.priority ||
-        data.filter.department ||
-        data.filter.problemType ||
-        data.filter.assigneeId ||
-        data.filter.projectId,
-    ),
-  );
-
-  /* A fila fica abaixo dos gráficos: quem clica num cartão lá em cima precisa VER o resultado.
-     Só rolagem — é estado visual, não navegação.
-
-     Variável comum, e não `$state`: este componente recebe uma prop chamada `state`, e com ela
-     o compilador lê `$state(...)` como inscrição numa store. A referência só é usada dentro do
-     clique, então não precisa ser reativa. */
-  let queueElement: HTMLElement | null = null;
-
-  function filterByStatus(status: TicketStatus) {
-    actions.onStatusChange(data.filter.status === status ? '' : status);
-    scrollToQueue();
-  }
-
-  function filterByGroup(group: TicketStatusGroup) {
-    actions.onStatusGroupChange?.(data.filter.statusGroup === group ? '' : group);
-    scrollToQueue();
-  }
-
-  function scrollToQueue() {
-    const prefersLessMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    queueElement?.scrollIntoView?.({
-      behavior: prefersLessMotion ? 'auto' : 'smooth',
-      block: 'start',
-    });
-  }
 </script>
 
-<!-- max-w-7xl, e não 6xl como as outras listas: com 9 colunas (a área entrou com o #13), a
-     tabela de chamados é a mais larga do painel, e no 6xl ela não cabia — nascia com rolagem
-     para o lado mesmo em tela cheia. -->
-<div class="flex w-full flex-col gap-5">
-  <PageHeader data={{ title: 'Chamados', description: 'O que o pessoal pediu, e em que pé está.' }}>
+<DataView
+  data={{
+    title: 'Chamados',
+    description: 'O que o pessoal pediu, e em que pé está.',
+    noun: ['chamado', 'chamados'],
+    cards: summaryCards,
+    selectedCardKey: view.cardKey,
+    indicators,
+    selectedIndicatorKeys: view.indicatorKeys,
+    search: { value: view.search, placeholder: 'Protocolo, quem abriu, descrição, responsável ou solução' },
+    featured: ticketDepartmentField(view.featuredValue, data.departmentOptions ?? []),
+    panelFields: ticketPanelFields({
+      values: view.panelValues,
+      area: data.area,
+      assigneeOptions: data.assigneeOptions ?? [],
+      projectOptions: data.projectOptions ?? [],
+    }),
+    panelActiveCount: view.panelActiveCount,
+    paging: view.paging,
+    empty: {
+      title: 'Nenhum chamado ainda',
+      description: 'Quando alguém abrir um chamado na página pública, ele aparece aqui.',
+    },
+  }}
+  ui={{
+    emptyIcon: Inbox,
+    toggle: {
+      ui: { hasKanban: hasBoard },
+      state: { isKanban: isBoard },
+      actions: { onKanbanChange: (isKanban: boolean) => actions.onViewChange?.(isKanban ? 'kanban' : 'list') },
+    },
+  }}
+  state={{
+    isLoading: viewState.isLoading,
+    isRefetching: viewState.isRefetching,
+    isCountsLoading: viewState.isDashboardLoading,
+    error: viewState.error,
+    isEmpty: viewState.isEmpty,
+    isFilteredOut: viewState.isFilteredOut,
+    hasFilter: viewState.hasFilter,
+    isBoard,
+  }}
+  {actions}
+  {board}
+>
+  {#snippet headerActions()}
     <ReportExportActions
-      state={{ exportingFormat: state.exportingFormat ?? null }}
+      state={{ exportingFormat: viewState.exportingFormat ?? null }}
       actions={{ onExport: actions.onExportReport }}
     />
-  </PageHeader>
+  {/snippet}
 
-  {#if state.exportError}
-    <ErrorState data={{ message: state.exportError }} ui={{ variant: 'inline' }} />
-  {/if}
-
-  <!-- Os quatro primeiros cartões são ATALHOS de filtro: clicar em "Abertos" é o mesmo que
-       escolher "Aberto" no filtro lá embaixo, e clicar de novo tira o filtro. "Aguardando" e
-       "Resolvidos" contam mais de um estágio — e filtram pelo GRUPO inteiro, para o número do
-       cartão e o tamanho da lista baterem. -->
-  <StatCardGrid>
-    <ContentCard data={{ label: 'Abertos', title: 'Abertos', highlight: { value: dashboard?.open ?? 0 } }} ui={{ icon: CircleAlert, iconTone: 'danger' }} state={{ isLoading: state.isDashboardLoading, isSelected: data.filter.status === 'open' }} actions={{ onOpen: () => filterByStatus('open') }} />
-    <ContentCard data={{ label: 'Em atendimento', title: 'Em atendimento', highlight: { value: dashboard?.inProgress ?? 0 } }} ui={{ icon: Headset, iconTone: 'info' }} state={{ isLoading: state.isDashboardLoading, isSelected: data.filter.status === 'in_progress' }} actions={{ onOpen: () => filterByStatus('in_progress') }} />
-    <ContentCard data={{ label: 'Aguardando', title: 'Aguardando', highlight: { value: dashboard?.waiting ?? 0, hint: 'solicitante, terceiro ou peça' } }} ui={{ icon: Hourglass, iconTone: 'warning' }} state={{ isLoading: state.isDashboardLoading, isSelected: data.filter.statusGroup === 'waiting' }} actions={{ onOpen: () => filterByGroup('waiting') }} />
-    <!-- O tempo médio mora AQUI, e não num quinto cartão: quatro por linha é o limite do que se
-         compara de relance, e a média é uma leitura dos resolvidos — não uma quinta contagem. -->
-    <ContentCard data={{ label: 'Resolvidos', title: 'Resolvidos', highlight: { value: dashboard?.resolved ?? 0, hint: dashboard?.resolved ? `tempo médio: ${formatAverage(dashboard.averageResolutionHours)}` : 'nada resolvido ainda' } }} ui={{ icon: CircleCheck, iconTone: 'success' }} state={{ isLoading: state.isDashboardLoading, isSelected: data.filter.statusGroup === 'solved' }} actions={{ onOpen: () => filterByGroup('solved') }} />
-  </StatCardGrid>
-
-  <!-- Os filtros no cartão de filtros do grupo (`azuos-filter-panel`, o de Empresas do
-       paralegal): busca e departamento à vista, o resto atrás do "Filtros". Logo abaixo, a barra
-       da lista: lista ou quadro à esquerda, as páginas à direita. -->
-  <!-- `scroll-mt-4`: quando um cartão de indicador rola a tela até aqui, sobra um respiro acima. -->
-  <div bind:this={queueElement} class="flex scroll-mt-4 flex-col gap-4">
-    <FilterPanel
-      data={{
-        search: {
-          value: data.filter.search,
-          placeholder: 'Nome de quem abriu, descrição, responsável ou solução',
-        },
-        primary: departmentField,
-        fields: filterFields,
-        chips: ticketFilterChips(
-          data.filter,
-          problemTypeFilterOptions,
-          data.assigneeOptions,
-          data.projectOptions,
-        ),
-        canClear: hasActiveFilter,
-      }}
-      ui={{ ariaLabel: 'Filtros da fila de chamados' }}
-      state={{ isFilteredOut: state.isFilteredOut }}
-      actions={{
-        onSearchChange: actions.onSearchChange,
-        onFieldChange: changeFilter,
-        onClearFilters: actions.onClearFilters,
-      }}
-    />
-
-    <!-- A fila pagina no servidor nos dois formatos (tabela e cards): a barra mostra as páginas em
-         ambos. No quadro, que traz tudo de uma vez, fica a contagem. -->
-    {#if !state.isLoading && !state.error && !state.isEmpty}
-      {@render listToolbar('top')}
+  {#snippet notice()}
+    {#if viewState.exportError}
+      <ErrorState data={{ message: viewState.exportError }} ui={{ variant: 'inline' }} />
     {/if}
-
-  <!-- O QUADRO fica fora do cartão da lista: as colunas já são superfícies, e card dentro de
-       card da mesma cor é proibido. Os estados (erro, carregando, vazio) continuam no cartão. -->
-  {#if showsBoard}
-    {#if state.isTruncated}
+    <!-- Truncar calado é mentir sobre o tamanho da fila. -->
+    {#if viewState.isTruncated}
       <p class="text-ink-500 text-xs">
-        O quadro mostra {data.tickets.length} de {data.total} chamados. Use os filtros para chegar ao que
-        procura.
+        Vieram {data.fetched} de {data.total} chamados. A busca e os filtros também procuram no servidor: use-os para
+        chegar ao que procura.
       </p>
     {/if}
-    {@render board?.()}
-  {:else}
-  <div class="flex flex-col gap-3">
-    <!-- Estados na frente, conteúdo por último e sem aninhamento (CONTRIBUTING §2). Os estados
-         ficam sobre o fundo da página, como no molde do template: nada de cartão em volta. -->
-    {#if state.error}
-      <ErrorState
-        data={{ title: 'Não consegui carregar os chamados', message: state.error }}
-        state={{ isRetrying: state.isRefetching }}
-        actions={{ onRetry: actions.onRetry }}
-      />
-    {:else if state.isLoading}
-      <!-- O esqueleto tem a FORMA da grade: sem isso, a tela pula quando o conteúdo chega. -->
-      <div class="card-grid" aria-busy="true" aria-label="Carregando os chamados" data-slot="ticket-list-skeleton">
-        {#each Array.from({ length: 6 }, (_, index) => index) as index (index)}
-          <div class="bg-card shadow-card rounded-surface flex flex-col gap-3 p-4">
-            <Skeleton class="h-3 w-1/4" />
-            <Skeleton class="h-4 w-2/3" />
-            <Skeleton class="h-3 w-full" />
-            <Skeleton class="mt-4 h-6 w-1/2" />
-          </div>
-        {/each}
-      </div>
-    {:else if state.isEmpty}
-      <EmptyState
-        data={{
-          title: 'Nenhum chamado ainda',
-          description: 'Quando alguém abrir um chamado na página pública, ele aparece aqui.',
-        }}
-        ui={{ icon: Inbox }}
-      />
-    {:else if state.isFilteredOut}
-      <EmptyState
-        data={{
-          title: 'Nenhum chamado com esses filtros',
-          description: 'Tente limpar os filtros para ver a fila inteira.',
-        }}
-        ui={{ icon: SearchX }}
-      >
-        <ActionButton
-          data={{ label: 'Limpar filtros' }}
-          ui={{ variant: 'secondary' }}
-          actions={{ onClick: actions.onClearFilters }}
-        />
-      </EmptyState>
-    {:else}
-      <!-- 1. Visualização em Cards: sempre que a tela é estreita (< xl), ou quando a pessoa
-       pediu para ver sempre assim (`TableViewToggle`, no cabeçalho dos filtros). -->
-      <div
-        class={cn('card-grid', !tableView.forceCards && 'xl:hidden')}
-        data-slot="ticket-cards-mobile"
-      >
-        {#each data.tickets as ticket (ticket.id)}
-          <TicketCard
-            data={{ ticket, assigneePhoto: photoOf(ticket.assigneeId) }}
-            actions={{ onOpen: actions.onAnswer }}
-          />
-        {/each}
-      </div>
+  {/snippet}
 
-      <!-- 2. Visualização em Tabela: só quando a tela cabe (>= xl) E a pessoa não preferiu
-       sempre cards. A superfície é a da própria `AzuosTable`. -->
-      <div class={cn('hidden', !tableView.forceCards && 'xl:block')} data-slot="ticket-table-desktop">
-          <Table class="min-w-[980px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Protocolo</TableHead>
-                <TableHead>Quem abriu</TableHead>
-                <TableHead>Área</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead>Máquina</TableHead>
-                <TableHead>Urgência</TableHead>
-                <TableHead>Situação</TableHead>
-                <TableHead>Aberto em</TableHead>
-                <TableActionsHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {#each data.tickets as ticket (ticket.id)}
-                <!-- A linha inteira abre o chamado (clique e teclado), não só o ícone da direita. -->
-                <TableRow onOpen={() => actions.onAnswer(ticket)}>
-                  <TableCell class="text-ink-900 font-mono text-xs font-semibold whitespace-nowrap">
-                    {ticket.protocol}
-                  </TableCell>
-                  <!-- O nome numa linha só, cortado com "…" no teto da coluna (o texto inteiro no
-                       balão): quebrado em três linhas, ele espremia a tabela. -->
-                  <TableCell>
-                    <span class="text-ink-900 block font-medium">
-                      <TableText data={{ text: ticket.requesterName }} ui={{ className: 'max-w-72' }} />
-                    </span>
-                    <span class="text-ink-500 block text-xs">
-                      <TableText data={{ text: ticketDepartmentLabel(ticket.department) }} ui={{ className: 'max-w-72' }} />
-                    </span>
-                  </TableCell>
-                  <TableCell class="text-ink-700">
-                    <TableText data={{ text: ticketAreaLabel(ticket.area) }} ui={{ className: 'max-w-36' }} />
-                  </TableCell>
-                  <TableCell class="text-ink-700">
-                    <TableText data={{ text: ticketProblemTypeLabel(ticket.problemType) }} ui={{ className: 'max-w-36' }} />
-                  </TableCell>
-                  <!-- A maioria dos chamados não tem máquina: quem atende é que vincula. O traço diz
-                   "ainda não vinculado" sem virar um vazio que parece defeito de tela. -->
-                  <TableCell class="text-ink-700">
-                    <TableText data={{ text: ticket.computerName, empty: '—' }} ui={{ className: 'max-w-36' }} />
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge
-                      data={{ label: ticketPriorityLabel(ticket.priority) }}
-                      ui={{ tone: ticketPriorityTone(ticket.priority), size: 'sm' }}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge
-                      data={{ label: ticketStatusLabel(ticket.status) }}
-                      ui={{ tone: ticketStatusTone(ticket.status), size: 'sm' }}
-                    />
-                  </TableCell>
-                  <TableCell class="text-xs text-ink-500 whitespace-nowrap">
-                    {formatDate(ticket.createdAt)}
-                  </TableCell>
-                  <!-- A ação da linha é só ícone, na coluna estreita presa à direita; o nome vai no
-                       balão e no leitor de tela. -->
-                  <TableActionsCell>
-                    <ActionButton
-                      data={{ label: `Abrir o chamado ${ticket.protocol}` }}
-                      ui={{ variant: 'ghost', size: 'sm', icon: FolderOpen, isIconOnly: true }}
-                      actions={{ onClick: () => actions.onAnswer(ticket) }}
-                    />
-                  </TableActionsCell>
-                </TableRow>
-              {/each}
-            </TableBody>
-            {#snippet footer()}
-              <span>Fila de chamados sincronizada em tempo real</span>
-              <span>{data.tickets.length} chamado(s) nesta página</span>
-            {/snippet}
-          </Table>
-      </div>
-    {/if}
-  </div>
-  {/if}
-  </div>
+  {#snippet cards()}
+    {#each data.visibleTickets as ticket (ticket.id)}
+      <TicketCard data={{ ticket, assigneePhoto: photoOf(ticket.assigneeId) }} actions={{ onOpen: actions.onAnswer }} />
+    {/each}
+  {/snippet}
 
-  <!-- As páginas também no pé — só na lista: o quadro traz tudo de uma vez. -->
-  {#if !isBoard && (data.paging ? data.paging.total : data.total) > 0}
-    {@render listToolbar('bottom')}
-  {/if}
-
-  <!-- Truncar calado é mentir sobre o tamanho da fila. -->
-  {#if state.isTruncated && !data.paging && !isBoard}
-    <p class="text-ink-500 text-xs">
-      Mostrando {data.tickets.length} de {data.total} chamados. Use os filtros para chegar ao que procura.
-    </p>
-  {/if}
-</div>
-
-<!-- A barra da lista: lista ou quadro à esquerda; à direita, as páginas (a fila pagina no servidor
-     na tabela e nos cards) ou, no quadro, a contagem. -->
-{#snippet listToolbar(position: 'top' | 'bottom')}
-  <ListToolbar
-    data={{
-      layout: isBoard ? 'table' : 'card',
-      scroll: { loaded: data.tickets.length, totalItems: data.total },
-      pages: {
-        page: data.paging?.page ?? 1,
-        pageSize: data.paging?.pageSize ?? Math.max(1, data.tickets.length),
-        totalItems: data.paging?.total ?? data.total,
-      },
-      noun: ['chamado', 'chamados'],
-    }}
-    ui={{
-      position,
-      toggle: {
-        ui: { hasKanban: hasBoard },
-        state: { isKanban: isBoard },
-        actions: { onKanbanChange: (isKanban: boolean) => actions.onViewChange?.(isKanban ? 'kanban' : 'list') },
-      },
-    }}
-    state={{ isLoading: state.isLoading || state.isRefetching }}
-    actions={{ onPageChange: (newPage: number) => actions.onPageChange?.(newPage) }}
-  />
-{/snippet}
+  {#snippet table()}
+    <div data-slot="ticket-table-desktop">
+      <Table class="min-w-[980px]">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Protocolo</TableHead>
+            <TableHead>Quem abriu</TableHead>
+            <TableHead>Área</TableHead>
+            <TableHead>Tipo</TableHead>
+            <TableHead>Máquina</TableHead>
+            <TableHead>Urgência</TableHead>
+            <TableHead>Situação</TableHead>
+            <TableHead>Aberto em</TableHead>
+            <TableActionsHead />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {#each data.visibleTickets as ticket (ticket.id)}
+            <!-- A linha inteira abre o chamado (clique e teclado), não só o ícone da direita. -->
+            <TableRow aria-label={`Abrir o chamado ${ticket.protocol}`} onOpen={() => actions.onAnswer(ticket)}>
+              <TableCell class="text-ink-900 font-mono text-xs font-semibold whitespace-nowrap">{ticket.protocol}</TableCell>
+              <TableCell>
+                <span class="text-ink-900 block font-medium">
+                  <TableText data={{ text: ticket.requesterName }} ui={{ className: 'max-w-72' }} />
+                </span>
+                <span class="text-ink-500 block text-xs">
+                  <TableText data={{ text: ticketDepartmentLabel(ticket.department) }} ui={{ className: 'max-w-72' }} />
+                </span>
+              </TableCell>
+              <TableCell class="text-ink-700">
+                <TableText data={{ text: ticketAreaLabel(ticket.area) }} ui={{ className: 'max-w-36' }} />
+              </TableCell>
+              <TableCell class="text-ink-700">
+                <TableText data={{ text: ticketProblemTypeLabel(ticket.problemType) }} ui={{ className: 'max-w-36' }} />
+              </TableCell>
+              <!-- A maioria dos chamados não tem máquina: o traço diz "ainda não vinculado". -->
+              <TableCell class="text-ink-700">
+                <TableText data={{ text: ticket.computerName, empty: '—' }} ui={{ className: 'max-w-36' }} />
+              </TableCell>
+              <TableCell>
+                <StatusBadge
+                  data={{ label: ticketPriorityLabel(ticket.priority) }}
+                  ui={{ tone: ticketPriorityTone(ticket.priority), size: 'sm' }}
+                />
+              </TableCell>
+              <TableCell>
+                <StatusBadge data={{ label: ticketStatusLabel(ticket.status) }} ui={{ tone: ticketStatusTone(ticket.status), size: 'sm' }} />
+              </TableCell>
+              <TableCell class="text-ink-500 text-xs whitespace-nowrap">{formatDate(ticket.createdAt)}</TableCell>
+              <!-- A ação da linha é só ícone, na coluna estreita presa à direita. -->
+              <TableActionsCell>
+                <ActionButton
+                  data={{ label: `Abrir o chamado ${ticket.protocol}` }}
+                  ui={{ variant: 'ghost', size: 'sm', icon: FolderOpen, isIconOnly: true }}
+                  actions={{ onClick: () => actions.onAnswer(ticket) }}
+                />
+              </TableActionsCell>
+            </TableRow>
+          {/each}
+        </TableBody>
+        {#snippet footer()}
+          <span>Fila de chamados sincronizada em tempo real</span>
+          <span>{data.tickets.length} chamado(s) no recorte</span>
+        {/snippet}
+      </Table>
+    </div>
+  {/snippet}
+</DataView>
