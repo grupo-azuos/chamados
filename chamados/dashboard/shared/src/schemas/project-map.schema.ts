@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
 import {
-  SOFTWARE_PROJECT_STATUSES,
   TIMELINE_EVENT_STATUSES,
   TIMELINE_EVENT_TYPES,
 } from '../domain/software-project.util';
 import { TASK_STATUSES } from '../domain/task-flow.util';
 import { TICKET_STATUSES } from '../domain/ticket-status.util';
+import { softwareProjectStatusSchema } from './software-project.schema';
 
 /**
  * O MAPA DOS PROJETOS — cada sistema com as issues, os PRs, os merges, as releases e os deploys
@@ -46,7 +46,7 @@ export const supportSystemSchema = z.object({
   id: z.number().int(),
   name: z.string(),
   description: z.string().nullable(),
-  status: z.enum(SOFTWARE_PROJECT_STATUSES),
+  status: softwareProjectStatusSchema,
   openTickets: z.number().int(),
   openIssues: z.number().int(),
   lastActivityAt: z.iso.datetime({ offset: true }).nullable(),
@@ -126,7 +126,7 @@ export const projectMapEntrySchema = z.object({
     id: z.number().int(),
     name: z.string(),
     repositoryUrl: z.string(),
-    status: z.enum(SOFTWARE_PROJECT_STATUSES),
+    status: softwareProjectStatusSchema,
   }),
   events: z.array(projectMapEventSchema),
   /** Quantos eventos já fechados ficaram de fora (os mais antigos). */

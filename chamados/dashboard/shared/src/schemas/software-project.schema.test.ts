@@ -5,6 +5,7 @@ import {
   softwareProjectColorSchema,
   softwareProjectStatusSchema,
   softwareProjectSchema,
+  createSoftwareProjectStatusSchema,
 } from './software-project.schema';
 
 describe('software-project.schema', () => {
@@ -39,11 +40,12 @@ describe('software-project.schema', () => {
     const input = {
       name: 'Novo ERP',
       repositoryUrl: 'acme/erp',
+      status: 'Em homologação',
     };
 
     const parsed = createSoftwareProjectSchema.parse(input);
     expect(parsed.name).toBe('Novo ERP');
-    expect(parsed.status).toBe('active');
+    expect(parsed.status).toBe('Em homologação');
     expect(parsed.color).toBe('blue');
 
     // triste - sem nome
@@ -54,11 +56,18 @@ describe('software-project.schema', () => {
 });
 
 describe('software project messages', () => {
+  // feliz
+  it('accepts registered names and validates their required length', () => {
+    expect(createSoftwareProjectStatusSchema.parse({ name: '  Em validação  ' })).toEqual({ name: 'Em validação' });
+    expect(softwareProjectStatusSchema.parse('Aguardando aprovação')).toBe('Aguardando aprovação');
+    expect(createSoftwareProjectStatusSchema.safeParse({ name: 'x'.repeat(81) }).success).toBe(false);
+    expect(createSoftwareProjectStatusSchema.safeParse({ name: '' }).success).toBe(false);
+  });
   // triste
   it('explains the status and the color in Portuguese', () => {
-    const status = softwareProjectStatusSchema.safeParse('parado');
+    const status = softwareProjectStatusSchema.safeParse('  ');
     expect(status.success ? '' : status.error.issues[0]?.message).toBe(
-      'Escolha uma situação válida',
+      'Escolha ou cadastre uma situação',
     );
     const color = softwareProjectColorSchema.safeParse('roxo-escuro');
     expect(color.success ? '' : color.error.issues[0]?.message).toBe('Escolha uma cor');

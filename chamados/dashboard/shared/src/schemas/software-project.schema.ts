@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 import {
   SOFTWARE_PROJECT_COLORS,
-  SOFTWARE_PROJECT_STATUSES,
 } from '../domain/software-project.util';
 import { archivedFilterSchema, archiveSchema } from './archive.schema';
 import { boardDrillParamSchema } from './board-drill.schema';
@@ -12,9 +11,14 @@ import { partialUpdate } from './partial-update.schema';
 export const SOFTWARE_PROJECT_NAME_MAX_LENGTH = 120;
 export const SOFTWARE_PROJECT_DESCRIPTION_MAX_LENGTH = 2000;
 
-export const softwareProjectStatusSchema = z.enum(SOFTWARE_PROJECT_STATUSES, {
-  error: 'Escolha uma situação válida',
-});
+export const SOFTWARE_PROJECT_STATUS_MAX_LENGTH = 80;
+export const softwareProjectStatusSchema = z.string({ error: 'Escolha ou cadastre uma situação' })
+  .trim().min(1, 'Escolha ou cadastre uma situação')
+  .max(SOFTWARE_PROJECT_STATUS_MAX_LENGTH, `A situação pode ter até ${SOFTWARE_PROJECT_STATUS_MAX_LENGTH} caracteres`);
+
+export const softwareProjectStatusOptionSchema = z.object({ value: softwareProjectStatusSchema, label: z.string() });
+export type SoftwareProjectStatusOption = z.infer<typeof softwareProjectStatusOptionSchema>;
+export const createSoftwareProjectStatusSchema = z.object({ name: softwareProjectStatusSchema });
 
 export const softwareProjectColorSchema = z.enum(SOFTWARE_PROJECT_COLORS, {
   error: 'Escolha uma cor',
@@ -64,7 +68,7 @@ export const createSoftwareProjectSchema = z.object({
     .string({ error: 'Informe o link ou identificador do repositório no GitHub' })
     .trim()
     .min(1, 'Informe o link do repositório no GitHub'),
-  status: softwareProjectStatusSchema.default('active'),
+  status: softwareProjectStatusSchema,
   color: softwareProjectColorSchema.default('blue'),
   /**
    * O id de quem responde pelo sistema, entre quem atende a área de Sistema. Nulo tira o
