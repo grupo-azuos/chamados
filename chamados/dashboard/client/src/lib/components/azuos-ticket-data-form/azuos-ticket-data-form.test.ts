@@ -93,13 +93,13 @@ describe('AzuosTicketDataForm', () => {
 
   // feliz
   it('keeps machines searchable even when there is only one and allows clearing the link', async () => {
-    const { actions: given } = setup();
+    const { actions: given } = setup({ data: data({ fields: { ...data().fields, computerId: { value: '3', error: null } } }) });
     expect(screen.queryByRole('group', { name: 'Máquina' })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Máquina' }));
-    const search = await screen.findByPlaceholderText('Buscar máquina…');
-    const popup = search.closest('[data-slot="popover-content"]') as HTMLElement;
-    await fireEvent.click(within(popup).getByText('(Nenhuma)'));
+    const dialog = await screen.findByRole('dialog', { name: 'Escolher o computador' });
+    await userEvent.click(within(dialog).getByRole('button', { name: '(Nenhuma)' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Aplicar' }));
 
     expect(given.onChange).toHaveBeenCalledWith('computerId', '');
   });

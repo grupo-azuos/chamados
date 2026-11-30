@@ -76,6 +76,8 @@
   import SubmitButton from '$lib/components/azuos-submit-button/azuos-submit-button.svelte';
   import TextAreaField from '$lib/components/azuos-text-area-field/azuos-text-area-field.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
+  import ComputersDialog from '$lib/components/azuos-ticket-computers-dialog/azuos-ticket-computers-dialog.svelte';
+  import type { TaskLinkOption } from '$lib/hooks/use-task-form/use-task-form.svelte';
 
   let { data, state: dialogState, actions }: AzuosTaskFormDialogProps = $props();
 
@@ -83,17 +85,42 @@
   let newStep = $state('');
   let linkKind = $state<TaskLinkKind>('ticket');
   let linkTerm = $state('');
-  let linkOptions = $state<{ id: number; label: string }[]>([]);
+  let linkOptions = $state<TaskLinkOption[]>([]);
   let isSearching = $state(false);
+  let searchVersion = 0;
+  let isComputerPickerOpen = $state(false);
+  let pickedComputers = $state<TaskLinkOption[]>([]);
+  let computerDepartment = $state('');
+  const computerDepartments = $derived([...new Set(linkOptions.map((option) => option.department).filter((value): value is string => Boolean(value)))]
+    .map((value) => ({ value, label: value })));
+
+  function openComputers(): void {
+    pickedComputers = [];
+    computerDepartment = '';
+    linkTerm = '';
+    isComputerPickerOpen = true;
+    void searchLinks();
+  }
+
+  function toggleComputer(id: number): void {
+    if (pickedComputers.some((option) => option.id === id)) {
+      pickedComputers = pickedComputers.filter((option) => option.id !== id);
+      return;
+    }
+    const option = linkOptions.find((item) => item.id === id);
+    if (option) pickedComputers = [...pickedComputers, option];
+  }
 
   async function searchLinks(): Promise<void> {
+    const version = ++searchVersion;
     isSearching = true;
     try {
-      linkOptions = await actions.searchLinkOptions(linkKind, linkTerm);
+      const options = await actions.searchLinkOptions(linkKind, linkTerm);
+      if (version === searchVersion) linkOptions = options;
     } catch {
-      linkOptions = [];
+      if (version === searchVersion) linkOptions = [];
     } finally {
-      isSearching = false;
+      if (version === searchVersion) isSearching = false;
     }
   }
 
@@ -274,6 +301,10 @@
               },
             }}
           />
+          {#if linkKind === 'computer'}
+            <ActionButton data={{ label: 'Escolher computadores' }} ui={{ variant: 'secondary', size: 'lg', className: 'sm:col-span-2' }}
+              actions={{ onClick: openComputers }} />
+          {:else}
           <div
             class="min-w-0"
             role="presentation"
@@ -294,8 +325,9 @@
             state={{ isLoading: isSearching }}
             actions={{ onClick: () => void searchLinks() }}
           />
+          {/if}
         </div>
-        {#if linkOptions.length}
+        {#if linkKind !== 'computer' && linkOptions.length}
           <ul class="rounded-box bg-muted flex max-h-48 flex-col gap-0.5 overflow-y-auto p-1" aria-label="Resultados">
             {#each linkOptions as option (option.id)}
               <li>
@@ -333,3 +365,21 @@
     </form>
   </DialogContent>
 </Dialog>
+
+{#if isComputerPickerOpen}
+  <ComputersDialog
+    data={{ computers: linkOptions.filter((option) => !computerDepartment || option.department === computerDepartment).map((option) => ({
+      ...option, hostname: option.hostname ?? '', responsibleName: option.responsibleName ?? null, department: option.department ?? null,
+    })), selectedIds: pickedComputers.map((option) => option.id), search: linkTerm, department: computerDepartment, departments: computerDepartments }}
+    ui={{ title: 'Máquinas da tarefa', description: 'Marque as máquinas que a tarefa envolve e aplique. Nada muda antes de aplicar.' }}
+    state={{ isOpen: true, isLoading: isSearching, isApplyDisabled: pickedComputers.length === 0 }}
+    actions={{
+      onSearch: (value) => { linkTerm = value; void searchLinks(); }, onDepartmentChange: (value) => (computerDepartment = value),
+      onToggle: toggleComputer, onClearSelection: () => (pickedComputers = []), onClose: () => (isComputerPickerOpen = false),
+      onApply: () => {
+        pickedComputers.forEach((option) => actions.onAddLink({ kind: 'computer', targetId: option.id, label: option.label }));
+        isComputerPickerOpen = false;
+      },
+    }}
+  />
+{/if}

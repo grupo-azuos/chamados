@@ -72,19 +72,41 @@
   } from '$lib/components/azuos-dialog/azuos-dialog';
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
   import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
-  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
   import { cn } from '$lib/utils/cn';
   import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
+  import ComputersDialog from '$lib/components/azuos-ticket-computers-dialog/azuos-ticket-computers-dialog.svelte';
 
   let { data, ui, state: pickerState, actions }: AzuosTraceabilityPickerProps = $props();
 
   const text = $derived(TEXT[data.focus]);
+  let draft = $state<string | null>(null);
+  const selected = $derived(draft ?? data.selectedId);
+  $effect(() => { if (!pickerState?.isOpen) draft = null; });
 </script>
 
+{#if data.focus === 'computer'}
+  <ComputersDialog
+    data={{
+      computers: data.picks.map((pick) => ({
+        id: Number(pick.id), label: pick.title, hostname: pick.subtitle ?? '',
+        responsibleName: null, department: null, isOnline: pick.isOnline,
+        description: [pick.subtitle, pick.detail].filter(Boolean).join(' · '),
+      })),
+      selectedIds: selected ? [Number(selected)] : [],
+      search: data.search, department: data.department, departments: data.departments,
+    }}
+    ui={{ title: ui?.title ?? text.title, emptyLabel: ui?.noneLabel, clearLabel: ui?.noneLabel,
+      description: 'Busque a máquina, marque uma opção e aplique. Nada muda antes de aplicar.' }}
+    state={{ isOpen: pickerState?.isOpen ?? true, isLoading: pickerState?.isLoading, isApplyDisabled: !ui?.noneLabel && !selected }}
+    actions={{ onSearch: actions.onSearch, onDepartmentChange: actions.onDepartmentChange,
+      onToggle: (id) => (draft = selected === String(id) ? '' : String(id)),
+      onClearSelection: () => (draft = ''), onApply: () => actions.onPick(selected), onClose: actions.onClose }}
+  />
+{:else}
 <Dialog
   open={pickerState?.isOpen ?? true}
   onOpenChange={(isOpen: boolean) => (isOpen ? undefined : actions.onClose())}
@@ -100,21 +122,6 @@
         data={{ label: 'Buscar', name: 'traceabilitySearch', value: data.search, placeholder: text.placeholder }}
         actions={{ onChange: actions.onSearch }}
       />
-      {#if data.focus === 'computer'}
-        <FilterField data={{ label: 'Departamento' }}>
-          <OptionPicker
-            data={{ value: data.department, options: data.departments }}
-            ui={{
-              ariaLabel: 'Departamento',
-              allLabel: 'Todos os departamentos',
-              fullWidth: true,
-              mode: 'combobox',
-              searchPlaceholder: 'Buscar departamento…',
-            }}
-            actions={{ onChange: actions.onDepartmentChange }}
-          />
-        </FilterField>
-      {/if}
       {#if data.focus === 'person'}
         <FilterField data={{ label: 'Mostrar' }}>
           <SegmentedControl
@@ -181,3 +188,4 @@
     </DialogFooter>
   </DialogContent>
 </Dialog>
+{/if}

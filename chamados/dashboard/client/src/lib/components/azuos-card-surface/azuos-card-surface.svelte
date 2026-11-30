@@ -7,7 +7,7 @@
     sombra difusa do `--elevation-card` (padrão Apple). A cor mora no ícone do assunto.
   - Hover: NADA se mexe. O card não sobe, a sombra não cresce, nada aparece por cima — clicável, só
     o cursor diz que ele abre.
-  - Escolhido: o azul claro da marca (`bg-card-selected`) com texto branco.
+  - Escolhido: mantém a superfície e o contraste; o card de conteúdo indica a escolha com um visto.
   - Clicável: um botão de verdade cobre o card inteiro, alcançável pelo teclado.
 
   Nunca borda colorida, nunca fundo no tom, nunca ícone grande no canto.
@@ -40,8 +40,7 @@
   data-slot="azuos-card-surface"
   data-selected={isSelected ? 'true' : undefined}
   class={cn(
-    'group/card rounded-surface shadow-card relative isolate overflow-hidden',
-    isSelected ? 'bg-card-selected text-on-card-selected' : 'bg-card text-card-foreground',
+    'group/card rounded-surface shadow-card bg-card text-card-foreground relative isolate overflow-hidden',
     isClickable && 'cursor-pointer',
     ui?.className,
   )}

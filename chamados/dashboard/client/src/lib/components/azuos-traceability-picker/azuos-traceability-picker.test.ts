@@ -48,7 +48,9 @@ describe('AzuosTraceabilityPicker', () => {
     expect(screen.getByText('Offline')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Buscar'), 'p');
     expect(actions.onSearch).toHaveBeenCalledWith('p');
-    await userEvent.click(screen.getByRole('button', { name: /Computador 04/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Computador 04/ }));
+    expect(actions.onPick).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(actions.onPick).toHaveBeenCalledWith('4');
   });
 
@@ -115,8 +117,9 @@ describe('AzuosTraceabilityPicker', () => {
 
     expect(screen.getByText('De qual máquina vem')).toBeInTheDocument();
     /* Nada escolhido ainda (o id 3 não está na lista): a opção vazia não aparece marcada. */
-    expect(screen.getByRole('button', { name: '(Nenhuma máquina)' })).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(screen.getByRole('button', { name: '(Nenhuma máquina)' }));
+    expect(actions.onPick).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(actions.onPick).toHaveBeenCalledWith('');
   });
 });

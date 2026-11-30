@@ -12,6 +12,7 @@
   escolha, aplicar e fechar.
 -->
 <script lang="ts" module>
+  import type { Snippet } from 'svelte';
   /** Uma máquina como o diálogo a mostra — o bastante para reconhecê-la de relance. */
   export type TicketComputerChoice = {
     id: number;
@@ -24,10 +25,12 @@
     department: string | null;
     /** O departamento como o filtro o compara: o id do RH, como texto. */
     departmentKey?: string | null;
-    isOnline: boolean;
+    isOnline?: boolean;
+    description?: string;
   };
 
   export type AzuosTicketComputersDialogProps = {
+    beforeFilters?: Snippet;
     data: {
       computers: TicketComputerChoice[];
       selectedIds: number[];
@@ -36,10 +39,12 @@
       /** Os oficiais do RH (pelo id) e, depois da linha divisória, os locais fixos. */
       departments: { value: string; label: string; separatorBefore?: boolean }[];
     };
+    ui?: { title?: string; description?: string; emptyLabel?: string; clearLabel?: string; searchPlaceholder?: string };
     state?: {
       isOpen?: boolean;
       isLoading?: boolean;
       isSaving?: boolean;
+      isApplyDisabled?: boolean;
       error?: string | null;
     };
     actions: {
@@ -81,7 +86,7 @@
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
 
-  let { data, state: dialogState, actions }: AzuosTicketComputersDialogProps = $props();
+  let { data, ui, state: dialogState, actions, beforeFilters }: AzuosTicketComputersDialogProps = $props();
 
   const isBusy = $derived(Boolean(dialogState?.isSaving));
 </script>
@@ -92,19 +97,20 @@
 >
   <DialogContent class="sm:max-w-6xl">
     <DialogHeader>
-      <DialogTitle>Máquinas do chamado</DialogTitle>
+      <DialogTitle>{ui?.title ?? 'Máquinas do chamado'}</DialogTitle>
       <DialogDescription>
-        Marque todas as máquinas deste atendimento e aplique. Nada muda antes de aplicar.
+        {ui?.description ?? 'Marque todas as máquinas deste atendimento e aplique. Nada muda antes de aplicar.'}
       </DialogDescription>
     </DialogHeader>
 
+    {@render beforeFilters?.()}
     <div class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_16rem]">
       <TextField
         data={{
           label: 'Buscar',
           name: 'computerSearch',
           value: data.search,
-          placeholder: 'Nome da máquina, apelido ou responsável',
+          placeholder: ui?.searchPlaceholder ?? 'Nome da máquina, apelido ou responsável',
         }}
         actions={{ onChange: actions.onSearch }}
       />
@@ -153,7 +159,7 @@
                 label: computer.label,
                 name: `ticketComputer${computer.id}`,
                 isChecked: isSelected,
-                description: [computer.hostname, computer.responsibleName ?? 'Sem responsável', computer.department]
+                description: computer.description ?? [computer.hostname, computer.responsibleName ?? 'Sem responsável', computer.department]
                   .filter(Boolean)
                   .join(' · '),
               }}
@@ -161,10 +167,12 @@
               state={{ isDisabled: isBusy }}
               actions={{ onChange: () => actions.onToggle(computer.id) }}
             />
+            {#if computer.isOnline !== undefined}
             <StatusBadge
               data={{ label: computer.isOnline ? 'Online' : 'Offline' }}
               ui={{ tone: computer.isOnline ? 'success' : 'neutral', size: 'sm' }}
             />
+            {/if}
           </li>
         {/each}
       </ul>
@@ -176,10 +184,10 @@
 
     <DialogFooter class="items-center gap-2 sm:justify-between">
       <p class="text-ink-700 text-sm font-medium" role="status">
-        {selectionLabel(data.selectedIds.length)}
-        {#if data.selectedIds.length > 0}
+        {data.selectedIds.length === 0 && ui?.emptyLabel ? ui.emptyLabel : selectionLabel(data.selectedIds.length)}
+        {#if data.selectedIds.length > 0 || ui?.clearLabel}
           <ActionButton
-            data={{ label: 'Limpar' }}
+            data={{ label: ui?.clearLabel ?? 'Limpar' }}
             ui={{ variant: 'ghost', size: 'sm', className: 'ml-2' }}
             actions={{ onClick: actions.onClearSelection }}
           />
@@ -194,7 +202,7 @@
         />
         <ActionButton
           data={{ label: 'Aplicar', loadingLabel: 'Aplicando…' }}
-          state={{ isLoading: isBusy }}
+          state={{ isLoading: isBusy, isDisabled: dialogState?.isApplyDisabled }}
           actions={{ onClick: actions.onApply }}
         />
       </div>

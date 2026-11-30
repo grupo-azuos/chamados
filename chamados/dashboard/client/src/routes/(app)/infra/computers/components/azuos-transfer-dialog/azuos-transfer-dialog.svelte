@@ -103,6 +103,7 @@
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
+  import ComputerSearchField from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
   import SubmitButton from '$lib/components/azuos-submit-button/azuos-submit-button.svelte';
   import TextAreaField from '$lib/components/azuos-text-area-field/azuos-text-area-field.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
@@ -210,12 +211,12 @@
               />
 
               {#if peripheral.destiny === 'station'}
-                <OptionPicker
+                <ComputerSearchField
                   data={{
                     value: peripheral.destinationComputerId,
-                    options: [{ value: '', label: '(Máquina que assume)' }, ...data.machines],
+                    options: data.machines,
                   }}
-                  ui={{ ariaLabel: `Máquina que assume ${peripheral.label}`, fullWidth: true }}
+                  ui={{ ariaLabel: `Máquina que assume ${peripheral.label}`, placeholder: 'Escolha a máquina que assume' }}
                   state={{ isDisabled: dialogState.isSubmitting }}
                   actions={{
                     onChange: (value: string) =>

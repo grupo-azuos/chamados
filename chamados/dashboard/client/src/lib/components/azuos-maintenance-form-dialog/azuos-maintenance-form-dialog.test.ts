@@ -178,7 +178,9 @@ describe('AzuosMaintenanceFormDialog — every field reports to the model', () =
       },
     });
 
-    await choose('Equipamento', 'Recepção — balcão (RECEPCAO-01)');
+    await userEvent.click(screen.getByRole('button', { name: 'Equipamento' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Recepção/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(actions.onChange).toHaveBeenCalledWith('computerId', '1');
     /* O tipo é um seletor: as pastilhas cortavam os últimos tipos. */
     await choose('Tipo de manutenção', 'Limpeza');

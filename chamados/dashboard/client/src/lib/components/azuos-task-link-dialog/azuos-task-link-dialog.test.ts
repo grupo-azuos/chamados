@@ -49,7 +49,7 @@ describe('AzuosTaskLinkDialog', () => {
     expect(actions.onSearch).toHaveBeenCalledWith('x');
     await userEvent.click(screen.getByLabelText('Computador 03'));
     expect(actions.onToggle).toHaveBeenCalledWith(3);
-    await userEvent.click(screen.getByRole('button', { name: 'Vincular 1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(actions.onConfirm).toHaveBeenCalled();
   });
 
@@ -57,8 +57,8 @@ describe('AzuosTaskLinkDialog', () => {
   it('does not link with nothing marked, and says when the search finds nothing', () => {
     setup({ options: [] });
 
-    expect(screen.getByRole('button', { name: 'Vincular' })).toBeDisabled();
-    expect(screen.getByText('Nada com esse nome.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aplicar' })).toBeDisabled();
+    expect(screen.getByText('Nenhuma máquina encontrada')).toBeInTheDocument();
   });
 
   // triste

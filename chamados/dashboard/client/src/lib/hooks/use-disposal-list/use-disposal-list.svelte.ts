@@ -172,6 +172,8 @@ export function useDisposalListModel(): DisposalListModel {
             label: computer.displayName || computer.name,
             code: computer.name,
             department: computerDepartmentLabel(computer),
+            responsibleName: computer.responsibleName,
+            isOnline: computer.isOnline,
           })),
       };
     },
