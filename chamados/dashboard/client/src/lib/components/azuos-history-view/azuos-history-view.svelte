@@ -109,11 +109,7 @@
 </script>
 
 <script lang="ts">
-  import Archive from '@lucide/svelte/icons/archive';
   import History from '@lucide/svelte/icons/history';
-  import Pencil from '@lucide/svelte/icons/pencil';
-  import Plus from '@lucide/svelte/icons/plus';
-  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import SearchX from '@lucide/svelte/icons/search-x';
 
   import FilterPanel, {
@@ -127,12 +123,12 @@
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
   import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
-  import Timeline from '$lib/components/azuos-timeline/azuos-timeline.svelte';
-  import TimelineStep from '$lib/components/azuos-timeline-step/azuos-timeline-step.svelte';
+  import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
+  import { cn } from '$lib/utils/cn';
 
   let { data, state, actions }: AzuosHistoryViewProps = $props();
 
-  const KIND_ICONS = { created: Plus, updated: Pencil, archived: Archive, restored: RotateCcw };
+  const DOT_TONES = { created: 'bg-primary', updated: 'bg-muted-foreground', archived: 'bg-destructive', restored: 'bg-success' };
 
   const panelFields = $derived<FilterPanelField[]>([
     {
@@ -164,6 +160,7 @@
       title: 'Histórico',
       description: 'Quem mudou o quê e quando neste módulo — com o que mudou, campo a campo.',
     }}
+    ui={{ icon: History }}
   />
 
   <!-- A mesma barra e o painel flutuante das filas de chamados; o período fica à vista. -->
@@ -231,24 +228,27 @@
     />
   {:else}
     <section aria-label="Linha do tempo do histórico">
-      <Timeline>
+      <ol class="flex min-w-0 flex-col">
         {#each data.entries as entry, index (entry.id)}
-          <TimelineStep
-            data={{
-              title: entryTitleOf(entry),
-              description: formatHistoryDateTime(entry.occurredAt),
-              icon: KIND_ICONS[entry.kind],
-            }}
-            ui={{ tone: KIND_TONES[entry.kind], isLast: index === data.entries.length - 1 }}
-          >
-            <div class="flex items-center gap-2">
+          <li class="flex min-w-0 gap-4">
+            <div class="flex w-3 shrink-0 flex-col items-center" aria-hidden="true">
+              <span class={cn('h-0.5 w-px', index === 0 ? 'bg-transparent' : 'bg-border')}></span>
+              <span class={cn('my-1 size-3 shrink-0 rounded-full', DOT_TONES[entry.kind])}></span>
+              {#if index < data.entries.length - 1}<span class="bg-border w-px flex-1"></span>{/if}
+            </div>
+            <div class={cn('flex min-w-0 flex-1 flex-col gap-2', index < data.entries.length - 1 && 'pb-6')}>
+            <div class="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+              <StatusBadge data={{ label: entryTitleOf(entry) }} ui={{ tone: KIND_TONES[entry.kind], size: 'sm' }} />
               <PersonAvatar name={entry.actor.name ?? 'Sistema'} personId={entry.actor.id} ui={{ size: 'sm' }} />
               <span class="text-foreground text-sm font-medium">{entry.actor.name ?? 'Sistema'}</span>
+              <time class="text-muted-foreground ml-auto text-xs leading-6 tabular-nums" datetime={entry.occurredAt}>
+                {formatHistoryDateTime(entry.occurredAt)}
+              </time>
             </div>
             {#if entry.changes.length > 0}
-              <ul class="text-muted-foreground flex flex-col gap-0.5 text-xs break-words">
+              <ul class="rounded-box bg-muted text-foreground flex min-w-0 flex-col gap-1 px-3.5 py-2.5 text-sm [overflow-wrap:anywhere]">
                 {#each entry.changes as change, changeIndex (`${change.field}-${changeIndex}`)}
-                  <li class="flex flex-wrap items-center gap-1.5">
+                  <li class="flex min-w-0 flex-wrap items-center gap-1.5">
                     <span>{historyFieldLabel(change.field)}:</span>
                     {@render changeValue(change.from, change.fromPeople)}
                     <span aria-label="para">→</span>
@@ -257,9 +257,10 @@
                 {/each}
               </ul>
             {/if}
-          </TimelineStep>
+            </div>
+          </li>
         {/each}
-      </Timeline>
+      </ol>
     </section>
   {/if}
 

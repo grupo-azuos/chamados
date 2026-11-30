@@ -201,7 +201,8 @@ describe('AzuosMovementFormDialog — every field reports to the model', () => {
     /* A máquina se escolhe na busca: o botão abre o diálogo, o card escolhe. */
     await userEvent.click(screen.getByRole('button', { name: '(Nenhuma máquina)' }));
     expect(screen.getByText('Para qual máquina vai')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /CONTABIL-03/ }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Contábil — mesa do fechamento/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(actions.onChange).toHaveBeenCalledWith('computerId', '3');
   });
 

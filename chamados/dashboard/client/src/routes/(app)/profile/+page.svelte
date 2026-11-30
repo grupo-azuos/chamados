@@ -29,7 +29,6 @@
   import { useWhatsappLinkModel } from '$lib/hooks/use-whatsapp-link/use-whatsapp-link.svelte';
   import { useWhatsappTemplatesModel } from '$lib/hooks/use-whatsapp-templates/use-whatsapp-templates.svelte';
   import RoleFormSlot from '../roles/role-form-slot.svelte';
-  import EffectsToggle from './components/azuos-effects-toggle/azuos-effects-toggle.svelte';
   import ModuleAccessCard from './components/azuos-module-access-card/azuos-module-access-card.svelte';
   import NotificationSettingsView from './components/azuos-notification-settings-view/azuos-notification-settings-view.svelte';
   import WhatsappLinkCard from './components/azuos-whatsapp-link-card/azuos-whatsapp-link-card.svelte';
@@ -152,21 +151,11 @@
   />
 {/snippet}
 
-{#snippet effectsPreference()}
-  <div class="flex items-center justify-between gap-4">
-    <div class="flex min-w-0 flex-col gap-1">
-      <dt class="text-foreground text-sm font-medium">Efeitos</dt>
-      <dd class="text-ink-500 text-xs">Use animações completas ou o modo leve.</dd>
-    </div>
-    <EffectsToggle ui={{ variant: 'surface' }} />
-  </div>
-{/snippet}
-
 <MyProfileView
   data={profile.data}
   state={profile.state}
   actions={profile.actions}
-  slots={{ extraSections, preferencesExtra: effectsPreference }}
+  slots={{ extraSections }}
 />
 
 <WhatsappTemplatesDialog data={templates.data} state={templates.state} actions={templates.actions} />
