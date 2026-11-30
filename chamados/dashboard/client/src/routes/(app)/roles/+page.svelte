@@ -6,14 +6,15 @@
 
   import ConfirmDialog from '$lib/components/azuos-confirm-dialog/azuos-confirm-dialog.svelte';
   import { type RoleFormPerson } from '$lib/hooks/use-role-form/use-role-form.svelte';
-  import RoleListView from '$lib/components/azuos-role-list-view/azuos-role-list-view.svelte';
-  import { useRolesModel } from '$lib/hooks/use-roles/use-roles.svelte';
+  import { useRoleListModel } from '$lib/hooks/use-role-list/use-role-list.svelte';
+  import RoleDataView from './components/azuos-role-data-view/azuos-role-data-view.svelte';
   import RoleFormSlot from './role-form-slot.svelte';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
 
-  const list = useRolesModel();
+  /* A tela de dados dos acessos: uma linha por pessoa (o `useRolesModel` da ficha, por baixo). */
+  const list = useRoleListModel();
   const archived = useArchivedRolesModel();
 
   type FormTarget = { role: InternalRole | null; person?: RoleFormPerson } | null;
@@ -25,7 +26,7 @@
   <title>Acessos por módulo</title>
 </svelte:head>
 
-<RoleListView
+<RoleDataView
   data={{
     ...list.data,
     currentUser: data.user
