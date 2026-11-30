@@ -280,6 +280,9 @@ O menu (app-shell) e a tela "Meu perfil" são **iguais nos 13 sistemas do Grupo 
   borda ou no número. Hover destaca (sobe, sombra, véu neutro) e **nunca cobre informação**.
   Borda colorida é proibida; borda só como divisória.
 - **Nunca `<select>` nativo**: sempre o combobox/seletor do projeto.
+- **Computador ou máquina sempre no diálogo padrão**: `AzuosComputerSearchField` para uma máquina
+  e `AzuosTicketComputersDialog` para várias. Ambos usam o mesmo diálogo grande com busca,
+  departamento, marcação e Aplicar. Nunca select, combobox ou lista suspensa de computadores.
 - **Pessoa sempre com a foto**: o rosto é o `AzuosPersonAvatar`, que acha a foto no diretório de
   pessoas pelo id (ou pelo nome, quando o registro só guardou o nome). Nunca `avatarUrl: null` à mão
   nem rosto montado com `ui/avatar` — a regra `person-photo` do `check:design` recusa.
