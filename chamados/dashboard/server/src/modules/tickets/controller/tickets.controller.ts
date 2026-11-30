@@ -44,6 +44,7 @@ import {
   RequesterDefaultsDto,
   TicketAssigneeOptionDto,
   TicketAssigneeOptionsQueryDto,
+  TicketTeamOptionsQueryDto,
   TicketDashboardQueryDto,
   TicketDto,
   TicketInviteDto,
@@ -224,6 +225,17 @@ export class TicketsController {
   @ApiOkResponse({ type: [TicketAssigneeOptionDto] })
   async listStaffOptions(): Promise<TicketAssigneeOptionDto[]> {
     return this.service.listStaffOptions();
+  }
+
+  @Get('team-options')
+  @ApiOperation({
+    summary: 'Lista quem tem acesso a um módulo do sistema',
+    description:
+      'Com `area`, quem tem aquele módulo liberado (em qualquer papel), mais os super-admins; sem ela, quem tem algum módulo. É a lista do "Responsável" e dos "Participantes" da tarefa e do filtro de responsável — e não o diretório inteiro do admin-console.',
+  })
+  @ApiOkResponse({ type: [TicketAssigneeOptionDto] })
+  async listTeamOptions(@Query() query: TicketTeamOptionsQueryDto): Promise<TicketAssigneeOptionDto[]> {
+    return this.service.listTeamOptions(query.area);
   }
 
   @Get('people-directory')
