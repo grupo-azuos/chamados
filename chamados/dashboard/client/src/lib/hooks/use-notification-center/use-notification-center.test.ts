@@ -156,8 +156,8 @@ describe('useNotificationCenterModel', () => {
         duration: URGENT_TOAST_DURATION_MS,
       }),
     );
-    /* A urgente não espera o próximo acesso: o diálogo abre na hora. */
-    expect(model.data.dialogItems).toEqual([URGENT]);
+    /* Com o sistema aberto, nem a urgente cobre o trabalho: é só o aviso; o diálogo é da entrada. */
+    expect(model.state.isDialogOpen).toBe(false);
   });
 
   it('marks as read and takes the person to the subject, closing the dialog', async () => {

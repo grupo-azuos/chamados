@@ -59,8 +59,8 @@ export function entryItemsOf(items: readonly Notification[]): Notification[] {
  *   CONGELADO na abertura: marcar uma como lida não a tira da frente de quem está lendo. F5 e aba
  *   nova no mesmo dia não abrem de novo — as não lidas seguem no sininho.
  * - COM O SISTEMA ABERTO: o servidor avisa (SSE) e a caixa é relida. Toda notificação nova, de
- *   qualquer nível, chega como AVISO FLUTUANTE; a urgente fica mais tempo e também abre o
- *   diálogo — ela não pode esperar o próximo acesso.
+ *   qualquer nível, chega como AVISO FLUTUANTE — nunca abre o diálogo por cima do trabalho. A
+ *   urgente fica mais tempo na tela.
  * - Abrir uma notificação marca como lida e leva à tela do assunto.
  */
 export function useNotificationCenterModel(input: { userId: string; historyHref: string }) {
@@ -138,8 +138,6 @@ export function useNotificationCenterModel(input: { userId: string; historyHref:
       seen.add(item.id);
       announce(item);
     }
-    const urgent = arrived.filter((item) => item.severity === 'urgent');
-    if (urgent.length > 0) dialogItems = entryItemsOf([...dialogItems, ...urgent]);
   }
 
   $effect(() => {
