@@ -151,8 +151,7 @@
       <TableRow
         data-slot="computer-row"
         data-pending={computerPendingOf(computer) ? 'true' : undefined}
-        class="cursor-pointer"
-        onclick={() => actions.onOpen(computer)}
+        onOpen={() => actions.onOpen(computer)}
       >
         <TableCell>
           <span class="flex min-w-0 items-start gap-2">

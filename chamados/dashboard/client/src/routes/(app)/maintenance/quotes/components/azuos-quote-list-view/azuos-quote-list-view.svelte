@@ -376,7 +376,8 @@
           </TableHeader>
           <TableBody>
             {#each data.quotes as quote (quote.id)}
-              <TableRow class="align-top">
+              <!-- A linha inteira abre o orçamento, como o card. -->
+              <TableRow class="align-top" onOpen={() => actions.onEdit(quote)}>
                 <TableCell>
                   <!-- Fornecedor e descrição numa linha cada, cortados com "…" no teto da coluna. -->
                   <span class="text-foreground block font-medium">

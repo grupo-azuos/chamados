@@ -343,7 +343,8 @@
           </TableHeader>
           <TableBody>
             {#each data.items as item (item.id)}
-              <TableRow>
+              <!-- A linha inteira abre o item, como o card. -->
+              <TableRow onOpen={() => actions.onEdit(item)}>
                 <TableCell>
                   <!-- O nome numa linha só, cortado com "…" no teto da coluna (o inteiro no balão). -->
                   <span class="text-foreground block font-medium">
