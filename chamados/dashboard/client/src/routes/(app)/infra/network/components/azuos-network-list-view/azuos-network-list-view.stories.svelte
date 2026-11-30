@@ -5,7 +5,15 @@
     type NetworkSummary,
   } from '@template/shared/schemas/network-event.schema';
 
-  import NetworkListView, { type NetworkFilter } from './azuos-network-list-view.svelte';
+  import { fn } from 'storybook/test';
+
+  import NetworkListView from './azuos-network-list-view.svelte';
+  import {
+    dataViewActionsOf,
+    dataViewPagingOf,
+    dataViewStateOf,
+    SETTLED_DATA_VIEW,
+  } from '$lib/utils/data-view.fixture.test-support';
 
   const MINUTE = 60 * 1000;
   const HOUR = 60 * MINUTE;
@@ -83,25 +91,24 @@
     worstPacketLossPercent: 8.1,
   };
 
-  const emptyFilter: NetworkFilter = { type: '', severity: '', onlyOpen: false, days: 30 };
-
-  const actions = {
-    onTypeChange: () => {},
-    onSeverityChange: () => {},
-    onOnlyOpenChange: () => {},
-    onPeriodChange: () => {},
-    onClearFilters: () => {},
-    onRetry: () => {},
-    onResolveChange: () => {},
+  const view = dataViewStateOf({
+    paging: dataViewPagingOf('card', events.length),
+    cardCounts: { open: 2, outages: 1, unstable: 1, resolved: 2 },
+    indicatorCounts: { critical: 1, failover: 0, manual: 0 },
+  });
+  const data = {
+    events,
+    visibleEvents: events,
+    total: events.length,
+    fetched: events.length,
+    summary,
+    days: 30,
+    links: ['WAN1', 'WAN2'],
+    sources: ['UniFi'],
+    view,
   };
-
-  const settled = {
-    isLoading: false,
-    isEmpty: false,
-    isFilteredOut: false,
-    isTruncated: false,
-    error: null,
-  };
+  const none = { ...data, events: [], visibleEvents: [], total: 0, fetched: 0 };
+  const actions = { ...dataViewActionsOf(fn), onPeriodChange: fn(), onRetry: fn(), onResolveChange: fn() };
 
   const { Story } = defineMeta({
     title: 'Features/Network/AzuosNetworkListView',
@@ -109,102 +116,22 @@
   });
 </script>
 
-<Story
-  name="Default"
-  args={{
-    data: { events, total: events.length, summary, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- O mês com a internet fora agora: quedas, lentidão e avisos já resolvidos. -->
+<Story name="Default" args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- A MESMA tela em 400px: a tabela sai de cena e entra o cartão empilhado (skill `ui-standards`). -->
-<Story
-  name="Celular"
-  globals={{ viewport: { value: 'celular' } }}
-  args={{
-    data: { events, total: events.length, summary, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- A lista: a tabela que rola, com resolver e reabrir na coluna de ações. -->
+<Story name="Table" args={{ data: { ...data, view: { ...view, paging: dataViewPagingOf('table', events.length) } }, state: SETTLED_DATA_VIEW, actions }} />
 
-<Story
-  name="Loading"
-  args={{
-    data: { events: [], total: 0, summary: null, filter: emptyFilter },
-    state: { ...settled, isLoading: true, isSummaryLoading: true },
-    actions,
-  }}
-/>
+<Story name="Celular" globals={{ viewport: { value: 'celular' } }} args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- Nenhum evento: o texto diz DE ONDE eles vêm, em vez de afirmar que a rede está bem. -->
-<Story
-  name="Empty"
-  args={{
-    data: {
-      events: [],
-      total: 0,
-      summary: {
-        days: 30,
-        open: 0,
-        outages: 0,
-        totalOutageSeconds: null,
-        worstLatencyMs: null,
-        worstPacketLossPercent: null,
-      },
-      filter: emptyFilter,
-    },
-    state: { ...settled, isEmpty: true },
-    actions,
-  }}
-/>
+<Story name="Loading" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isLoading: true, isSummaryLoading: true }, actions }} />
 
-<Story
-  name="Filtered out"
-  args={{
-    data: {
-      events: [],
-      total: 0,
-      summary,
-      filter: { type: 'failover', severity: 'critical', onlyOpen: true, days: 7 },
-    },
-    state: { ...settled, isFilteredOut: true },
-    actions,
-  }}
-/>
+<!-- O silêncio não é notícia boa: o vazio diz de onde os eventos vêm. -->
+<Story name="Empty" args={{ data: { ...none, summary: null }, state: { ...SETTLED_DATA_VIEW, isEmpty: true }, actions }} />
 
-<Story
-  name="Error"
-  args={{
-    data: { events: [], total: 0, summary: null, filter: emptyFilter },
-    state: { ...settled, error: 'Não consegui falar com o servidor. Confira se ele está rodando.' },
-    actions,
-  }}
-/>
+<Story name="FilteredOut" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isFilteredOut: true, hasFilter: true }, actions }} />
 
-<!-- A internet fora AGORA: a linha em aberto, em vermelho. -->
-<Story
-  name="Internet down right now"
-  args={{
-    data: {
-      events: [
-        event({
-          id: 9,
-          type: 'wan_down',
-          severity: 'critical',
-          title: 'Internet caiu',
-          latencyMs: null,
-          packetLossPercent: null,
-          occurredAt: ago(12 * MINUTE),
-        }),
-        ...events,
-      ],
-      total: 5,
-      summary: { ...summary, open: 3 },
-      filter: emptyFilter,
-    },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="Error" args={{ data: none, state: { ...SETTLED_DATA_VIEW, error: 'O servidor tropeçou.' }, actions }} />
+
+<!-- Caso limite: o período passou do teto — a tela avisa. -->
+<Story name="Truncated" args={{ data: { ...data, total: 340 }, state: { ...SETTLED_DATA_VIEW, isTruncated: true }, actions }} />

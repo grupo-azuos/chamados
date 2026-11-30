@@ -2,7 +2,9 @@
   import { defineMeta } from '@storybook/addon-svelte-csf';
   import { type Part } from '@template/shared/schemas/part.schema';
 
-  import PartListView, { type PartListFilter, type PartSummary } from './azuos-part-list-view.svelte';
+  import { type DataViewPaging } from '$lib/hooks/use-data-view/use-data-view.svelte';
+  import { type PartListView as PartListViewState } from '$lib/hooks/use-part-list/use-part-list.svelte';
+  import PartListView from './azuos-part-list-view.svelte';
 
   function part(over: Partial<Part> = {}): Part {
     return {
@@ -41,23 +43,39 @@
     }),
   ];
 
-  const summary: PartSummary = { kinds: 8, items: 23, outOfStock: 1 };
+  function pagingOf(layout: 'card' | 'table', total: number): DataViewPaging {
+    return {
+      layout,
+      scroll: { loaded: total, totalItems: total, hasMore: false },
+      pages: { page: 1, pageSize: 12, totalItems: total, totalPages: Math.max(1, Math.ceil(total / 12)) },
+    };
+  }
 
-  const emptyFilter: PartListFilter = {
+  const view: PartListViewState = {
+    paging: pagingOf('card', parts.length),
     search: '',
-    category: '',
-    condition: '',
-    inStockOnly: false,
-    outOfStockOnly: false,
+    featuredValue: '',
+    panelValues: { condition: '', createdIn: '' },
+    panelActiveCount: 0,
+    cardKey: null,
+    cardCounts: { 'in-stock': 5, 'out-of-stock': 1, linked: 0, recent: 2 },
+    indicatorKeys: [],
+    indicatorCounts: { 'last-one': 0, 'edited-recently': 1 },
   };
+
+  const data = { parts, visibleParts: parts, total: parts.length, fetched: parts.length, shelfUnits: 17, view };
+  const none = { ...data, parts: [], visibleParts: [], total: 0, fetched: 0, shelfUnits: 0 };
 
   const actions = {
     onSearchChange: () => {},
-    onCategoryChange: () => {},
-    onConditionChange: () => {},
-    onInStockOnlyChange: () => {},
-    onOutOfStockOnlyChange: () => {},
-    onClearFilters: () => {},
+    onFeaturedChange: () => {},
+    onPanelFilterChange: () => {},
+    onClearPanel: () => {},
+    onCardToggle: () => {},
+    onIndicatorToggle: () => {},
+    onClearAll: () => {},
+    onPageChange: () => {},
+    onLoadMore: () => {},
     onRetry: () => {},
     onRegister: () => {},
     onEdit: () => {},
@@ -67,8 +85,10 @@
 
   const settled = {
     isLoading: false,
+    isRefetching: false,
     isEmpty: false,
     isFilteredOut: false,
+    hasFilter: false,
     isTruncated: false,
     error: null,
   };
@@ -79,94 +99,49 @@
   });
 </script>
 
-<Story
-  name="Default"
-  args={{
-    data: { parts, total: parts.length, summary, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- O padrão: cards principais, selos, a barra e a grade de cards paginada. -->
+<Story name="Default" args={{ data, state: settled, actions }} />
 
-<!-- A MESMA tela em 400px: a tabela sai de cena e entra o cartão empilhado (skill `ui-standards`). -->
-<Story
-  name="Celular"
-  globals={{ viewport: { value: 'celular' } }}
-  args={{
-    data: { parts, total: parts.length, summary, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- A lista: a tabela que rola, com a linha inteira abrindo o extrato. -->
+<Story name="Table" args={{ data: { ...data, view: { ...view, paging: pagingOf('table', parts.length) } }, state: settled, actions }} />
 
-<Story
-  name="Loading"
-  args={{
-    data: { parts: [], total: 0, summary: null, filter: emptyFilter },
-    state: { ...settled, isLoading: true, isSummaryLoading: true },
-    actions,
-  }}
-/>
+<!-- A MESMA tela em 400px: sempre cards. -->
+<Story name="Celular" globals={{ viewport: { value: 'celular' } }} args={{ data, state: settled, actions }} />
+
+<Story name="Loading" args={{ data: none, state: { ...settled, isLoading: true }, actions }} />
 
 <!-- Nenhuma peça ainda: o próximo passo é cadastrar a primeira. -->
-<Story
-  name="Empty"
-  args={{
-    data: {
-      parts: [],
-      total: 0,
-      summary: { kinds: 0, items: 0, outOfStock: 0 },
-      filter: emptyFilter,
-    },
-    state: { ...settled, isEmpty: true },
-    actions,
-  }}
-/>
+<Story name="Empty" args={{ data: none, state: { ...settled, isEmpty: true }, actions }} />
 
 <!-- Filtro escondeu tudo: o próximo passo é outro. -->
 <Story
   name="Filtered out"
   args={{
-    data: {
-      parts: [],
-      total: 0,
-      summary,
-      filter: { ...emptyFilter, search: 'placa de vídeo', inStockOnly: true },
-    },
-    state: { ...settled, isFilteredOut: true },
+    data: { ...none, view: { ...view, search: 'placa de vídeo', cardKey: 'in-stock' } },
+    state: { ...settled, isFilteredOut: true, hasFilter: true },
     actions,
   }}
 />
 
 <Story
   name="Error"
-  args={{
-    data: { parts: [], total: 0, summary: null, filter: emptyFilter },
-    state: { ...settled, error: 'Não consegui falar com o servidor. Confira se ele está rodando.' },
-    actions,
-  }}
+  args={{ data: none, state: { ...settled, error: 'Não consegui falar com o servidor. Confira se ele está rodando.' }, actions }}
 />
 
-<!-- Só peças zeradas: a lista de compras, na prática. -->
+<!-- O card "Sem estoque" escolhido: a lista de compras, na prática. -->
 <Story
   name="Out of stock"
   args={{
     data: {
+      ...data,
       parts: [part({ balance: 0 }), part({ id: 7, name: 'Fone com microfone', balance: 0 })],
-      total: 2,
-      summary: { kinds: 8, items: 0, outOfStock: 2 },
-      filter: emptyFilter,
+      visibleParts: [part({ balance: 0 }), part({ id: 7, name: 'Fone com microfone', balance: 0 })],
+      view: { ...view, cardKey: 'out-of-stock' },
     },
-    state: settled,
+    state: { ...settled, hasFilter: true },
     actions,
   }}
 />
 
-<Story
-  name="Truncated"
-  args={{
-    data: { parts, total: 240, summary, filter: emptyFilter },
-    state: { ...settled, isTruncated: true },
-    actions,
-  }}
-/>
+<!-- Caso limite: o depósito passou do teto — a tela avisa. -->
+<Story name="Truncated" args={{ data: { ...data, total: 240 }, state: { ...settled, isTruncated: true }, actions }} />

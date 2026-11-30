@@ -1,55 +1,48 @@
 <!--
   @component
-  OS SISTEMAS E PROJETOS da empresa: a tela de lista do módulo Sistema.
+  OS SISTEMAS E PROJETOS da empresa: a tela de lista do módulo Sistema — na TELA DE DADOS do grupo
+  (`AzuosDataView`, skill `ui-standards`).
 
-  Cabeçalho com "Sincronizar todos" (só com `canSyncAll`) e "Novo sistema" (só para quem edita);
-  a barra com busca, situação e o modo de ver (Lista ou Mapa; a lista em tabela ou cards pela troca
-  do sistema). Cada sistema é o cartão de registro (`AzuosContentCard`) ou a linha da
-  `AzuosProjectTable`: situação na faixa, nome, link do repositório no GitHub (abre em nova aba),
-  descrição, chamados e PRs abertos e o responsável (ou "Sem responsável"). O card inteiro abre a
-  página do sistema ("Ver sistema"); no menu de três pontinhos, "Sincronizar" (com `canSync`) e,
-  para quem edita, "Editar" e "Excluir".
-  Excluir pergunta antes; o sistema vai para "Removidos", onde dá para desfazer. Tem os estados de
-  carregando (esqueletos), erro, vazio e filtrado sem resultado, e os avisos da sincronização.
+  - Cabeçalho: "Sincronizar todos" (só com `canSyncAll`) e "Novo sistema" (só para quem edita).
+  - Cards principais: Ativos, Em manutenção, Legado e Com chamados abertos.
+  - Outros indicadores: Com PRs abertos, Sem responsável e Sem GitHub.
+  - Barra: a busca avançada, o RESPONSÁVEL em destaque (com a foto) e o "Filtros" com quando foi
+    alterado.
+  - O modo de ver (Lista ou Mapa), logo acima do conteúdo. A Lista é cards (padrão, paginados; o card
+    inteiro abre a página do sistema; o repositório abre no GitHub em nova aba) ou a tabela (rola;
+    a linha inteira abre o sistema). No menu de três pontinhos, "Sincronizar" (com `canSync`) e,
+    para quem edita, "Editar" e "Excluir". O Mapa desenha cada sistema numa ilha — ali os filtros
+    não se aplicam, e a barra sai.
+
+  Excluir pergunta antes; o sistema vai para "Removidos", onde dá para desfazer.
 
   Função pura de props: não busca nada e não navega.
-
-  - `data`: `items`, `total`, `filter` e `deleting` (o que espera confirmação).
-  - `state`: permissões (`canEdit`, `canSync`, `canSyncAll`), lista (`isLoading`, `isRefetching`,
-    `isEmpty`, `isFilteredOut`, `error`), exclusão (`isDeleting`, `deleteError`) e sincronização
-    (`isSyncing`, `isSyncingAll`, `syncMessage`, `syncError`).
-  - `actions`: filtros (`onSearchChange`, `onStatusChange`, `onClearFilters`), `onRetry`,
-    `onRegister`, `onEdit`, `onViewTimeline`, exclusão (`onAskDelete`, `onCancelDelete`,
-    `onConfirmDelete`), `onSyncGithub(id)` e `onSyncAllGithub`.
 -->
 <script lang="ts" module>
-  import type { Snippet } from 'svelte';
-  import {
-    softwareProjectStatusLabel,
-    type SoftwareProjectStatus,
-  } from '@template/shared/domain/software-project.util';
   import { type SoftwareProject } from '@template/shared/schemas/software-project.schema';
-  import { type SoftwareProjectListFilter } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
+  import type { Snippet } from 'svelte';
+
+  import { type FilterPanelField } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
+  import { type DataViewActions, type DataViewListState } from '$lib/hooks/use-data-view/use-data-view.svelte';
+  import { type SoftwareProjectListView } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
+  import { DATA_VIEW_PERIOD_OPTIONS } from '$lib/utils/data-view-filter.util';
 
   export type AzuosProjectListViewProps = {
     data: {
       items: SoftwareProject[];
-      total: number;
-      filter: SoftwareProjectListFilter;
-      deleting: SoftwareProject | null;
-      /** Cards (a grade) ou Mapa (cada sistema numa ilha com issues, PRs, chamados e tarefas). */
+      visibleItems: SoftwareProject[];
+      responsibles: { id: string; name: string; photo: null }[];
+      /** Lista (cards ou tabela) ou Mapa (cada sistema numa ilha com issues, PRs e chamados). */
       view?: 'cards' | 'map';
+      listView: SoftwareProjectListView;
+      deleting: SoftwareProject | null;
     };
-    state: {
+    state: DataViewListState & {
       canEdit?: boolean;
       /** Quem tem o GitHub vinculado vê o "Sincronizar todos". */
       canSyncAll?: boolean;
       /** Quem tem o GitHub vinculado sincroniza cada sistema — qualquer papel, e só esses. */
       canSync?: boolean;
-      isLoading: boolean;
-      isRefetching?: boolean;
-      isEmpty: boolean;
-      isFilteredOut: boolean;
       isDeleting: boolean;
       isSyncing: boolean;
       isSyncingAll?: boolean;
@@ -58,10 +51,7 @@
       syncMessage: string | null;
       syncError?: string | null;
     };
-    actions: {
-      onSearchChange: (search: string) => void;
-      onStatusChange: (status: SoftwareProjectStatus | '') => void;
-      onClearFilters: () => void;
+    actions: DataViewActions & {
       onRetry: () => void;
       onRegister: () => void;
       onEdit: (item: SoftwareProject) => void;
@@ -73,53 +63,83 @@
       onSyncAllGithub?: () => void;
       onViewChange?: (view: 'cards' | 'map') => void;
     };
-    /** O mapa dos projetos, já montado pela tela: aparece no lugar dos cards na visão Mapa. */
+    /** O mapa dos projetos, já montado pela tela: aparece no lugar da lista na visão Mapa. */
     map?: Snippet;
   };
 
+  /** O responsável, à vista ao lado da busca: o campo de pessoa, com a foto. */
+  export function projectResponsibleField(
+    value: string,
+    people: { id: string; name: string; photo: null }[],
+  ): FilterPanelField {
+    return {
+      key: 'responsible',
+      label: 'Responsável',
+      control: 'person',
+      ariaLabel: 'Filtrar por responsável',
+      allLabel: 'Todos os responsáveis',
+      value,
+      options: [],
+      people,
+    };
+  }
+
+  /** O painel "Todos os filtros": quando o sistema foi alterado. */
+  export function projectPanelFields(values: Record<string, string>): FilterPanelField[] {
+    return [
+      {
+        key: 'updatedIn',
+        label: 'Alterado em',
+        control: 'select',
+        ariaLabel: 'Filtrar por data de alteração',
+        allLabel: 'Qualquer data',
+        value: values.updatedIn ?? '',
+        options: DATA_VIEW_PERIOD_OPTIONS,
+      },
+    ];
+  }
 </script>
 
 <script lang="ts">
+  import Archive from '@lucide/svelte/icons/archive';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Code2 from '@lucide/svelte/icons/code-2';
+  import GitBranch from '@lucide/svelte/icons/git-branch';
+  import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
+  import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import UserX from '@lucide/svelte/icons/user-x';
+  import Wrench from '@lucide/svelte/icons/wrench';
+  import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
 
-  import CollapsibleFilters from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
-  import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
-  import ListToolbar from '$lib/components/azuos-list-toolbar/azuos-list-toolbar.svelte';
-  import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
-  import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
-  import { cn } from '$lib/utils/cn';
+  import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import ConfirmDialog from '$lib/components/azuos-confirm-dialog/azuos-confirm-dialog.svelte';
+  import ContentCard, {
+    type AzuosContentCardMenuItem,
+  } from '$lib/components/azuos-content-card/azuos-content-card.svelte';
+  import DataView from '$lib/components/azuos-data-view/azuos-data-view.svelte';
+  import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
+  import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
+  import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
   import ProjectTable, {
     projectStatusTone,
     repositoryHrefOf,
     repositoryLabelOf,
   } from '../azuos-project-table/azuos-project-table.svelte';
-  import { useCardPage } from '$lib/hooks/use-card-page/use-card-page.svelte';
-  import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
-  import ConfirmDialog from '$lib/components/azuos-confirm-dialog/azuos-confirm-dialog.svelte';
-  import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
-  import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
-  import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
-  import SelectField from '$lib/components/azuos-select-field/azuos-select-field.svelte';
-  import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
-  import ContentCard, {
-    type AzuosContentCardMenuItem,
-  } from '$lib/components/azuos-content-card/azuos-content-card.svelte';
 
   let { data, state, actions, map }: AzuosProjectListViewProps = $props();
 
-  /* "Lista" é a tabela ou a grade de cards (a troca do sistema, ao lado); "Mapa", o desenho. */
+  /* "Lista" é a tabela ou a grade de cards (a troca do sistema); "Mapa", o desenho. */
   const VIEW_OPTIONS = [
     { value: 'cards', label: 'Lista' },
     { value: 'map', label: 'Mapa' },
   ];
-  const tableView = useTableViewModel();
-  /* A grade de cards pagina no navegador: a lista chega inteira (até o teto da consulta). */
-  const cardPage = useCardPage(() => data.items);
+
+  const view = $derived(data.listView);
+  const isMap = $derived(data.view === 'map' && Boolean(map));
 
   /* O menu do card: sincronizar é de quem tem o GitHub vinculado; corrigir e excluir, de quem edita. */
   const menuItems = $derived<AzuosContentCardMenuItem[]>([
@@ -134,254 +154,183 @@
       : []),
   ]);
 
+  const summaryCards = $derived([
+    { key: 'active', label: 'Ativos', value: view.cardCounts.active ?? 0, icon: CircleCheck, tone: 'success' as const },
+    { key: 'maintenance', label: 'Em manutenção', value: view.cardCounts.maintenance ?? 0, icon: Wrench, tone: 'warning' as const },
+    { key: 'deprecated', label: 'Legado', value: view.cardCounts.deprecated ?? 0, icon: Archive, tone: 'neutral' as const },
+    { key: 'with-tickets', label: 'Com chamados abertos', value: view.cardCounts['with-tickets'] ?? 0, icon: LifeBuoy, tone: 'brand' as const },
+  ]);
+
+  const indicators = $derived([
+    { key: 'with-prs', label: 'Com PRs abertos', count: view.indicatorCounts['with-prs'] ?? 0, tone: 'plum' as const, icon: GitPullRequest },
+    { key: 'unowned', label: 'Sem responsável', count: view.indicatorCounts.unowned ?? 0, tone: 'warning' as const, icon: UserX },
+    { key: 'without-github', label: 'Sem GitHub', count: view.indicatorCounts['without-github'] ?? 0, tone: 'slate' as const, icon: GitBranch },
+  ]);
+
   function chooseAction(id: string, project: SoftwareProject) {
     if (id === 'sync') return actions.onSyncGithub(project.id);
     if (id === 'delete') return actions.onAskDelete(project);
 
     actions.onEdit(project);
   }
-
-  const statusFilterOptions = [
-    { value: '', label: 'Todas as situações' },
-    { value: 'active', label: 'Ativo' },
-    { value: 'maintenance', label: 'Manutenção' },
-    { value: 'deprecated', label: 'Legado / Descontinuado' },
-  ];
 </script>
 
-<div class="flex w-full flex-col gap-6">
-  <PageHeader
-    data={{
-      title: 'Sistemas e Projetos',
-      description:
-        'Cadastre os softwares da empresa, acompanhe Pull Requests e vincule chamados de suporte.',
-    }}
-  >
-    {#if state.canSyncAll}
-      <ActionButton
-        data={{ label: 'Sincronizar todos', loadingLabel: 'Sincronizando…' }}
-        ui={{ variant: 'secondary', icon: RefreshCw }}
-        state={{ isLoading: state.isSyncingAll, isDisabled: state.isSyncingAll }}
-        actions={{ onClick: actions.onSyncAllGithub }}
-      />
-    {/if}
-    {#if state.canEdit !== false}
-      <ActionButton
-        data={{ label: 'Novo sistema' }}
-        ui={{ variant: 'primary', icon: Plus }}
-        actions={{ onClick: actions.onRegister }}
-      />
-    {/if}
-  </PageHeader>
+{#snippet headerButtons()}
+  {#if state.canSyncAll}
+    <ActionButton
+      data={{ label: 'Sincronizar todos', loadingLabel: 'Sincronizando…' }}
+      ui={{ variant: 'secondary', icon: RefreshCw }}
+      state={{ isLoading: state.isSyncingAll, isDisabled: state.isSyncingAll }}
+      actions={{ onClick: actions.onSyncAllGithub }}
+    />
+  {/if}
+  {#if state.canEdit !== false}
+    <ActionButton data={{ label: 'Novo sistema' }} ui={{ variant: 'primary', icon: Plus }} actions={{ onClick: actions.onRegister }} />
+  {/if}
+{/snippet}
 
-  {#if state.syncMessage}
-    <div role="status" class="rounded-box bg-success-soft text-success p-4 text-xs font-medium">
-      {state.syncMessage}
+{#snippet modeAndMessages()}
+  {#if actions.onViewChange && map}
+    <div class="flex flex-wrap items-center gap-3">
+      <span class="text-muted-foreground text-sm font-medium">Ver</span>
+      <SegmentedControl
+        data={{ value: data.view ?? 'cards', options: VIEW_OPTIONS }}
+        ui={{ ariaLabel: 'Modo de ver os sistemas' }}
+        actions={{ onChange: (value: string) => actions.onViewChange?.(value as 'cards' | 'map') }}
+      />
     </div>
   {/if}
-
+  {#if state.syncMessage}
+    <div role="status" class="rounded-box bg-success-soft text-success p-4 text-xs font-medium">{state.syncMessage}</div>
+  {/if}
   {#if state.syncError}
     <ErrorState data={{ message: state.syncError }} ui={{ variant: 'inline' }} />
   {/if}
+{/snippet}
 
-  <!-- O cartão de filtros do grupo (o de Empresas do paralegal): a busca e a situação à vista; na
-       faixa de baixo, o modo de ver (cards ou mapa). No mapa, a busca e a situação não se aplicam. -->
-  <CollapsibleFilters
-    data={{ label: 'Filtros dos sistemas', activeCount: 0 }}
-    state={{ hasFilter: data.view !== 'map' && Boolean(data.filter.search || data.filter.status) && !state.isFilteredOut }}
-    actions={{ onClear: actions.onClearFilters }}
-    toggles={actions.onViewChange && map ? viewToggles : undefined}
-  >
-    {#snippet primary()}
-      {#if data.view !== 'map'}
-        <TextField
-          data={{
-            label: 'Buscar',
-            name: 'search',
-            value: data.filter.search,
-            placeholder: 'Buscar por nome ou repositório…',
-          }}
-          actions={{ onChange: actions.onSearchChange }}
-        />
-        <FilterField data={{ label: 'Situação' }} ui={{ className: 'sm:w-full' }}>
-          <SelectField
-            data={{ value: data.filter.status, options: statusFilterOptions }}
-            ui={{ ariaLabel: 'Filtrar por situação', placeholder: 'Todas as situações', className: 'w-full' }}
-            actions={{ onChange: (val) => actions.onStatusChange(val as SoftwareProjectStatus | '') }}
-          />
-        </FilterField>
-      {/if}
-    {/snippet}
-  </CollapsibleFilters>
-
-  {#snippet viewToggles()}
-    <span class="text-muted-foreground text-sm font-medium">Ver</span>
-    <SegmentedControl
-      data={{ value: data.view ?? 'cards', options: VIEW_OPTIONS }}
-      ui={{ ariaLabel: 'Modo de ver os sistemas' }}
-      actions={{ onChange: (value: string) => actions.onViewChange?.(value as 'cards' | 'map') }}
-    />
-  {/snippet}
-
-  <!-- A barra da lista: cards ou tabela à esquerda; à direita as páginas (cards) ou a contagem
-       (tabela, que rola inteira). -->
-  {#if data.view !== 'map' && !state.isLoading && !state.error && !state.isEmpty}
-    {@render listToolbar('top')}
-  {/if}
-
-  {#if data.view === 'map' && map}
-    {@render map()}
-  {:else}
-  {#if state.isLoading}
-    <div class="card-grid" aria-busy="true" aria-label="Carregando os sistemas">
-      {#each [0, 1, 2] as idx (idx)}
-        <div class="bg-card shadow-card rounded-surface flex flex-col gap-3 p-4">
-          <Skeleton class="h-3 w-1/4" />
-          <Skeleton class="h-4 w-2/3" />
-          <Skeleton class="h-3 w-full" />
-          <Skeleton class="mt-4 h-6 w-1/2" />
-        </div>
-      {/each}
-    </div>
-  {:else if state.error}
-    <ErrorState
+{#if isMap}
+  <!-- O MAPA: cada sistema numa ilha. A busca e os filtros da lista não se aplicam a ele. -->
+  <div class="flex w-full flex-col gap-5">
+    <PageHeader
       data={{
-        title: 'Não foi possível carregar os sistemas',
-        message: state.error,
+        title: 'Sistemas e Projetos',
+        description: 'Cadastre os softwares da empresa, acompanhe Pull Requests e vincule chamados de suporte.',
       }}
-      actions={{ onRetry: actions.onRetry }}
-    />
-  {:else if state.isEmpty}
-    <EmptyState
-      data={{
+    >
+      {@render headerButtons()}
+    </PageHeader>
+    {@render modeAndMessages()}
+    {@render map?.()}
+  </div>
+{:else}
+  <DataView
+    data={{
+      title: 'Sistemas e Projetos',
+      description: 'Cadastre os softwares da empresa, acompanhe Pull Requests e vincule chamados de suporte.',
+      noun: ['sistema', 'sistemas'],
+      cards: summaryCards,
+      selectedCardKey: view.cardKey,
+      indicators,
+      selectedIndicatorKeys: view.indicatorKeys,
+      search: { value: view.search, placeholder: 'Nome, repositório, descrição ou responsável' },
+      featured: projectResponsibleField(view.featuredValue, data.responsibles),
+      panelFields: projectPanelFields(view.panelValues),
+      panelActiveCount: view.panelActiveCount,
+      paging: view.paging,
+      empty: {
         title: 'Nenhum sistema cadastrado',
         description:
           state.canEdit === false
             ? 'Aguarde um administrador cadastrar os sistemas da equipe.'
             : 'Cadastre seu primeiro sistema para acompanhar Pull Requests e chamados.',
-      }}
-    >
+      },
+    }}
+    ui={{ emptyIcon: Code2 }}
+    state={{
+      isLoading: state.isLoading,
+      isRefetching: state.isRefetching,
+      error: state.error,
+      isEmpty: state.isEmpty,
+      isFilteredOut: state.isFilteredOut,
+      hasFilter: state.hasFilter,
+    }}
+    {actions}
+  >
+    {#snippet headerActions()}
+      {@render headerButtons()}
+    {/snippet}
+
+    {#snippet emptyAction()}
       {#if state.canEdit !== false}
-        <ActionButton
-          data={{ label: 'Cadastrar sistema' }}
-          ui={{ variant: 'primary', icon: Plus }}
-          actions={{ onClick: actions.onRegister }}
-        />
+        <ActionButton data={{ label: 'Cadastrar sistema' }} ui={{ variant: 'primary', icon: Plus }} actions={{ onClick: actions.onRegister }} />
       {/if}
-    </EmptyState>
-  {:else if state.isFilteredOut}
-    <EmptyState
-      data={{
-        title: 'Nenhum sistema encontrado',
-        description: 'Nenhum resultado corresponde aos filtros aplicados.',
-      }}
-    >
-      <ActionButton
-        data={{ label: 'Limpar filtros' }}
-        ui={{ variant: 'secondary' }}
-        actions={{ onClick: actions.onClearFilters }}
-      />
-    </EmptyState>
-  {:else}
-    <!-- A grade padrão de cards: cada sistema é o cartão de registro, e o card inteiro abre a
-         página dele ("Ver sistema"). Sincronizar, corrigir e excluir moram no menu. -->
-    <div class={cn('card-grid', !tableView.forceCards && 'xl:hidden')} data-slot="project-cards">
-      {#each cardPage.items as project (project.id)}
+    {/snippet}
+
+    {#snippet notice()}
+      {@render modeAndMessages()}
+      {#if state.isTruncated}
+        <p class="text-muted-foreground text-xs">
+          A lista mostra os primeiros sistemas. A busca também procura no servidor para achar o que falta.
+        </p>
+      {/if}
+    {/snippet}
+
+    {#snippet cards()}
+      {#each data.visibleItems as project (project.id)}
+        <!-- O cartão de registro: o card inteiro abre a página do sistema ("Ver sistema"). -->
         <ContentCard
           data={{
             label: `Ver sistema ${project.name}`,
             title: project.name,
             code: repositoryLabelOf(project),
             codeHref: repositoryHrefOf(project),
-            status: {
-              label: softwareProjectStatusLabel(project.status),
-              tone: projectStatusTone(project),
-            },
+            status: { label: softwareProjectStatusLabel(project.status), tone: projectStatusTone(project) },
             metrics: [
-              {
-                key: 'tickets',
-                label: 'Chamados',
-                value: String(project.openTicketsCount),
-                tone: 'blue',
-                isOn: project.openTicketsCount > 0,
-              },
-              {
-                key: 'prs',
-                label: 'PRs',
-                value: String(project.pullRequestsCount),
-                tone: 'plum',
-                isOn: project.pullRequestsCount > 0,
-              },
+              { key: 'tickets', label: 'Chamados', value: String(project.openTicketsCount), tone: 'blue', isOn: project.openTicketsCount > 0 },
+              { key: 'prs', label: 'PRs', value: String(project.pullRequestsCount), tone: 'plum', isOn: project.pullRequestsCount > 0 },
             ],
             /* Quem responde pelo sistema. Sem ninguém, diz isso: espaço vazio pareceria erro. */
             footer: {
               title: project.responsibleName ?? 'Sem responsável',
               subtitle: 'Responsável',
-              person: project.responsibleName
-                ? { id: project.responsibleId, name: project.responsibleName }
-                : null,
+              person: project.responsibleName ? { id: project.responsibleId, name: project.responsibleName } : null,
             },
             openLabel: 'Ver sistema',
             menu: { label: `Ações de ${project.name}`, items: menuItems },
           }}
           ui={{ icon: Code2, iconTone: 'blue', slot: 'project-card' }}
           state={{ isMenuDisabled: state.isSyncing }}
-          actions={{
-            onOpen: () => actions.onViewTimeline(project),
-            onMenuSelect: (id) => chooseAction(id, project),
-          }}
+          actions={{ onOpen: () => actions.onViewTimeline(project), onMenuSelect: (id) => chooseAction(id, project) }}
         >
           {#snippet body()}
-            <p class="text-muted-foreground line-clamp-2 text-xs">
-              {project.description || 'Sem descrição cadastrada.'}
-            </p>
+            <p class="text-muted-foreground line-clamp-2 text-xs">{project.description || 'Sem descrição cadastrada.'}</p>
           {/snippet}
         </ContentCard>
       {/each}
-    </div>
-    <!-- A tabela: só quando a tela cabe (>= xl) E a pessoa não preferiu cards. Rola inteira. -->
-    <div class={cn('hidden', !tableView.forceCards && 'xl:block')} data-slot="project-table">
-      <ProjectTable
-        data={{ items: data.items, menuItems }}
-        state={{ isMenuDisabled: state.isSyncing }}
-        actions={{ onOpen: actions.onViewTimeline, onMenuSelect: chooseAction }}
-      />
-    </div>
-    <!-- No pé dos cards, a mesma barra de páginas. Na tabela, que rola inteira, ela não aparece. -->
-    {@render listToolbar('bottom')}
-  {/if}
-  {/if}
+    {/snippet}
 
-  <!-- Confirmação de Exclusão -->
-  {#if data.deleting}
-    <ConfirmDialog
-      data={{
-        title: 'Excluir sistema',
-        description: `"${data.deleting.name}" sai da lista, com a linha do tempo e os chamados guardados. Ele fica em "Removidos", onde dá para desfazer.`,
-        confirmLabel: 'Excluir',
-      }}
-      ui={{ tone: 'danger' }}
-      state={{
-        isOpen: true,
-        isConfirming: state.isDeleting,
-        error: state.deleteError,
-      }}
-      actions={{
-        onConfirm: actions.onConfirmDelete,
-        onCancel: actions.onCancelDelete,
-      }}
-    />
-  {/if}
-</div>
+    {#snippet table()}
+      <div data-slot="project-table">
+        <ProjectTable
+          data={{ items: data.visibleItems, menuItems }}
+          state={{ isMenuDisabled: state.isSyncing }}
+          actions={{ onOpen: actions.onViewTimeline, onMenuSelect: chooseAction }}
+        />
+      </div>
+    {/snippet}
+  </DataView>
+{/if}
 
-{#snippet listToolbar(position: 'top' | 'bottom')}
-  <ListToolbar
+<!-- Confirmação de Exclusão -->
+{#if data.deleting}
+  <ConfirmDialog
     data={{
-      scroll: { loaded: data.items.length, totalItems: data.items.length },
-      pages: { page: cardPage.page, pageSize: cardPage.pageSize, totalItems: cardPage.total },
-      noun: ['sistema', 'sistemas'],
+      title: 'Excluir sistema',
+      description: `"${data.deleting.name}" sai da lista, com a linha do tempo e os chamados guardados. Ele fica em "Removidos", onde dá para desfazer.`,
+      confirmLabel: 'Excluir',
     }}
-    ui={{ position }}
-    actions={{ onPageChange: cardPage.actions.onPageChange }}
+    ui={{ tone: 'danger' }}
+    state={{ isOpen: true, isConfirming: state.isDeleting, error: state.deleteError }}
+    actions={{ onConfirm: actions.onConfirmDelete, onCancel: actions.onCancelDelete }}
   />
-{/snippet}
+{/if}

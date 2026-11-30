@@ -5,9 +5,15 @@
     type PreventiveDue,
   } from '@template/shared/schemas/maintenance.schema';
 
-  import MaintenanceListView, {
-    type MaintenanceListFilter,
-  } from './azuos-maintenance-list-view.svelte';
+  import { fn } from 'storybook/test';
+
+  import MaintenanceListView from './azuos-maintenance-list-view.svelte';
+  import {
+    dataViewActionsOf,
+    dataViewPagingOf,
+    dataViewStateOf,
+    SETTLED_DATA_VIEW,
+  } from '$lib/utils/data-view.fixture.test-support';
 
   const DAY = 24 * 60 * 60 * 1000;
   const daysAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -91,27 +97,32 @@
     },
   ];
 
-  const emptyFilter: MaintenanceListFilter = { search: '', type: '', computerId: null };
-
-  const actions = {
-    onSearchChange: () => {},
-    onTypeChange: () => {},
-    onClearFilters: () => {},
-    onRetry: () => {},
-    onRegister: () => {},
-    onEdit: () => {},
-    onPageChange: () => {},
-    onAskRemove: () => {},
-    onCancelRemove: () => {},
-    onConfirmRemove: () => {},
+  const view = dataViewStateOf({
+    paging: dataViewPagingOf('card', maintenances.length),
+    cardCounts: { preventive: 1, corrective: 1, part_replacement: 1, month: 2 },
+    indicatorCounts: { outside: 1, team: 0, 'without-description': 0 },
+  });
+  const data = {
+    maintenances,
+    visibleMaintenances: maintenances,
+    total: maintenances.length,
+    fetched: maintenances.length,
+    preventive,
+    schedules: [],
+    places: [],
+    performers: [],
+    view,
+    removing: null,
   };
-
-  const settled = {
-    isLoading: false,
-    isEmpty: false,
-    isFilteredOut: false,
-    isTruncated: false,
-    error: null,
+  const none = { ...data, maintenances: [], visibleMaintenances: [], total: 0, fetched: 0 };
+  const actions = {
+    ...dataViewActionsOf(fn),
+    onRetry: fn(),
+    onRegister: fn(),
+    onEdit: fn(),
+    onAskRemove: fn(),
+    onCancelRemove: fn(),
+    onConfirmRemove: fn(),
   };
 
   const { Story } = defineMeta({
@@ -120,121 +131,24 @@
   });
 </script>
 
-<Story
-  name="Default"
-  args={{
-    data: {
-      maintenances,
-      total: maintenances.length,
-      preventive,
-      filter: emptyFilter,
-      removing: null,
-    },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- O uso mais comum: o quadro de preventivas no alto e o histórico em cards. -->
+<Story name="Default" args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- A MESMA tela em 400px: a tabela sai de cena e entra o cartão empilhado (skill `ui-standards`). -->
-<Story
-  name="Celular"
-  globals={{ viewport: { value: 'celular' } }}
-  args={{
-    data: {
-      maintenances,
-      total: maintenances.length,
-      preventive,
-      filter: emptyFilter,
-      removing: null,
-    },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- A lista: a tabela que rola, com a linha inteira abrindo a correção. -->
+<Story name="Table" args={{ data: { ...data, view: { ...view, paging: dataViewPagingOf('table', maintenances.length) } }, state: SETTLED_DATA_VIEW, actions }} />
 
-<Story
-  name="Loading"
-  args={{
-    data: { maintenances: [], total: 0, preventive: [], filter: emptyFilter, removing: null },
-    state: { ...settled, isLoading: true, isPreventiveLoading: true },
-    actions,
-  }}
-/>
+<Story name="Celular" globals={{ viewport: { value: 'celular' } }} args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- Nada registrado ainda: o próximo passo é registrar o primeiro serviço. -->
-<Story
-  name="Empty"
-  args={{
-    data: { maintenances: [], total: 0, preventive, filter: emptyFilter, removing: null },
-    state: { ...settled, isEmpty: true },
-    actions,
-  }}
-/>
+<Story name="Loading" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isLoading: true, isPreventiveLoading: true }, actions }} />
 
-<!-- Filtro escondeu tudo: o próximo passo é outro. -->
-<Story
-  name="Filtered out"
-  args={{
-    data: {
-      maintenances: [],
-      total: 0,
-      preventive,
-      filter: { ...emptyFilter, search: 'impressora', type: 'preventive' },
-      removing: null,
-    },
-    state: { ...settled, isFilteredOut: true },
-    actions,
-  }}
-/>
+<Story name="Empty" args={{ data: { ...none, preventive: [] }, state: { ...SETTLED_DATA_VIEW, isEmpty: true }, actions }} />
 
-<Story
-  name="Error"
-  args={{
-    data: { maintenances: [], total: 0, preventive: [], filter: emptyFilter, removing: null },
-    state: { ...settled, error: 'Não consegui falar com o servidor. Confira se ele está rodando.' },
-    actions,
-  }}
-/>
+<Story name="FilteredOut" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isFilteredOut: true, hasFilter: true }, actions }} />
 
-<!-- A pergunta antes de excluir, com o registro nomeado. -->
-<Story
-  name="Confirming delete"
-  args={{
-    data: {
-      maintenances,
-      total: maintenances.length,
-      preventive,
-      filter: emptyFilter,
-      removing: maintenances[2]!,
-    },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="Error" args={{ data: none, state: { ...SETTLED_DATA_VIEW, error: 'O servidor tropeçou.' }, actions }} />
 
-<!-- Lista cortada: a tela diz o tamanho real, em vez de truncar calada. -->
-<Story
-  name="Truncated"
-  args={{
-    data: { maintenances, total: 320, preventive, filter: emptyFilter, removing: null },
-    state: { ...settled, isTruncated: true },
-    actions,
-  }}
-/>
+<!-- A pergunta antes de excluir, com a data e a máquina. -->
+<Story name="Removing" args={{ data: { ...data, removing: maintenances[0] ?? null }, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- Lista paginada: navegação entre páginas com contagem total -->
-<Story
-  name="Paginated"
-  args={{
-    data: {
-      maintenances,
-      total: 45,
-      preventive,
-      filter: emptyFilter,
-      removing: null,
-      paging: { page: 1, pageSize: 15, total: 45 },
-    },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- Caso limite: o histórico passou do teto — a tela avisa. -->
+<Story name="Truncated" args={{ data: { ...data, total: 900 }, state: { ...SETTLED_DATA_VIEW, isTruncated: true }, actions }} />

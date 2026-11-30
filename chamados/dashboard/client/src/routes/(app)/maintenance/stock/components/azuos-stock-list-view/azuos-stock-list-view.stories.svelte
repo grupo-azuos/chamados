@@ -3,7 +3,13 @@
   import { type InventoryItem } from '@template/shared/schemas/inventory-item.schema';
   import { fn } from 'storybook/test';
 
-  import StockListView, { type StockListFilterValues } from './azuos-stock-list-view.svelte';
+  import StockListView from './azuos-stock-list-view.svelte';
+  import {
+    dataViewActionsOf,
+    dataViewPagingOf,
+    dataViewStateOf,
+    SETTLED_DATA_VIEW,
+  } from '$lib/utils/data-view.fixture.test-support';
   import { groupStock } from '$lib/utils/inventory-stock-group.util';
 
   function item(overrides: Partial<InventoryItem> = {}): InventoryItem {
@@ -50,21 +56,16 @@
     }),
   ];
 
-  const emptyFilter: StockListFilterValues = { search: '', category: '', outOfStockOnly: false };
-
-  const settled = {
-    isLoading: false,
-    isEmpty: false,
-    isFilteredOut: false,
-    isTruncated: false,
-    error: null,
-  };
-
+  const groups = groupStock(items);
+  const view = dataViewStateOf({
+    paging: dataViewPagingOf('card', groups.length),
+    cardCounts: { 'in-stock': 3, 'out-of-stock': 1, linked: 0, 'in-use': 0 },
+    indicatorCounts: { 'last-one': 0, 'without-place': 0 },
+  });
+  const data = { groups, visibleGroups: groups, view };
+  const none = { groups: [], visibleGroups: [], view };
   const actions = {
-    onSearchChange: fn(),
-    onCategoryChange: fn(),
-    onOutOfStockOnlyChange: fn(),
-    onClearFilters: fn(),
+    ...dataViewActionsOf(fn),
     onRetry: fn(),
     onEntry: fn(),
     onExit: fn(),
@@ -77,106 +78,22 @@
   });
 </script>
 
-<!-- O uso mais comum: produtos com estoque e um zerado. -->
-<Story
-  name="Default"
-  args={{
-    data: { groups: groupStock(items), total: items.length, outOfStock: 1, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- O padrão: cards principais, selos, a barra e a grade de cards paginada. -->
+<Story name="Default" args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- A MESMA tela em 400px: a grade vira uma coluna só (skill `ui-standards`). -->
-<Story
-  name="Mobile"
-  parameters={{ viewport: { defaultViewport: 'mobile1' } }}
-  args={{
-    data: { groups: groupStock(items), total: items.length, outOfStock: 1, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- A lista: a tabela que rola, com Entrada e Saída no menu da linha. -->
+<Story name="Table" args={{ data: { ...data, view: { ...view, paging: dataViewPagingOf('table', groups.length) } }, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- A lista de compras: só o que zerou. -->
-<Story
-  name="OutOfStockOnly"
-  args={{
-    data: {
-      groups: groupStock(items.filter((entry) => entry.balance === 0)),
-      total: 1,
-      outOfStock: 1,
-      filter: { ...emptyFilter, outOfStockOnly: true },
-    },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="Celular" globals={{ viewport: { value: 'celular' } }} args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- Carregando: ninguém diz "nenhum produto" antes de a consulta terminar. -->
-<Story
-  name="Loading"
-  args={{
-    data: { groups: [], total: 0, outOfStock: 0, filter: emptyFilter },
-    state: { ...settled, isLoading: true },
-    actions,
-  }}
-/>
+<Story name="Loading" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isLoading: true }, actions }} />
 
-<!-- Sistema novo: o depósito não tem o que contar, e aponta para o inventário. -->
-<Story
-  name="Empty"
-  args={{
-    data: { groups: [], total: 0, outOfStock: 0, filter: emptyFilter },
-    state: { ...settled, isEmpty: true },
-    actions,
-  }}
-/>
+<!-- Depósito vazio é inventário vazio: o aviso leva ao Inventário. -->
+<Story name="Empty" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isEmpty: true }, actions }} />
 
-<!-- Vazio POR CAUSA DO FILTRO: outra frase e outra saída. -->
-<Story
-  name="FilteredOut"
-  args={{
-    data: {
-      groups: [],
-      total: 0,
-      outOfStock: 0,
-      filter: { ...emptyFilter, category: 'utility' },
-    },
-    state: { ...settled, isFilteredOut: true },
-    actions,
-  }}
-/>
+<Story name="FilteredOut" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isFilteredOut: true, hasFilter: true }, actions }} />
 
-<!-- Falha: o motivo na tela, com o caminho de volta. -->
-<Story
-  name="WithError"
-  args={{
-    data: { groups: [], total: 0, outOfStock: 0, filter: emptyFilter },
-    state: { ...settled, error: 'Não consegui falar com o servidor.' },
-    actions,
-  }}
-/>
+<Story name="Error" args={{ data: none, state: { ...SETTLED_DATA_VIEW, error: 'O servidor não respondeu.' }, actions }} />
 
-<!-- Caso limite: nome comprido, sem lugar e um saldo de quatro dígitos. -->
-<Story
-  name="LongText (edge case)"
-  args={{
-    data: {
-      groups: groupStock([
-        item({
-          name: 'Suporte articulado de parede para monitor de até 32 polegadas com inclinação',
-          category: 'other',
-          unit: 'unit',
-          location: null,
-          balance: 1250,
-        }),
-      ]),
-      total: 1,
-      outOfStock: 0,
-      filter: emptyFilter,
-    },
-    state: { ...settled, isTruncated: true },
-    actions,
-  }}
-/>
+<!-- Caso limite: a lista passou do teto — a tela avisa. -->
+<Story name="Truncated" args={{ data, state: { ...SETTLED_DATA_VIEW, isTruncated: true }, actions }} />

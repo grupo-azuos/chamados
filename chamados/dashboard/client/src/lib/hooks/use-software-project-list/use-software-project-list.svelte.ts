@@ -1,34 +1,51 @@
-import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
-import { type SoftwareProjectStatus } from '@template/shared/domain/software-project.util';
+import {
+  createMutation,
+  createQuery,
+  keepPreviousData,
+  useQueryClient,
+} from '@tanstack/svelte-query';
 import { type SoftwareProject } from '@template/shared/schemas/software-project.schema';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
-import { derived, writable } from 'svelte/store';
+import { derived, get, writable } from 'svelte/store';
 
 import { readError } from '$lib/api/http-client';
 import { softwareProjectsApi } from '$lib/api/software-projects.api';
-import { type BoardDrillBanner, useBoardDrillModel } from '$lib/hooks/use-board-drill/use-board-drill.svelte';
+import {
+  type BoardDrillBanner,
+  useBoardDrillModel,
+} from '$lib/hooks/use-board-drill/use-board-drill.svelte';
+import {
+  dataViewListStateOf,
+  type DataViewActions,
+  type DataViewData,
+  type DataViewListState,
+  serverSearchOf,
+  useDataView,
+} from '$lib/hooks/use-data-view/use-data-view.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { contextPath } from '$lib/navigation/navigation';
+import { distinctPeople } from '$lib/utils/data-view-filter.util';
 
-export type SoftwareProjectListFilter = {
-  search: string;
-  status: SoftwareProjectStatus | '';
-};
+import { projectDataViewConfig } from './project-data-view.util';
+
+/** O que a barra, o painel, os cards e os indicadores estão mostrando (o `useDataView`). */
+export type SoftwareProjectListView = Omit<DataViewData<SoftwareProject>, 'rows' | 'visibleRows'>;
 
 export type SoftwareProjectListModel = {
   data: {
+    /** Os sistemas que passaram na busca, nos filtros, no card e nos indicadores. */
     items: SoftwareProject[];
-    total: number;
-    filter: SoftwareProjectListFilter;
+    /** O pedaço que vai para a tela: a página dos cards, ou o que a tabela já rolou. */
+    visibleItems: SoftwareProject[];
+    /** Quem responde por algum sistema: as pessoas do filtro. */
+    responsibles: { id: string; name: string; photo: null }[];
+    /** O estado da tela de dados (busca, filtros, card, selos, página). */
+    listView: SoftwareProjectListView;
     deleting: SoftwareProject | null;
     /** A faixa do recorte do Painel, quando a lista veio de um clique num bloco. */
     drillBanner: BoardDrillBanner | null;
   };
-  state: {
-    isLoading: boolean;
-    isRefetching: boolean;
-    isEmpty: boolean;
-    isFilteredOut: boolean;
+  state: DataViewListState & {
     isDeleting: boolean;
     isSyncing: boolean;
     isSyncingAll: boolean;
@@ -37,10 +54,7 @@ export type SoftwareProjectListModel = {
     syncMessage: string | null;
     syncError: string | null;
   };
-  actions: {
-    onSearchChange: (search: string) => void;
-    onStatusChange: (status: SoftwareProjectStatus | '') => void;
-    onClearFilters: () => void;
+  actions: DataViewActions & {
     onClearDrill: () => void;
     onBackToBoard: () => void;
     onRetry: () => void;
@@ -54,21 +68,34 @@ export type SoftwareProjectListModel = {
 
 export const SOFTWARE_PROJECTS_QUERY_KEY = ['software-projects'] as const;
 
+/**
+ * Estado, consultas e handlers dos Sistemas e Projetos. ZERO marcação (CONTRIBUTING §3).
+ *
+ * TELA DE DADOS (skill `ui-standards`): a lista vem inteira da API (até `MAX_PAGE_SIZE`, com o
+ * recorte do Painel), e a busca avançada, o responsável, o filtro do painel, os cards e os
+ * indicadores valem aqui (`useDataView`, `project-data-view.util.ts`). Com a lista cortada, o termo
+ * mais longo da busca vai também ao servidor.
+ */
 export function useSoftwareProjectListModel(): SoftwareProjectListModel {
   const queryClient = useQueryClient();
-  const filter = writable<SoftwareProjectListFilter>({ search: '', status: '' });
+  /* "Agora" fica parado enquanto a tela está aberta. */
+  const now = Date.now();
+  /* A busca que vai ao servidor — só quando a lista chegou cortada. */
+  const serverSearch = writable('');
   const deleting = writable<SoftwareProject | null>(null);
   const syncMessage = writable<string | null>(null);
 
   /* O recorte de um clique no Painel (`?drill=`): soma ao filtro da lista. */
-  const drill = useBoardDrillModel({ module: 'sistema', path: contextPath('sistema', '/projects') });
+  const drill = useBoardDrillModel({
+    module: 'sistema',
+    path: contextPath('sistema', '/projects'),
+  });
 
-  const queryParams = derived([filter, drill.store], ([$filter, $drill]) => ({
+  const queryParams = derived([serverSearch, drill.store], ([$search, $drill]) => ({
     drill: $drill ?? undefined,
     page: 1,
     pageSize: MAX_PAGE_SIZE,
-    search: $filter.search.trim() || undefined,
-    status: $filter.status || undefined,
+    search: $search || undefined,
   }));
 
   const query = mirrorStore(
@@ -76,9 +103,22 @@ export function useSoftwareProjectListModel(): SoftwareProjectListModel {
       derived(queryParams, ($params) => ({
         queryKey: [...SOFTWARE_PROJECTS_QUERY_KEY, $params],
         queryFn: () => softwareProjectsApi.list($params),
+        placeholderData: keepPreviousData,
       })),
     ),
   );
+
+  const loaded = (): SoftwareProject[] => query.current.data?.items ?? [];
+  const dataView = useDataView(loaded, projectDataViewConfig(now), {
+    onChange: (next) =>
+      serverSearch.set(
+        serverSearchOf({
+          search: next.search,
+          isTruncated: (query.current.data?.total ?? 0) > loaded().length,
+          current: get(serverSearch),
+        }),
+      ),
+  });
 
   const deleteMutation = mirrorStore(
     createMutation({
@@ -117,46 +157,44 @@ export function useSoftwareProjectListModel(): SoftwareProjectListModel {
     }),
   );
 
-  const filterStore = mirrorStore(filter);
   const deletingStore = mirrorStore(deleting);
   const syncMessageStore = mirrorStore(syncMessage);
 
   return {
     get data() {
-      const items = query.current.data?.items ?? [];
-      const total = query.current.data?.total ?? 0;
+      const { rows, visibleRows, ...listView } = dataView.data;
+
       return {
-        items,
-        total,
-        filter: filterStore.current,
+        items: rows,
+        visibleItems: visibleRows,
+        responsibles: distinctPeople(
+          loaded().map((project) => ({ id: project.responsibleId, name: project.responsibleName })),
+        ),
+        listView,
         deleting: deletingStore.current,
         drillBanner: drill.banner,
       };
     },
     get state() {
-      const total = query.current.data?.total ?? 0;
-      /* Com recorte do Painel, a lista vazia é "nada casou", e não "não há sistemas". */
-      const isFiltered =
-        drill.drill !== null || Boolean(filterStore.current.search || filterStore.current.status);
-
       return {
-        isLoading: query.current.isPending,
-        isRefetching: query.current.isRefetching,
-        isEmpty: total === 0 && !isFiltered,
-        isFilteredOut: total === 0 && isFiltered,
+        ...dataViewListStateOf({
+          query: query.current,
+          filteredCount: dataView.data.rows.length,
+          /* Com recorte do Painel, a lista vazia é "nada casou", e não "não há sistemas". */
+          hasFilter: dataView.state.hasFilter || drill.drill !== null,
+        }),
         isDeleting: deleteMutation.current.isPending,
         isSyncing: syncMutation.current.isPending,
         isSyncingAll: syncAllMutation.current.isPending,
         error: readError(query.current.error),
         deleteError: readError(deleteMutation.current.error),
         syncMessage: syncMessageStore.current,
-        syncError: readError(syncMutation.current.error) ?? readError(syncAllMutation.current.error),
+        syncError:
+          readError(syncMutation.current.error) ?? readError(syncAllMutation.current.error),
       };
     },
     actions: {
-      onSearchChange: (search) => filter.update((f) => ({ ...f, search })),
-      onStatusChange: (status) => filter.update((f) => ({ ...f, status })),
-      onClearFilters: () => filter.set({ search: '', status: '' }),
+      ...dataView.actions,
       onClearDrill: drill.onClear,
       onBackToBoard: drill.onBack,
       onRetry: () => void query.current.refetch(),

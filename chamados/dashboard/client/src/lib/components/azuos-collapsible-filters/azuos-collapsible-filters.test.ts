@@ -41,4 +41,13 @@ describe('AzuosCollapsibleFilters', () => {
     expect(screen.queryByRole('button', { name: 'Limpar filtros' })).toBeNull();
     expect(filtersLabelOf(0)).toBe('Filtros');
   });
+
+  // feliz
+  it('puts the floating panel button on the search line, with nothing opening below', () => {
+    const { container } = render(Harness, { props: { hasMore: false, hasPanel: true } });
+
+    expect(screen.getByRole('button', { name: 'Todos os filtros' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Filtros' })).toBeNull();
+    expect(container.querySelector('[data-state]')).toBeNull();
+  });
 });
