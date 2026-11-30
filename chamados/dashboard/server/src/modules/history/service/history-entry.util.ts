@@ -1,6 +1,7 @@
 import { STAGING_KEY_PATTERN } from '@template/shared/schemas/staged-file.schema';
 
 import { type HistoryChange, type HistoryInsert } from '../../../lib/db/schema/history.schema';
+import { githubHistorySummary } from './history-github.util';
 
 /** O que a requisição que mudou dado deixa para o histórico, já sem nada do Express. */
 export type MutationRequest = {
@@ -51,7 +52,11 @@ export function historyEntryOf(request: MutationRequest, result: unknown): Histo
     targetLabel: labelOf(result),
     ip: request.ip,
     userAgent: request.userAgent,
-    changes: changesOf(request.body, request.fileNames),
+    changes: changesOf(
+      targetType === 'github' && request.handler === 'receive'
+        ? githubHistorySummary(recordOf(request.body) ?? {}) : request.body,
+      request.fileNames,
+    ),
   };
 }
 

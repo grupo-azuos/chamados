@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { COMPUTER_KIND_LABELS } from '@template/shared/domain/computer-kind.util';
 import { DISPOSAL_TYPE_LABELS } from '@template/shared/domain/disposal.util';
@@ -34,6 +36,7 @@ import { getRoleInContext } from '../../../lib/policy/access.policy';
 import { assertCanRead } from '../../../lib/policy/policy-assert.util';
 import { DepartmentsService } from '../../departments/service/departments.service';
 import { HistoryRepository } from '../repository/history.repository';
+import { githubHistorySummary } from './history-github.util';
 
 /**
  * A LEITURA DO HISTÓRICO — a tela Histórico de cada módulo. Toda a equipe do módulo lê: é a
@@ -118,22 +121,48 @@ export function toHistoryEntry(
     action: row.action,
     kind: historyKindOf(row.action),
     target: { type: row.targetType, id: row.targetId, label: row.targetLabel },
-    changes: row.changes
-      .map((change) => toChange(change, people, computers))
-      .filter((change) => change.from !== change.to),
+    changes: readableChanges(row)
+      .filter(hasChanged)
+      .map((change) => toChange(change, people, computers)),
     actor: { id: row.actorId, name: name ?? null },
     occurredAt: row.occurredAt.toISOString(),
   };
 }
 
-/** O valor gravado em texto: a lista vira "a, b", e o que não é texto nem número, JSON. */
+/** Compara antes de resumir: configurações diferentes podem ter o mesmo número de itens. */
+function hasChanged(change: HistoryRow['changes'][number]): boolean {
+  const before = change.from === '' ? null : change.from ?? null;
+  const after = change.to === '' ? null : change.to ?? null;
+  return !isDeepStrictEqual(before, after);
+}
+
+/** Lê também os webhooks antigos sem expor o corpo técnico que já estava gravado. */
+function readableChanges(row: HistoryRow): HistoryRow['changes'] {
+  if (row.targetType !== 'github' || !row.changes.some((change) => ['pull_request', 'repository', 'issue'].includes(change.field)))
+    return row.changes;
+  const body = Object.fromEntries(row.changes.map((change) => [change.field, change.to]));
+  return Object.entries(githubHistorySummary(body)).map(([field, to]) => ({ field, from: null, to }));
+}
+
+/** Texto legível e limitado: objetos técnicos nunca viram uma parede de JSON na tela. */
 export function historyValueText(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null;
-  if (Array.isArray(value))
-    return value.length ? value.map((item) => historyValueText(item)).join(', ') : null;
-  if (typeof value === 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return listValueText(value);
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const label = [record.label, record.name, record.title, record.protocol].find((item) => typeof item === 'string');
+    return typeof label === 'string' ? label.slice(0, 500) : 'Detalhes atualizados';
+  }
 
-  return String(value);
+  return String(value).slice(0, 500);
+}
+
+function listValueText(values: unknown[]): string | null {
+  if (values.length === 0) return null;
+  if (values.every((item) => item !== null && typeof item === 'object'))
+    return `${values.length} ${values.length === 1 ? 'item atualizado' : 'itens atualizados'}`;
+  const suffix = values.length > 10 ? ` (+${values.length - 10} itens)` : '';
+  return `${values.slice(0, 10).map((item) => historyValueText(item)).join(', ')}${suffix}`.slice(0, 500);
 }
 
 const PERSON_FIELDS = new Set([
@@ -205,12 +234,7 @@ function toChange(
   people: Map<string, DirectoryUser>,
   computers: Map<number, string>,
 ): HistoryChange {
-  if (!PERSON_FIELDS.has(change.field))
-    return {
-      field: change.field,
-      from: valueOf(change.field, change.from, computers),
-      to: valueOf(change.field, change.to, computers),
-    };
+  if (!PERSON_FIELDS.has(change.field)) return fieldChange(change, computers);
   const fromPeople = peopleOf(change.from, people);
   const toPeople = peopleOf(change.to, people);
   return {
@@ -220,4 +244,11 @@ function toChange(
     fromPeople,
     toPeople,
   };
+}
+
+function fieldChange(change: HistoryRow['changes'][number], computers: Map<number, string>): HistoryChange {
+  const from = valueOf(change.field, change.from, computers);
+  const to = valueOf(change.field, change.to, computers);
+  if (from === to) return { field: change.field, from: null, to: 'Detalhes atualizados' };
+  return { field: change.field, from, to };
 }
