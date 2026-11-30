@@ -10,6 +10,8 @@ import {
   Post,
   Put,
   Query,
+  Sse,
+  type MessageEvent,
 } from '@nestjs/common';
 import {
   ApiForbiddenResponse,
@@ -18,6 +20,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { interval, map, merge, type Observable } from 'rxjs';
 
 import { CurrentUser } from '../../../lib/auth/current-user.decorator';
 import { AnyModule } from '../../../lib/auth/module-context.decorator';
@@ -34,7 +37,11 @@ import {
   NotificationSettingListDto,
   UpdateNotificationSettingsDto,
 } from '../dto/notifications.dto';
+import { NotificationStreamService } from '../service/notification-stream.service';
 import { NotificationsService } from '../service/notifications.service';
+
+/** Um sinal vazio de tempos em tempos: proxy nenhum fecha a conexão por silêncio. */
+export const HEARTBEAT_MS = 25_000;
 
 /**
  * AS NOTIFICAÇÕES DE QUEM ESTÁ LOGADO — sempre as DELE: nenhuma rota recebe de quem são.
@@ -48,7 +55,10 @@ import { NotificationsService } from '../service/notifications.service';
 @AnyModule()
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly stream: NotificationStreamService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -72,6 +82,19 @@ export class NotificationsController {
   @ApiOkResponse({ type: NotificationInboxDto })
   async inbox(@CurrentUser() user: RequestUser): Promise<NotificationInboxDto> {
     return this.notifications.inbox(user);
+  }
+
+  @Sse('stream')
+  @ApiOperation({
+    summary: 'Avisa na hora que chegou notificação nova',
+    description:
+      'Server-Sent Events. Cada evento `notification` diz que há novidade — a tela busca `inbox`. Um `ping` a cada 25 s mantém a conexão aberta. O aviso vem do banco (`pg_notify`), então chega a quem está ligado em qualquer réplica.',
+  })
+  streamOf(@CurrentUser() user: RequestUser): Observable<MessageEvent> {
+    return merge(
+      this.stream.streamFor(user.id).pipe(map((data) => ({ type: 'notification', data }))),
+      interval(HEARTBEAT_MS).pipe(map(() => ({ type: 'ping', data: {} }))),
+    );
   }
 
   @Patch(':id/read')

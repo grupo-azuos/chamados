@@ -1,10 +1,12 @@
 import { notificationQuerySchema } from '@template/shared/schemas/notification.schema';
+import { firstValueFrom, take, toArray } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ANY_MODULE } from '../../../lib/auth/module-context.decorator';
 import { type RequestUser } from '../../../lib/auth/request-user.type';
 import { REQUIRED_ROLES } from '../../../lib/auth/roles.decorator';
 import { SKIP_HISTORY } from '../../history/interceptor/skip-history.decorator';
+import { NotificationStreamService } from '../service/notification-stream.service';
 import { type NotificationsService } from '../service/notifications.service';
 import { NotificationsController } from './notifications.controller';
 
@@ -23,9 +25,15 @@ function controllerWith() {
     saveSettings: vi.fn().mockResolvedValue([]),
   };
 
+  const stream = new NotificationStreamService({
+    NODE_ENV: 'test',
+    DATABASE_URL: 'postgres://u:p@banco.exemplo:5432/chamados',
+  });
+
   return {
     service,
-    controller: new NotificationsController(service as unknown as NotificationsService),
+    stream,
+    controller: new NotificationsController(service as unknown as NotificationsService, stream),
   };
 }
 
@@ -58,5 +66,18 @@ describe('NotificationsController', () => {
     }
     /* A escolha do que notificar muda dado de todos: ela fica no histórico. */
     expect(Reflect.getMetadata(SKIP_HISTORY, proto.saveSettings)).toBeUndefined();
+  });
+
+  // triste
+  it('streams only to the notification owner, not to others', async () => {
+    const { stream, controller } = controllerWith();
+    const events = firstValueFrom(controller.streamOf(ana).pipe(take(1), toArray()));
+
+    stream.announce('bia-id');
+    stream.announce('ana-id');
+
+    await expect(events).resolves.toEqual([
+      { type: 'notification', data: { type: 'notification' } },
+    ]);
   });
 });
