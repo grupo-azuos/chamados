@@ -57,3 +57,26 @@
     />
   </div>
 </Story>
+
+<!-- Caso limite: os seis tipos de manutenção num diálogo estreito. As opções quebram linha, o
+     trilho troca a pílula pelo canto do card, e nada passa da borda nem é cortado na lateral. -->
+<Story name="ManyOptionsInNarrowDialog" asChild>
+  <fieldset class="bg-card rounded-dialog flex w-[420px] flex-col gap-3 p-6 shadow-card">
+    <legend class="sr-only">O serviço</legend>
+    <SegmentedControl
+      data={{
+        value: 'cleaning',
+        options: [
+          { value: 'preventive', label: 'Preventiva' },
+          { value: 'corrective', label: 'Corretiva' },
+          { value: 'part_replacement', label: 'Troca de peça' },
+          { value: 'reinstall', label: 'Reinstalação' },
+          { value: 'cleaning', label: 'Limpeza' },
+          { value: 'other', label: 'Outro' },
+        ],
+      }}
+      ui={{ ariaLabel: 'Tipo de manutenção' }}
+      actions={{ onChange: () => {} }}
+    />
+  </fieldset>
+</Story>

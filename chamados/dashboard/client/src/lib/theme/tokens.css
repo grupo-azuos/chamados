@@ -796,6 +796,14 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
 
+  /* O `fieldset` nasce com `min-inline-size: min-content` (regra do navegador): ele não encolhe
+     abaixo do seu filho mais largo. Num diálogo, um grupo de opções ou uma fileira de botões
+     comprida esticava a seção além da caixa, e o conteúdo era cortado na lateral. Zerado, a
+     seção respeita a largura de quem a contém, e o que é largo quebra linha ou rola por dentro. */
+  fieldset {
+    min-inline-size: 0;
+  }
+
   /* Foco visível SEMPRE: o sistema é operado no teclado o dia inteiro, e um contorno que
      some é como alguém digita num campo sem saber em qual campo está. */
   :focus-visible {

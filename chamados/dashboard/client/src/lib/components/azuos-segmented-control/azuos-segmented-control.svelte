@@ -10,8 +10,11 @@
   em branco por cima, com sombra. O destaque não é pintado em cada botão: ele DESLIZA até a opção
   escolhida. A variante `prominent` tira o trilho e pinta a ligada no azul principal.
 
-  `aria-pressed` diz ao leitor de tela qual está ligado. Quando as opções não cabem (celular), o
-  trilho rola de lado, em vez de empurrar a página.
+  `aria-pressed` diz ao leitor de tela qual está ligado. Quando as opções não cabem (muitas
+  opções, diálogo estreito, celular), elas QUEBRAM LINHA dentro do trilho — nada fica escondido
+  nem cortado na lateral. Em mais de uma linha, o trilho troca a pílula pelo canto do card
+  (`rounded-surface`, concêntrico com as pílulas de dentro): uma pílula alta viraria um ovo, e o
+  canto cortaria a primeira opção.
 
   - `data`: o valor ligado e as opções.
   - `ui`: o `ariaLabel`, a variante e classes extras.
@@ -27,15 +30,45 @@
     state?: { isDisabled?: boolean };
     actions: { onChange: (value: string) => void };
   };
+
+  /** As opções quebraram linha: a última não está na mesma altura da primeira. */
+  export function wrapsOf(node: HTMLElement): boolean {
+    const buttons = node.querySelectorAll<HTMLElement>('button');
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (!first || !last) return false;
+
+    return last.offsetTop > first.offsetTop;
+  }
 </script>
 
 <script lang="ts">
   import { slidingIndicator } from '$lib/motion/sliding-indicator';
   import { cn } from '$lib/utils/cn';
 
-  let { data, ui, state, actions }: AzuosSegmentedControlProps = $props();
+  let { data, ui, state: controlState, actions }: AzuosSegmentedControlProps = $props();
 
   const isProminent = $derived(ui.variant === 'prominent');
+
+  let group: HTMLDivElement | undefined = $state();
+  let isWrapped = $state(false);
+
+  /* Mede de novo quando o trilho muda de largura (o diálogo abre, a janela estreita) e quando as
+     opções mudam. */
+  $effect(() => {
+    void data.options.length;
+    if (!group) return;
+    const node = group;
+    const measure = () => {
+      isWrapped = wrapsOf(node);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  });
 
   function choose(value: string) {
     if (value === data.value) return;
@@ -45,8 +78,10 @@
 
 <!-- O escolhido não pinta o próprio fundo: um destaque só DESLIZA até ele, como no menu. -->
 <div
+  bind:this={group}
   role="group"
   aria-label={ui.ariaLabel}
+  data-wrapped={isWrapped ? 'true' : undefined}
   use:slidingIndicator={{
     selector: '[aria-pressed="true"]',
     indicatorClass: isProminent ? 'rounded-full bg-primary' : 'rounded-full bg-segment-selected shadow-xs',
@@ -54,8 +89,9 @@
   }}
   class={cn(
     /* O trilho tem o tamanho das opções (padrão Apple), e não a largura da tela: uma pílula
-       esticada com metade vazia parecia um campo. Quando não cabe (celular), rola de lado. */
-    'bg-muted inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-full p-1',
+       esticada com metade vazia parecia um campo. Quando não cabe, as opções quebram linha. */
+    'bg-muted inline-flex w-fit max-w-full flex-wrap gap-1 p-1',
+    isWrapped ? 'rounded-surface' : 'rounded-full',
     isProminent && 'w-full gap-2 bg-transparent p-0 sm:w-auto',
     ui.className,
   )}
@@ -65,7 +101,7 @@
     <button
       type="button"
       aria-pressed={isActive}
-      disabled={state?.isDisabled}
+      disabled={controlState?.isDisabled}
       onclick={() => choose(option.value)}
       class={cn(
         'shrink-0 rounded-full px-3 py-1.5 text-sm whitespace-nowrap transition-[color,background-color,box-shadow] duration-200 disabled:cursor-not-allowed disabled:opacity-60',
