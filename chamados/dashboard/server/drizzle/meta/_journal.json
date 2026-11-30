@@ -344,6 +344,13 @@
       "when": 1796023506383,
       "tag": "0048_notifications_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796025886732,
+      "tag": "0049_notifications_realtime_trigger",
+      "breakpoints": true
     }
   ]
 }
