@@ -37,7 +37,7 @@
   import { type FilterPanelField } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
   import { type DataViewActions, type DataViewListState } from '$lib/hooks/use-data-view/use-data-view.svelte';
   import { type PartListView } from '$lib/hooks/use-part-list/use-part-list.svelte';
-  import { DATA_VIEW_PERIOD_OPTIONS } from '$lib/utils/data-view-period.util';
+  import { DATA_VIEW_PERIOD_OPTIONS } from '$lib/utils/data-view-filter.util';
 
   export type AzuosPartListViewProps = {
     data: {

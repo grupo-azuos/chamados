@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   DATA_VIEW_PERIOD_OPTIONS,
   daysSince,
+  distinctPeople,
   distinctValues,
   isWithinPeriod,
-} from './data-view-period.util';
+  personKeyOf,
+} from './data-view-filter.util';
 
 const NOW = Date.parse('2026-11-30T15:00:00.000Z');
 
@@ -52,5 +54,28 @@ describe('distinctValues', () => {
   // triste
   it('drops empty values', () => {
     expect(distinctValues([null, '', undefined])).toEqual([]);
+  });
+});
+
+describe('distinctPeople', () => {
+  // feliz
+  it('lists each person once by id, in alphabetical order, with the name as id when there is none', () => {
+    expect(
+      distinctPeople([
+        { id: 'u-2', name: 'Bruno' },
+        { id: null, name: 'Ana' },
+        { id: 'u-2', name: 'Bruno' },
+      ]),
+    ).toEqual([
+      { id: 'Ana', name: 'Ana', photo: null },
+      { id: 'u-2', name: 'Bruno', photo: null },
+    ]);
+    expect(personKeyOf({ id: null, name: ' Ana ' })).toBe('Ana');
+  });
+
+  // triste
+  it('skips the records without a person', () => {
+    expect(distinctPeople([{ id: null, name: null }, { name: '  ' }])).toEqual([]);
+    expect(personKeyOf({})).toBe('');
   });
 });
