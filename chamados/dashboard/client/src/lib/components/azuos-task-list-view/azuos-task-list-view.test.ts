@@ -153,7 +153,7 @@ describe('AzuosTaskListView', () => {
     };
 
     const panel = taskFilterPanelOf(base as never);
-    expect(panel.chips.map((chip) => chip.label)).toEqual([
+    expect(panel.chips?.map((chip) => chip.label)).toEqual([
       'Responsável: Ana Prado',
       'Aberta',
       'Atrasadas',

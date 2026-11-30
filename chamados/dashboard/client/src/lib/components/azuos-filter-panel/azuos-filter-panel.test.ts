@@ -84,7 +84,10 @@ describe('AzuosFilterPanel', () => {
   it('arrives open and counted when a filter is on, and clears from the top line', async () => {
     renderWith({ chips: [{ key: 'priority', label: 'Urgência: Alta' }], canClear: true });
 
-    expect(screen.getByRole('button', { name: 'Filtros · 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Filtros · 1' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     expect(actions.onClearFilters).toHaveBeenCalledOnce();
   });
@@ -190,5 +193,87 @@ describe('AzuosFilterPanel — person field', () => {
     expect(field).toHaveTextContent('Todos os responsáveis');
     await fireEvent.click(field);
     expect(screen.queryByRole('option', { name: /Ana Lima/ })).toBeNull();
+  });
+});
+
+describe('AzuosFilterPanel — the floating "Todos os filtros" panel', () => {
+  const onClearPanel = vi.fn();
+
+  function renderPopover(activeCount = 0) {
+    return render(FilterPanel, {
+      props: {
+        data: {
+          search: { value: '', placeholder: 'Buscar…' },
+          fields: fields.map((field) =>
+            field.key === 'status' && activeCount > 0 ? { ...field, value: 'open' } : field,
+          ),
+          activeCount,
+          canClear: activeCount > 0,
+        },
+        ui: { layout: 'popover' },
+        actions: { ...actions, onClearPanel },
+      },
+    });
+  }
+
+  // feliz
+  it('opens the panel from the button, in two columns, and reports the choice by key', async () => {
+    const { container } = renderPopover();
+
+    /* Nada abre embaixo da barra: o resto mora no painel flutuante. */
+    expect(container.querySelector('[data-state]')).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Filtros' });
+    await userEvent.click(toggle);
+
+    const panel = (await screen.findByRole('heading', { name: 'Todos os filtros' })).closest(
+      '[data-slot="popover-content"]',
+    ) as HTMLElement;
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Alta' }));
+    expect(actions.onFieldChange).toHaveBeenLastCalledWith('priority', 'high');
+  });
+
+  // feliz
+  it('counts the panel filters on the button and clears only them with "Limpar tudo"', async () => {
+    renderPopover(1);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros · 1' }));
+    const panel = (await screen.findByRole('heading', { name: 'Todos os filtros' })).closest(
+      '[data-slot="popover-content"]',
+    ) as HTMLElement;
+    await userEvent.click(within(panel).getByRole('button', { name: 'Limpar tudo' }));
+
+    expect(onClearPanel).toHaveBeenCalledOnce();
+    expect(actions.onClearFilters).not.toHaveBeenCalled();
+  });
+
+  // triste
+  it('cannot clear the panel while none of its filters is on', async () => {
+    renderPopover();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
+    const panel = (await screen.findByRole('heading', { name: 'Todos os filtros' })).closest(
+      '[data-slot="popover-content"]',
+    ) as HTMLElement;
+
+    expect(within(panel).getByRole('button', { name: 'Limpar tudo' })).toBeDisabled();
+  });
+
+  // triste
+  it('has no "Filtros" button when the screen has no other filter', () => {
+    render(FilterPanel, {
+      props: {
+        data: {
+          search: { value: '', placeholder: 'Buscar…' },
+          fields: [],
+          activeCount: 0,
+          canClear: false,
+        },
+        ui: { layout: 'popover' },
+        actions,
+      },
+    });
+
+    expect(screen.queryByRole('button', { name: /^Filtros/ })).toBeNull();
   });
 });
