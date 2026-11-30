@@ -2,10 +2,15 @@
   import { defineMeta } from '@storybook/addon-svelte-csf';
   import { type Computer } from '@template/shared/schemas/computer.schema';
 
-  import DisposalListView, {
-    type DisposalFilter,
-    type DisposalSummary,
-  } from './azuos-disposal-list-view.svelte';
+  import { fn } from 'storybook/test';
+
+  import DisposalListView from './azuos-disposal-list-view.svelte';
+  import {
+    dataViewActionsOf,
+    dataViewPagingOf,
+    dataViewStateOf,
+    SETTLED_DATA_VIEW,
+  } from '$lib/utils/data-view.fixture.test-support';
 
   const GB = 1024 ** 3;
 
@@ -81,22 +86,21 @@
     }),
   ];
 
-  const summary: DisposalSummary = { total: 3, defect: 2, scrap: 1 };
-
-  const emptyFilter: DisposalFilter = { search: '', type: '' };
-
+  const view = dataViewStateOf({
+    paging: dataViewPagingOf('card', computers.length),
+    cardCounts: { defect: 2, scrap: 1, month: 1, 'without-reason': 0 },
+    indicatorCounts: { 'without-department': 1, 'with-responsible': 2 },
+  });
+  const data = { computers, visibleComputers: computers, departments: [], responsibles: [], view, restoring: null };
+  const none = { ...data, computers: [], visibleComputers: [] };
   const actions = {
-    onSearchChange: () => {},
-    onTypeChange: () => {},
-    onClearFilters: () => {},
-    onRetry: () => {},
-    onOpenMachine: () => {},
-    onAskRestore: () => {},
-    onCancelRestore: () => {},
-    onConfirmRestore: () => {},
+    ...dataViewActionsOf(fn),
+    onRetry: fn(),
+    onOpenMachine: fn(),
+    onAskRestore: fn(),
+    onCancelRestore: fn(),
+    onConfirmRestore: fn(),
   };
-
-  const settled = { isLoading: false, isEmpty: false, isFilteredOut: false, error: null };
 
   const { Story } = defineMeta({
     title: 'Features/Disposal/AzuosDisposalListView',
@@ -104,99 +108,21 @@
   });
 </script>
 
-<Story
-  name="Default"
-  args={{
-    data: { computers, total: computers.length, summary, filter: emptyFilter, restoring: null },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- O uso mais comum: máquinas com defeito e no lixo, com o motivo de cada uma. -->
+<Story name="Default" args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- A MESMA tela em 400px: a tabela sai de cena e entra o cartão empilhado (skill `ui-standards`). -->
-<Story
-  name="Celular"
-  globals={{ viewport: { value: 'celular' } }}
-  args={{
-    data: { computers, total: computers.length, summary, filter: emptyFilter, restoring: null },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- A lista: a tabela que rola, com a linha inteira abrindo a ficha. -->
+<Story name="Table" args={{ data: { ...data, view: { ...view, paging: dataViewPagingOf('table', computers.length) } }, state: SETTLED_DATA_VIEW, actions }} />
 
-<Story
-  name="Loading"
-  args={{
-    data: {
-      computers: [],
-      total: 0,
-      summary: { total: 0, defect: 0, scrap: 0 },
-      filter: emptyFilter,
-      restoring: null,
-    },
-    state: { ...settled, isLoading: true },
-    actions,
-  }}
-/>
+<Story name="Celular" globals={{ viewport: { value: 'celular' } }} args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- Nada descartado: boa notícia, e o texto diz onde a ação acontece. -->
-<Story
-  name="Empty"
-  args={{
-    data: {
-      computers: [],
-      total: 0,
-      summary: { total: 0, defect: 0, scrap: 0 },
-      filter: emptyFilter,
-      restoring: null,
-    },
-    state: { ...settled, isEmpty: true },
-    actions,
-  }}
-/>
+<Story name="Loading" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isLoading: true }, actions }} />
 
-<Story
-  name="Filtered out"
-  args={{
-    data: {
-      computers: [],
-      total: 0,
-      summary,
-      filter: { search: 'notebook', type: 'scrap' },
-      restoring: null,
-    },
-    state: { ...settled, isFilteredOut: true },
-    actions,
-  }}
-/>
+<Story name="Empty" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isEmpty: true }, actions }} />
+
+<Story name="FilteredOut" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isFilteredOut: true, hasFilter: true }, actions }} />
+
+<Story name="Error" args={{ data: none, state: { ...SETTLED_DATA_VIEW, error: 'O servidor tropeçou.' }, actions }} />
 
 <!-- A pergunta antes de devolver ao inventário. -->
-<Story
-  name="Confirming restore"
-  args={{
-    data: {
-      computers,
-      total: computers.length,
-      summary,
-      filter: emptyFilter,
-      restoring: computers[0]!,
-    },
-    state: settled,
-    actions,
-  }}
-/>
-
-<Story
-  name="Error"
-  args={{
-    data: {
-      computers: [],
-      total: 0,
-      summary: { total: 0, defect: 0, scrap: 0 },
-      filter: emptyFilter,
-      restoring: null,
-    },
-    state: { ...settled, error: 'Não consegui falar com o servidor. Confira se ele está rodando.' },
-    actions,
-  }}
-/>
+<Story name="Restoring" args={{ data: { ...data, restoring: computers[0] ?? null }, state: SETTLED_DATA_VIEW, actions }} />
