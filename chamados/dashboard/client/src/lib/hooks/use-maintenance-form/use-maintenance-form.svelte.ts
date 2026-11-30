@@ -204,6 +204,8 @@ function toMachineOptions(computers: readonly Computer[]): MachineOption[] {
       name: nickname || code,
       code,
       department: computerDepartmentLabel(computer),
+      responsibleName: computer.responsibleName,
+      isOnline: computer.isOnline,
     };
   });
 }

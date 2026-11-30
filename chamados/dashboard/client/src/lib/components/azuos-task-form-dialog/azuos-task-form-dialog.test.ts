@@ -72,4 +72,17 @@ describe('AzuosTaskFormDialog', () => {
 
     expect(screen.getByText('Dê um título à tarefa')).toBeInTheDocument();
   });
+
+  // feliz
+  it('uses the computer dialog and adds its draft links only after applying', async () => {
+    const actions = setup();
+    actions.searchLinkOptions.mockResolvedValue([{ id: 3, label: 'Máquina da recepção' }]);
+    await userEvent.click(screen.getByRole('button', { name: 'Tipo de vínculo' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Computador' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Escolher computadores' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Máquina da recepção' }));
+    expect(actions.onAddLink).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(actions.onAddLink).toHaveBeenCalledWith({ kind: 'computer', targetId: 3, label: 'Máquina da recepção' });
+  });
 });

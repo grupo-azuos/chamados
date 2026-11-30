@@ -55,7 +55,7 @@
 </script>
 
 <script lang="ts">
-  import LaptopIcon from '@lucide/svelte/icons/laptop';
+  import ComputerSearchField from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
   import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
   import {
     Dialog,
@@ -89,17 +89,6 @@
     hasTried = false;
   });
 
-  const machineOptions = $derived(
-    (data.computers ?? []).map((computer) => ({
-      value: computer.value,
-      label:
-        computer.code && computer.code !== computer.label
-          ? `${computer.label} (${computer.code})`
-          : computer.label,
-      icon: LaptopIcon,
-    })),
-  );
-
   const reasonError = $derived(
     hasTried && reason.trim() === '' ? 'Diga por que a máquina saiu de uso' : null,
   );
@@ -130,16 +119,13 @@
     {#if data.computers}
       <div class="flex flex-col gap-1.5">
         <span class="text-ink-700 text-sm font-medium">Máquina</span>
-        <!-- Mesmo seletor com busca do chamado e da manutenção: nunca diálogo dentro de diálogo. -->
-        <OptionPicker
-          data={{ value: computerId, options: machineOptions }}
+        <ComputerSearchField
+          data={{ value: computerId, options: data.computers }}
           ui={{
             ariaLabel: 'Máquina para descarte',
             placeholder: 'Escolha a máquina',
-            fullWidth: true,
-            mode: 'combobox',
+            dialogTitle: 'Escolher a máquina para descarte',
             searchPlaceholder: 'Buscar máquina…',
-            showSelectedTooltip: true,
           }}
           state={{ isDisabled: dialogState?.isConfirming || dialogState?.isLoadingComputers }}
           actions={{ onChange: (value: string) => (computerId = value) }}

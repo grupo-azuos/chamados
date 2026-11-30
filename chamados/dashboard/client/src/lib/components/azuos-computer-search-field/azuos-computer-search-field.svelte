@@ -1,14 +1,13 @@
 <!--
   @component
   ESCOLHER O COMPUTADOR NUM DIÁLOGO DE BUSCA. O campo mostra a máquina escolhida; o clique abre um
-  diálogo com a busca em cima e a lista embaixo — o nome, o código (o nome do Windows, o da
-  etiqueta) e o departamento de cada máquina —, e a escolha se faz no teclado (↑ ↓ e Enter) ou no
-  clique. O inventário tem centenas de máquinas parecidas: num menu suspenso estreito, o nome
+  diálogo padrão de máquinas, com busca, departamento, seleção e Aplicar. A escolha só sai ao
+  aplicar; cancelar preserva o valor anterior. O inventário tem centenas de máquinas parecidas: num menu suspenso estreito, o nome
   cortava e não dava para saber de qual sala era cada uma.
 
   A busca procura no nome, no código e no departamento, sem ligar para acento e maiúscula
-  ("recepcao" acha "Recepção"). A primeira linha pode ser uma escolha à parte (`data.extraOption`:
-  "Outro equipamento"), que fica sempre à vista.
+  ("recepcao" acha "Recepção"). `data.extraOption` permite limpar a seleção pelo rodapé para usar
+  "Outro equipamento" ou deixar sem vínculo.
 
   Função pura de props: a lista chega pronta. `data` leva o valor, as máquinas e a linha à parte;
   `ui`, o nome do campo e os textos; `state`, `isDisabled` e `isLoading`; `actions.onChange`
@@ -24,6 +23,8 @@
     /** O código da máquina: o nome do Windows, o que vem na etiqueta. */
     code?: string | null;
     department?: string | null;
+    responsibleName?: string | null;
+    isOnline?: boolean;
   };
 
   export type AzuosComputerSearchFieldProps = {
@@ -58,43 +59,45 @@
 
     return options.filter((option) =>
       normalizeSearch(
-        [option.name ?? option.label, option.label, option.code ?? '', option.department ?? ''].join(' '),
+        [option.name ?? option.label, option.label, option.code ?? '', option.department ?? '', option.responsibleName ?? ''].join(' '),
       ).includes(wanted),
     );
   }
 </script>
 
 <script lang="ts">
-  import CheckIcon from '@lucide/svelte/icons/check';
   import MonitorIcon from '@lucide/svelte/icons/monitor';
   import SearchIcon from '@lucide/svelte/icons/search';
 
-  import CommandSearch from '$lib/components/azuos-command-search/azuos-command-search.svelte';
-  import CommandSearchItem from '$lib/components/azuos-command-search-item/azuos-command-search-item.svelte';
-  import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '$lib/components/azuos-dialog/azuos-dialog';
-  import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
+  import ComputersDialog from '$lib/components/azuos-ticket-computers-dialog/azuos-ticket-computers-dialog.svelte';
   import { cn } from '$lib/utils/cn';
 
   let { data, ui, state: fieldState, actions }: AzuosComputerSearchFieldProps = $props();
 
   let isOpen = $state(false);
   let term = $state('');
+  let department = $state('');
+  let selectedIds = $state<number[]>([]);
 
   const selected = $derived(
     data.options.find((option) => option.value === data.value) ??
       (data.extraOption && data.extraOption.value === data.value ? data.extraOption : null),
   );
-  const visible = $derived(filterComputers(data.options, term));
-  const showsExtra = $derived(Boolean(data.extraOption) && !normalizeSearch(term));
+  const visible = $derived(filterComputers(data.options, term).filter((option) => !department || option.department === department));
+  const departments = $derived([...new Set(data.options.map((option) => option.department).filter((value): value is string => Boolean(value)))]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR')).map((value) => ({ value, label: value })));
   const isDisabled = $derived(Boolean(fieldState?.isDisabled || fieldState?.isLoading));
 
   function open(): void {
     if (isDisabled) return;
     term = '';
+    department = '';
+    selectedIds = data.value ? [Number(data.value)] : [];
     isOpen = true;
   }
 
-  function choose(value: string): void {
+  function apply(): void {
+    const value = selectedIds.length ? String(selectedIds[0]) : data.extraOption?.value ?? '';
     isOpen = false;
     term = '';
     if (value !== data.value) actions.onChange(value);
@@ -118,61 +121,31 @@
   <SearchIcon class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
 </button>
 
-<Dialog open={isOpen} onOpenChange={(next: boolean) => (isOpen = next)}>
-  <DialogContent class="sm:max-w-xl">
-    <DialogHeader>
-      <DialogTitle>{ui.dialogTitle ?? 'Escolher o computador'}</DialogTitle>
-      <DialogDescription>Busque pelo nome, pelo código da etiqueta ou pelo departamento.</DialogDescription>
-    </DialogHeader>
-
-    <CommandSearch
-      data={{ term }}
-      ui={{
-        placeholder: ui.searchPlaceholder ?? 'Buscar computador…',
-        emptyLabel: 'Nenhum computador com esse nome, código ou departamento.',
-        isFilteredOutside: true,
-        className: 'bg-transparent [&_[data-slot=command-list]]:max-h-[min(24rem,55dvh)]',
-      }}
-      actions={{ onTermChange: (next: string) => (term = next) }}
-    >
-      {#if showsExtra && data.extraOption}
-        {@const extra = data.extraOption}
-        <CommandSearchItem
-          data={{ value: `extra::${extra.label}` }}
-          ui={{ className: 'rounded-control py-2' }}
-          actions={{ onSelect: () => choose(extra.value) }}
-        >
-          <span class="min-w-0 flex-1 truncate font-medium">{extra.label}</span>
-          {#if extra.value === data.value}
-            <CheckIcon class="text-primary size-4" aria-hidden="true" />
-          {/if}
-        </CommandSearchItem>
-      {/if}
-      {#each visible as option (option.value)}
-        <CommandSearchItem
-          data={{ value: `${option.value}::${option.label}` }}
-          ui={{ className: 'rounded-control py-2' }}
-          actions={{ onSelect: () => choose(option.value) }}
-        >
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate font-medium">{option.name ?? option.label}</span>
-            <span class="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
-              {#if option.code}
-                <span class="truncate font-mono">{option.code}</span>
-              {/if}
-              {#if option.code && option.department}
-                <span aria-hidden="true">·</span>
-              {/if}
-              {#if option.department}
-                <span class="truncate">{option.department}</span>
-              {/if}
-            </span>
-          </span>
-          {#if option.value === data.value}
-            <CheckIcon class="text-primary size-4" aria-hidden="true" />
-          {/if}
-        </CommandSearchItem>
-      {/each}
-    </CommandSearch>
-  </DialogContent>
-</Dialog>
+{#if isOpen}
+  <ComputersDialog
+    data={{
+      computers: visible.map((option) => ({
+        id: Number(option.value), label: option.name ?? option.label, hostname: option.code ?? '',
+        responsibleName: option.responsibleName ?? null, department: option.department ?? null,
+        isOnline: option.isOnline,
+      })),
+      selectedIds, search: term, department, departments,
+    }}
+    ui={{
+      title: ui.dialogTitle ?? 'Escolher o computador',
+      searchPlaceholder: ui.searchPlaceholder,
+      description: 'Busque a máquina, marque uma opção e aplique. Nada muda antes de aplicar.',
+      emptyLabel: data.extraOption?.label,
+      clearLabel: data.extraOption?.label,
+    }}
+    state={{ isOpen: true, isLoading: fieldState?.isLoading, isSaving: fieldState?.isDisabled, isApplyDisabled: !data.extraOption && selectedIds.length === 0 }}
+    actions={{
+      onSearch: (value) => (term = value),
+      onDepartmentChange: (value) => (department = value),
+      onToggle: (id) => (selectedIds = selectedIds.includes(id) ? [] : [id]),
+      onClearSelection: () => (selectedIds = []),
+      onApply: apply,
+      onClose: () => (isOpen = false),
+    }}
+  />
+{/if}

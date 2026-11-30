@@ -18,7 +18,7 @@
       action: 'tickets.update',
       kind: 'updated',
       target: { type: 'tickets', id: '7', label: 'CH-2026-0007' },
-      changes: [{ field: 'status', from: null, to: 'resolved' }],
+      changes: [{ field: 'status', from: null, to: 'Resolvido' }],
       actor: { id: 'u-exemplo-1', name: 'Pessoa de exemplo' },
       occurredAt: '2026-11-20T13:00:00.000Z',
     },
