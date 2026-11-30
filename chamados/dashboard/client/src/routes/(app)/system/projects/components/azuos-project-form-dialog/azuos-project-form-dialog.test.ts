@@ -9,6 +9,7 @@ function createMockModel(overrides?: Partial<SoftwareProjectFormModel>): Softwar
   return {
     data: {
       mode: 'create',
+      statusOptions: [{ value: 'active', label: 'Ativo' }, { value: 'maintenance', label: 'Manutenção' }],
       fields: {
         name: { value: '', error: null },
         description: { value: '', error: null },
@@ -25,6 +26,9 @@ function createMockModel(overrides?: Partial<SoftwareProjectFormModel>): Softwar
     },
     state: {
       isSubmitting: false,
+      isLoadingStatuses: false,
+      isCreatingStatus: false,
+      statusError: null,
       error: null,
       ...overrides?.state,
     },
@@ -32,12 +36,22 @@ function createMockModel(overrides?: Partial<SoftwareProjectFormModel>): Softwar
       onChange: vi.fn(),
       onBlur: vi.fn(),
       onSubmit: vi.fn(),
+      onCreateStatus: vi.fn(),
       ...overrides?.actions,
     },
   };
 }
 
 describe('AzuosProjectFormDialog', () => {
+  // feliz
+  it('offers registration from the status search', async () => {
+    const model = createMockModel();
+    render(ProjectFormDialog, { props: { open: true, model, onClose: vi.fn() } });
+    await fireEvent.click(screen.getByRole('combobox', { name: 'Situação' }));
+    await fireEvent.input(await screen.findByPlaceholderText('Buscar situação…'), { target: { value: 'Em homologação' } });
+    await fireEvent.click(await screen.findByText('Cadastrar “Em homologação”'));
+    expect(model.actions.onCreateStatus).toHaveBeenCalledWith('Em homologação');
+  });
   it('renders modal with title and fields when open', () => {
     const model = createMockModel();
     render(ProjectFormDialog, {
@@ -64,7 +78,7 @@ describe('AzuosProjectFormDialog', () => {
 
   it('renders error message when model has state error', () => {
     const model = createMockModel({
-      state: { isSubmitting: false, error: 'Falha ao salvar o sistema' },
+      state: { isSubmitting: false, error: 'Falha ao salvar o sistema', isLoadingStatuses: false, isCreatingStatus: false, statusError: null },
     });
     render(ProjectFormDialog, {
       props: {
@@ -121,9 +135,10 @@ describe('AzuosProjectFormDialog — filling the form', () => {
     expect(model.actions.onChange).toHaveBeenCalledWith('description', 'd');
     expect(model.actions.onBlur).toHaveBeenCalledWith('description');
 
-    const [status, color] = screen.getAllByRole('combobox');
-    await pick(status!, 'Manutenção');
+    await fireEvent.click(screen.getByRole('combobox', { name: 'Situação' }));
+    await fireEvent.click(await screen.findByRole('option', { name: 'Manutenção' }));
     expect(model.actions.onChange).toHaveBeenCalledWith('status', 'maintenance');
+    const [color] = screen.getAllByRole('combobox').filter((element) => element.getAttribute('aria-label') !== 'Situação');
     await pick(color!, 'Verde');
     expect(model.actions.onChange).toHaveBeenCalledWith('color', 'green');
     await pick(

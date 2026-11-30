@@ -3,8 +3,8 @@
   O ANDAMENTO DOS SISTEMAS na Central — para quem pede chamado ver o que já está em curso antes de
   abrir outro — na TELA DE DADOS do grupo (`AzuosDataView`, skill `ui-standards`).
 
-  - Cards principais: Ativos, Em manutenção, Com chamados abertos e Com issues abertas.
-  - Outros indicadores: Legado, Movimento na semana e Sem movimento.
+  - Cards principais: Sistemas, Com chamados abertos e Com issues abertas.
+  - Outros indicadores: Movimento na semana e Sem movimento.
   - Barra: a busca avançada (o nome, para que serve) e o ÚLTIMO MOVIMENTO em destaque — não há
     outros filtros, então não há o botão "Filtros".
   - Lista: cards (padrão, paginados; o card inteiro abre o mapa do sistema) ou a tabela (rola; a
@@ -28,7 +28,7 @@
     actions: DataViewActions & { onOpen: (id: number) => void; onRetry: () => void };
   };
 
-  const STATUS_TONES = { active: 'success', maintenance: 'warning', deprecated: 'neutral' } as const;
+  const STATUS_TONES: Record<string, 'success' | 'warning' | 'neutral'> = { active: 'success', maintenance: 'warning', deprecated: 'neutral' };
 
   /** O último movimento no GitHub, à vista ao lado da busca. */
   export function supportMovedField(value: string): FilterPanelField {
@@ -45,7 +45,6 @@
 </script>
 
 <script lang="ts">
-  import Archive from '@lucide/svelte/icons/archive';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import CircleDot from '@lucide/svelte/icons/circle-dot';
   import CodeXml from '@lucide/svelte/icons/code-xml';
@@ -53,7 +52,6 @@
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import MapIcon from '@lucide/svelte/icons/map';
   import PauseCircle from '@lucide/svelte/icons/circle-pause';
-  import Wrench from '@lucide/svelte/icons/wrench';
   import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
@@ -78,14 +76,12 @@
   const view = $derived(data.view);
 
   const summaryCards = $derived([
-    { key: 'active', label: 'Ativos', value: view.cardCounts.active ?? 0, icon: CircleCheck, tone: 'success' as const },
-    { key: 'maintenance', label: 'Em manutenção', value: view.cardCounts.maintenance ?? 0, icon: Wrench, tone: 'warning' as const },
+    { key: 'all', label: 'Sistemas', value: view.cardCounts.all ?? 0, icon: CircleCheck, tone: 'brand' as const },
     { key: 'with-tickets', label: 'Com chamados abertos', value: view.cardCounts['with-tickets'] ?? 0, icon: LifeBuoy, tone: 'red' as const },
     { key: 'with-issues', label: 'Com issues abertas', value: view.cardCounts['with-issues'] ?? 0, icon: CircleDot, tone: 'green' as const },
   ]);
 
   const indicators = $derived([
-    { key: 'deprecated', label: 'Legado', count: view.indicatorCounts.deprecated ?? 0, tone: 'neutral' as const, icon: Archive },
     { key: 'moved', label: 'Movimento na semana', count: view.indicatorCounts.moved ?? 0, tone: 'brand' as const, icon: Activity },
     { key: 'still', label: 'Sem movimento', count: view.indicatorCounts.still ?? 0, tone: 'slate' as const, icon: PauseCircle },
   ]);
@@ -130,7 +126,7 @@
           label: `Ver o andamento de ${system.name}`,
           title: system.name,
           meta: system.description,
-          status: { label: softwareProjectStatusLabel(system.status), tone: STATUS_TONES[system.status] },
+          status: { label: softwareProjectStatusLabel(system.status), tone: STATUS_TONES[system.status] ?? 'neutral' },
           metrics: [
             { key: 'tickets', label: 'Chamados abertos', value: String(system.openTickets), tone: 'red', isOn: system.openTickets > 0 },
             { key: 'issues', label: 'Issues abertas', value: String(system.openIssues), tone: 'green', isOn: system.openIssues > 0 },
@@ -172,7 +168,7 @@
                 {/if}
               </TableCell>
               <TableCell>
-                <StatusBadge data={{ label: softwareProjectStatusLabel(system.status) }} ui={{ tone: STATUS_TONES[system.status], size: 'sm' }} />
+                <StatusBadge data={{ label: softwareProjectStatusLabel(system.status) }} ui={{ tone: STATUS_TONES[system.status] ?? 'neutral', size: 'sm' }} />
               </TableCell>
               <TableCell class="tabular-nums">{system.openTickets}</TableCell>
               <TableCell class="tabular-nums">{system.openIssues}</TableCell>

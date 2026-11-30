@@ -49,11 +49,9 @@ describe('supportSystemDataViewConfig', () => {
 
   // feliz
   it('cuts by each card, indicator and the last move', () => {
-    expect(only({ cardKey: 'active' })).toEqual([1]);
-    expect(only({ cardKey: 'maintenance' })).toEqual([2]);
+    expect(only({ cardKey: 'all' })).toEqual([1, 2, 3]);
     expect(only({ cardKey: 'with-tickets' })).toEqual([1]);
     expect(only({ cardKey: 'with-issues' })).toEqual([2]);
-    expect(only({ indicatorKeys: ['deprecated'] })).toEqual([3]);
     expect(only({ indicatorKeys: ['moved'] })).toEqual([1]);
     expect(only({ indicatorKeys: ['still'] })).toEqual([2, 3]);
     expect(only({ featured: '7d' })).toEqual([1]);

@@ -109,10 +109,11 @@ describe('useSoftwareProjectListModel', () => {
     expect(model.data.items).toHaveLength(1);
     expect(model.state.isEmpty).toBe(false);
 
-    model.actions.onCardToggle('deprecated');
+    model.actions.onPanelFilterChange('status', 'deprecated');
     flushSync();
     expect(model.data.items).toHaveLength(0);
     expect(model.state.isFilteredOut).toBe(true);
+    expect(model.data.statuses).toEqual(['active']);
 
     model.actions.onClearAll();
     model.actions.onSearchChange('  zzz ');
