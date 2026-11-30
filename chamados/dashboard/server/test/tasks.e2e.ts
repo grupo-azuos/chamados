@@ -524,6 +524,7 @@ describe.skipIf(!testDatabaseUrl)('Tasks API (e2e)', () => {
       .insert(softwareProjects)
       .values({
         name: 'Paralegal',
+        status: 'Em uso',
         repositoryUrl: 'https://github.com/grupo-azuos/paralegal',
         createdBy: 'ti@empresa.com.br',
       })

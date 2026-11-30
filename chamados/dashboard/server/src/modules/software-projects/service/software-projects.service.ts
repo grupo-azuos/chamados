@@ -9,12 +9,13 @@ import {
 } from '@nestjs/common';
 import { type DataSourceKey } from '@template/shared/schemas/dashboard-board.schema';
 import { type SQL } from 'drizzle-orm';
-import { parseGitHubRepo } from '@template/shared/domain/software-project.util';
+import { parseGitHubRepo, softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
 import {
   type CreateSoftwareProjectInput,
   type SoftwareProject,
   type SoftwareProjectListQuery,
   type UpdateSoftwareProjectInput,
+  type SoftwareProjectStatusOption,
 } from '@template/shared/schemas/software-project.schema';
 
 import { BOARD_DRILL, type BoardDrillResolver } from '../../dashboard-boards/board-drill.token';
@@ -244,9 +245,10 @@ export class SoftwareProjectsService {
   async create(user: RequestUser, input: CreateSoftwareProjectInput): Promise<SoftwareProject> {
     assertCanEditSystem(user, 'cadastrar sistema');
 
+    const status = await this.registerStatus(user, input.status);
     const responsible = await this.resolveResponsible(input.responsibleId);
     const row = await this.repository.insert(
-      toSoftwareProjectInsert(input, user.email, responsible ?? null),
+      toSoftwareProjectInsert({ ...input, status: status.value }, user.email, responsible ?? null),
     );
 
     // Se o repositório for válido, dispara a sincronização inicial de PRs e issues em background
@@ -267,10 +269,11 @@ export class SoftwareProjectsService {
 
     await this.findById(user, id);
 
+    const status = input.status === undefined ? undefined : await this.registerStatus(user, input.status);
     const responsible = await this.resolveResponsible(input.responsibleId);
     const row = await this.repository.update(
       id,
-      toSoftwareProjectUpdate(input, user.email, new Date(), responsible),
+      toSoftwareProjectUpdate({ ...input, ...(status ? { status: status.value } : {}) }, user.email, new Date(), responsible),
     );
 
     const [openTicketsMap, prsMap] = await Promise.all([
@@ -279,6 +282,24 @@ export class SoftwareProjectsService {
     ]);
 
     return toSoftwareProject(row, openTicketsMap[id] ?? 0, prsMap[id] ?? 0);
+  }
+
+  async statusOptions(user: RequestUser): Promise<SoftwareProjectStatusOption[]> {
+    assertCanRead(user.role, 'as situações dos sistemas');
+    return (await this.repository.listStatusNames())
+      .map((value) => ({ value, label: softwareProjectStatusLabel(value) }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
+  }
+
+  async registerStatus(user: RequestUser, value: string): Promise<SoftwareProjectStatusOption> {
+    assertCanEditSystem(user, 'cadastrar situação de sistema');
+    const name = value.trim().replace(/\s+/g, ' ');
+    const matches = (option: SoftwareProjectStatusOption) =>
+      [option.value, option.label].some((text) => text.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'));
+    const existing = (await this.statusOptions(user)).find(matches);
+    if (existing) return existing;
+    await this.repository.insertStatus(name, user.email);
+    return (await this.statusOptions(user)).find(matches) ?? { value: name, label: name };
   }
 
   async remove(user: RequestUser, id: number): Promise<void> {
