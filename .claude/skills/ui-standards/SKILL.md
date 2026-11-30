@@ -149,10 +149,8 @@ Só pelas funções de `lib/motion/motion.util.ts` (`fadeInUp`, `staggerIn`, `co
 (< 350ms) e **desligadas** quando o sistema operacional pede menos movimento. Animação explica o
 que mudou de lugar; não é enfeite.
 
-O sistema também mede a máquina: se as animações saem travadas, o nível de efeitos cai sozinho para
-o leve (`lib/hooks/use-effects`, atributo `data-effects` no `<html>`, botão `AzuosEffectsToggle`). No
-modo leve o resultado é o mesmo; só a animação sai. O preenchimento no hover
-(`lib/motion/use-hover-fill.ts` + a utilidade `hover-fill`) respeita os dois.
+O sistema respeita `prefers-reduced-motion` do navegador. Não há botão Efeitos, preferência
+de modo leve, medição de FPS ou detecção da placa de vídeo.
 
 ## Responsivo
 

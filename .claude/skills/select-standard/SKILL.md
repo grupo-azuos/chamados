@@ -24,6 +24,7 @@ Pergunte à pessoa, em linguagem simples, só o que você não sabe:
 |---|---|---|
 | Uma **pessoa** | `AzuosPersonPickerField` | Sempre. Foto, busca, e **guarda o id**. Não há outra opção. |
 | Várias **pessoas** | `AzuosPersonMultiPickerField` | Sempre. Mesma lista, mesma foto, guarda os ids. |
+| **Computador ou máquina**, mesmo com poucas opções | `AzuosComputerSearchField` (uma) / `AzuosTicketComputersDialog` (várias) | Sempre o diálogo grande com busca, departamento, caixas de seleção, Cancelar e Aplicar. O campo de uma máquina compõe esse mesmo diálogo; nunca usar select, combobox ou lista suspensa para computadores. |
 | Opções que **crescem com o uso** (cadastrar ali mesmo) | `AzuosCreatableComboboxField` (uma) / `AzuosCreatableMultiSelectField` (várias) | O padrão "Cadastrar «termo»" no fim da lista. |
 | **Mais de 10** opções | `AzuosComboboxField` (uma) / `AzuosMultiSelectField` (várias) | Com busca: ninguém rola 30 itens procurando. |
 | **Até 10** opções | `AzuosSelectField` (uma) / `AzuosMultiSelectField` (várias) | Busca em lista curta é ruído. |
