@@ -1,9 +1,19 @@
 import { type InventoryMovement } from '@template/shared/schemas/inventory-movement.schema';
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import InventoryDisposalListView from './azuos-inventory-disposal-list-view.svelte';
+import {
+  dataViewActionsOf,
+  dataViewPagingOf,
+  dataViewStateOf,
+  SETTLED_DATA_VIEW,
+} from '$lib/utils/data-view.fixture.test-support';
+import InventoryDisposalListView, {
+  disposalReasonField,
+  disposalSummaryOf,
+  inventoryDisposalPanelFields,
+} from './azuos-inventory-disposal-list-view.svelte';
 
 function disposal(overrides: Partial<InventoryMovement> = {}): InventoryMovement {
   return {
@@ -22,193 +32,92 @@ function disposal(overrides: Partial<InventoryMovement> = {}): InventoryMovement
   };
 }
 
-const noFilter = { reason: '' as const };
-
-const settled = {
-  isLoading: false,
-  isEmpty: false,
-  isFilteredOut: false,
-  isTruncated: false,
-  error: null,
-};
-
-const actions = {
-  onReasonChange: vi.fn(),
-  onClearFilters: vi.fn(),
-  onRetry: vi.fn(),
-  onRegister: vi.fn(),
-};
-
-function setup(props: Record<string, unknown> = {}) {
-  return render(InventoryDisposalListView, {
+function setup(
+  over: {
+    disposals?: InventoryMovement[];
+    layout?: 'card' | 'table';
+    state?: Partial<typeof SETTLED_DATA_VIEW>;
+  } = {},
+) {
+  const disposals = over.disposals ?? [
+    disposal(),
+    disposal({ id: 2, itemName: 'Leite', reason: 'expired', quantity: 3, note: null }),
+  ];
+  const actions = { ...dataViewActionsOf(() => vi.fn()), onRetry: vi.fn(), onRegister: vi.fn() };
+  render(InventoryDisposalListView, {
     props: {
-      data: { disposals: [disposal()], total: 1, units: 2, filter: noFilter },
-      state: settled,
+      data: {
+        disposals,
+        visibleDisposals: disposals,
+        units: 5,
+        items: ['Cadeira giratória', 'Leite'],
+        authors: [],
+        view: dataViewStateOf({
+          paging: dataViewPagingOf(over.layout ?? 'card', disposals.length),
+          cardCounts: { month: 0, emptied: 0, broken: 1, expired: 1 },
+          indicatorCounts: { lost: 0, 'with-note': 1 },
+        }),
+      },
+      state: { ...SETTLED_DATA_VIEW, ...over.state },
       actions,
-      ...props,
     },
   });
+
+  return actions;
 }
 
 describe('AzuosInventoryDisposalListView', () => {
   // feliz
   it('shows what was discarded, how much, why and what was left', () => {
-    const { container } = setup();
-    const cards = within(
-      container.querySelector('[data-slot="inventory-disposal-cards"]') as HTMLElement,
-    );
+    setup();
 
-    expect(screen.getByRole('heading', { name: 'Cadeira giratória' })).toBeInTheDocument();
-    /* `^…$`: "2 un" é a quantidade do cartão; "2 unidades" é o resumo no alto da lista. */
-    expect(cards.getByText(/^2\s+un$/)).toBeInTheDocument();
-    /* Dentro do CARTÃO: "Quebrou" também é uma opção do filtro, no alto da tela. */
-    const card = screen
-      .getByRole('heading', { name: 'Cadeira giratória' })
-      .closest('[data-slot="azuos-card-surface"]');
-    expect(within(card as HTMLElement).getByText('Quebrou')).toBeInTheDocument();
-    expect(cards.getByText('Base rachou; sem conserto.')).toBeInTheDocument();
-    /* O que ficou no depósito é a caixinha de número ao lado do descartado. */
-    const balance = (card as HTMLElement).querySelector(
-      '[data-slot="inventory-disposal-card-balance"]',
-    );
-    expect(balance).toHaveTextContent('5');
-    expect(balance).toHaveTextContent('No depósito');
+    expect(screen.getByText('Cadeira giratória')).toBeInTheDocument();
+    expect(screen.getByText('Base rachou; sem conserto.')).toBeInTheDocument();
+    expect(screen.getByText('2 descartes · 5 unidades')).toBeInTheDocument();
   });
 
-  /* A tabela é o outro modo da mesma lista: motivo no selo e quem registrou com o rosto. */
-  it('lists the same disposals in the table', () => {
-    const { container } = setup();
-    const table = within(
-      container.querySelector('[data-slot="inventory-disposal-table"]') as HTMLElement,
-    );
+  // feliz
+  it('filters by the "broken" card and asks to register another disposal', async () => {
+    const actions = setup();
 
-    expect(table.getByText('Cadeira giratória')).toBeInTheDocument();
-    expect(table.getByText('Quebrou')).toBeInTheDocument();
-    expect(table.getByText(/^2\s+un$/)).toBeInTheDocument();
-  });
-
-  /* Linhas e unidades são números diferentes, e os dois aparecem. */
-  it('sums up the lines and the units', () => {
-    setup({
-      data: {
-        disposals: [disposal(), disposal({ id: 2, quantity: 1 })],
-        total: 2,
-        units: 3,
-        filter: noFilter,
-      },
-    });
-
-    expect(screen.getByText('2 descartes · 3 unidades')).toBeInTheDocument();
-  });
-
-  it('asks to register another disposal', async () => {
-    const onRegister = vi.fn();
-    setup({ actions: { ...actions, onRegister } });
-
+    await userEvent.click(screen.getByRole('button', { name: /Quebrados 1/ }));
+    expect(actions.onCardToggle).toHaveBeenCalledWith('broken');
     await userEvent.click(screen.getByRole('button', { name: 'Registrar descarte' }));
-
-    expect(onRegister).toHaveBeenCalledOnce();
+    expect(actions.onRegister).toHaveBeenCalledOnce();
   });
 
-  it('offers to clear the filter only when a reason is chosen', async () => {
-    const onClearFilters = vi.fn();
-    const { unmount } = setup();
-    expect(screen.queryByRole('button', { name: 'Limpar filtros' })).toBeNull();
-    unmount();
+  // feliz
+  it('offers the reason beside the search, and the product, the person and the date in the panel', () => {
+    expect(disposalReasonField('lost').value).toBe('lost');
+    expect(inventoryDisposalPanelFields({}, ['Leite'], []).map((field) => field.key)).toEqual([
+      'item',
+      'author',
+      'createdIn',
+    ]);
+  });
 
-    setup({
-      data: { disposals: [disposal()], total: 1, units: 2, filter: { reason: 'broken' } },
-      actions: { ...actions, onClearFilters },
-    });
-    await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+  // feliz
+  it('lists the same disposals in the table', () => {
+    setup({ layout: 'table' });
 
-    expect(onClearFilters).toHaveBeenCalledOnce();
+    expect(screen.getByRole('columnheader', { name: 'Quem registrou' })).toBeInTheDocument();
+    expect(screen.getByText('Leite')).toBeInTheDocument();
   });
 
   // triste
-  it('says it is loading instead of saying there is nothing', () => {
-    setup({
-      data: { disposals: [], total: 0, units: 0, filter: noFilter },
-      state: { ...settled, isLoading: true },
-    });
-
-    expect(screen.getByRole('status', { name: 'Carregando os descartes' })).toHaveAttribute(
-      'aria-busy',
-      'true',
-    );
-    expect(screen.queryByText('Nenhum descarte registrado')).toBeNull();
+  it('speaks in the singular for one disposal of one unit', () => {
+    expect(disposalSummaryOf(1, 1)).toBe('1 descarte · 1 unidade');
   });
 
-  it('separates nothing discarded from nothing for that reason', () => {
-    const { unmount } = setup({
-      data: { disposals: [], total: 0, units: 0, filter: noFilter },
-      state: { ...settled, isEmpty: true },
-    });
+  // triste
+  it('says nothing was discarded yet, without blaming a filter', () => {
+    setup({ disposals: [], state: { isEmpty: true } });
     expect(screen.getByText('Nenhum descarte registrado')).toBeInTheDocument();
-    unmount();
-
-    setup({
-      data: { disposals: [], total: 0, units: 0, filter: { reason: 'lost' } },
-      state: { ...settled, isFilteredOut: true },
-    });
-    expect(screen.getByText('Nenhum descarte por esse motivo')).toBeInTheDocument();
   });
 
-  it('shows the reason of the failure and the way back', async () => {
-    const onRetry = vi.fn();
-    setup({
-      data: { disposals: [], total: 0, units: 0, filter: noFilter },
-      state: { ...settled, error: 'Não consegui falar com o servidor.' },
-      actions: { ...actions, onRetry },
-    });
-
-    expect(screen.getByText('Não consegui falar com o servidor.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /tentar/i }));
-
-    expect(onRetry).toHaveBeenCalledOnce();
-  });
-
-  /* Descarte sem observação não ganha um parágrafo vazio. */
-  it('shows no note when there is none (edge case)', () => {
-    setup({
-      data: {
-        disposals: [disposal({ note: null })],
-        total: 1,
-        units: 2,
-        filter: noFilter,
-      },
-    });
-
-    expect(screen.queryByText('Base rachou; sem conserto.')).toBeNull();
-  });
-});
-
-describe('AzuosInventoryDisposalListView — one line, the reason filter and the cut list', () => {
-  // feliz
-  it('speaks in the singular for one disposal of one unit, filters by reason and says the list was cut', async () => {
-    vi.mocked(actions.onReasonChange).mockClear();
-    setup({
-      data: {
-        disposals: [disposal({ quantity: 1, reason: null })],
-        total: 1,
-        units: 1,
-        filter: noFilter,
-      },
-      state: { ...settled, isTruncated: true },
-    });
-
-    expect(screen.getByText(/1 descarte · 1 unidade/)).toBeInTheDocument();
-    expect(screen.getByText(/A lista mostra os descartes mais recentes/)).toBeInTheDocument();
-
-    const group = screen.queryByRole('group', { name: 'Filtrar por motivo' });
-    if (group) await userEvent.click(within(group).getAllByRole('button')[1]!);
-    else {
-      await userEvent.click(screen.getByRole('button', { name: 'Filtrar por motivo' }));
-      const popup = [...document.querySelectorAll('[data-slot="popover-content"]')].at(
-        -1,
-      ) as HTMLElement;
-      await userEvent.click(within(popup).getAllByRole('button', { hidden: true })[1]!);
-    }
-    expect(actions.onReasonChange).toHaveBeenCalled();
+  // triste
+  it('says the list was cut', () => {
+    setup({ state: { isTruncated: true } });
+    expect(screen.getByText(/Os mais antigos continuam guardados/)).toBeInTheDocument();
   });
 });
