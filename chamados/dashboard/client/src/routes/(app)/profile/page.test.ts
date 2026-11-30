@@ -17,6 +17,8 @@ vi.mock('$lib/api/http-client', async (importOriginal) => {
   };
 });
 
+const EMPTY_NOTIFICATION_PAGE = { items: [], total: 0, page: 1, pageSize: 5 };
+
 describe('a rota profile', () => {
   // feliz
   it('mounts the screen and titles the tab', async () => {
@@ -58,6 +60,8 @@ describe('the profile route of someone who administers everything', () => {
     vi.mocked(apiRequest).mockImplementation(async (path: string) => {
       if (path === '/integrations/whatsapp/status') return connection;
       if (path === '/integrations/whatsapp/templates') return [];
+      /* O histórico de notificações do perfil pede uma página, não uma lista. */
+      if (path === '/notifications') return EMPTY_NOTIFICATION_PAGE;
       return [];
     });
     visiting({});
@@ -94,6 +98,8 @@ describe('the profile route of someone who administers one module only', () => {
     vi.mocked(apiRequest).mockImplementation(async (path: string) => {
       if (path === '/integrations/whatsapp/status')
         return { ...connection, state: 'connected', phone: '5562988887777' };
+      /* O histórico de notificações do perfil pede uma página, não uma lista. */
+      if (path === '/notifications') return EMPTY_NOTIFICATION_PAGE;
       return [];
     });
     const admin = { ...ADMIN, role: 'admin' as const };
@@ -132,6 +138,8 @@ describe('the profile route and what the system notifies', () => {
       if (path === '/notifications/settings')
         return { items: [{ topic: 'ticket.opened', isEnabled: true, severity: 'important' }] };
       if (path === '/integrations/whatsapp/status') return connection;
+      /* O histórico de notificações do perfil pede uma página, não uma lista. */
+      if (path === '/notifications') return EMPTY_NOTIFICATION_PAGE;
       return [];
     });
     const admin = { ...ADMIN, role: 'admin' as const };
