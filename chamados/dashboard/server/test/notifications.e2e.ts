@@ -2,6 +2,8 @@ import { type INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { openListenClient } from '../src/lib/db/listen-client.util';
+import { NOTIFICATIONS_CHANNEL } from '../src/modules/notifications/service/notification-stream.service';
 import { NotificationsService } from '../src/modules/notifications/service/notifications.service';
 import {
   ANA,
@@ -150,6 +152,23 @@ describe.skipIf(!testDatabaseUrl)('Notifications API (e2e)', () => {
       .set(asBia())
       .send({ settings: [{ topic: 'ticket.opened', isEnabled: false, severity: 'info' }] })
       .expect(403);
+  });
+
+  // feliz
+  /* O tempo real nasce no banco: o gatilho da 0049 avisa o canal com o id da pessoa, no commit —
+     é o que toda réplica ouve. */
+  it('makes the database warn the channel with the id of the person, on every new notification', async () => {
+    const listener = openListenClient(testDatabaseUrl!);
+    await listener.connect();
+    await listener.query(`LISTEN ${NOTIFICATIONS_CHANNEL}`);
+    const warned = new Promise<string | undefined>((resolve) =>
+      listener.on('notification', (message) => resolve(message.payload)),
+    );
+
+    await notifications.notify({ ...OPENED, recipients: [BIA.id] });
+
+    await expect(warned).resolves.toBe(BIA.id);
+    await listener.end();
   });
 
   // triste
