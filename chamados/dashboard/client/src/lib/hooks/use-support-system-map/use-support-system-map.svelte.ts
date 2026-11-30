@@ -8,6 +8,7 @@ import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte
 import { persistedFilterStore } from '$lib/hooks/use-persisted-filters/use-persisted-filters.svelte';
 import {
   parseProjectMapPrefs,
+  searchProjectMapEntries,
   type ProjectMapModel,
   type ProjectMapPrefs,
 } from '$lib/hooks/use-project-map/use-project-map.svelte';
@@ -32,6 +33,7 @@ const DEFAULTS: ProjectMapPrefs = {
 };
 
 export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
+  let search = $state('');
   const prefsStore = persistedFilterStore<ProjectMapPrefs>({
     screen: 'support-system-map',
     defaults: DEFAULTS,
@@ -65,11 +67,14 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
 
   return {
     data: {
+      get search() {
+        return search;
+      },
       get name() {
         return map.current.data?.entries[0]?.project.name ?? null;
       },
       get entries() {
-        return map.current.data?.entries ?? [];
+        return searchProjectMapEntries(map.current.data?.entries ?? [], search);
       },
       projects: [],
       projectIds: [],
@@ -105,6 +110,9 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
       },
     },
     actions: {
+      onSearchChange: (value) => {
+        search = value;
+      },
       onViewChange: () => {},
       onProjectsChange: () => {},
       onIslandMove: (projectId, position) =>

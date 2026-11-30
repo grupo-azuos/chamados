@@ -58,19 +58,28 @@ describe('AzuosProjectMap', () => {
   it('offers the projects, the kinds to show and the reset', async () => {
     const actions = setup();
 
+    expect(screen.queryByText('Todos os projetos')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
+    expect(await screen.findByText('Todos os filtros')).toBeInTheDocument();
     expect(screen.getByText('Todos os projetos')).toBeInTheDocument();
     /* O que entra no mapa é o select de marcar, com tudo marcado ao abrir. */
     await userEvent.click(screen.getByRole('button', { name: /^Mostrar no mapa:/ }));
     const prs = await screen.findByRole('checkbox', { name: 'Pull requests' });
     expect(prs).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(prs);
-    expect(await screen.findByRole('checkbox', { name: 'Pull requests' })).toHaveAttribute('aria-checked', 'false');
+    expect(await screen.findByRole('checkbox', { name: 'Pull requests' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Arrumar de novo' }));
     expect(actions.onResetLayout).toHaveBeenCalled();
     expect(screen.getByRole('combobox', { name: 'Responsável' })).toBeInTheDocument();
-    expect(screen.getByText('Período')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Só merges e branches' }));
+    const panelTrigger = screen.getByRole('button', { name: /Filtros/ });
+    if (panelTrigger.getAttribute('aria-expanded') !== 'true') await userEvent.click(panelTrigger);
+    expect(await screen.findByText('Período')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Commits no mapa' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Só merges e branches' }));
     expect(actions.onOnlyMergesChange).toHaveBeenCalledWith(true);
   });
 
