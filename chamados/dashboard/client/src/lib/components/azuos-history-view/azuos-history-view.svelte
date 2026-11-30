@@ -24,6 +24,7 @@
     historyTargetLabel,
     HISTORY_SEARCH_PLACEHOLDER,
     historyTargetsOf,
+    historyFieldLabel,
     type HistoryEntry,
     type HistoryKind,
   } from '@template/shared/schemas/history.schema';
@@ -103,7 +104,7 @@
 
   /** "Situação: — → Resolvido" — uma linha por campo que mudou. */
   export function changeLineOf(change: HistoryEntry['changes'][number]): string {
-    return `${change.field}: ${change.from ?? '—'} → ${change.to ?? '—'}`;
+    return `${historyFieldLabel(change.field)}: ${change.from ?? '—'} → ${change.to ?? '—'}`;
   }
 </script>
 
@@ -247,8 +248,13 @@
             </div>
             {#if entry.changes.length > 0}
               <ul class="text-muted-foreground flex flex-col gap-0.5 text-xs break-words">
-                {#each entry.changes as change (change.field)}
-                  <li>{changeLineOf(change)}</li>
+                {#each entry.changes as change, changeIndex (`${change.field}-${changeIndex}`)}
+                  <li class="flex flex-wrap items-center gap-1.5">
+                    <span>{historyFieldLabel(change.field)}:</span>
+                    {@render changeValue(change.from, change.fromPeople)}
+                    <span aria-label="para">→</span>
+                    {@render changeValue(change.to, change.toPeople)}
+                  </li>
                 {/each}
               </ul>
             {/if}
@@ -266,3 +272,16 @@
     />
   {/if}
 </div>
+
+{#snippet changeValue(value: string | null, people: { id: string; name: string }[] | undefined)}
+  {#if people?.length}
+    {#each people as person (person.id)}
+      <span class="inline-flex items-center gap-1">
+        <PersonAvatar name={person.name} personId={person.id} ui={{ size: 'sm' }} />
+        {person.name}
+      </span>
+    {/each}
+  {:else}
+    <span>{value ?? '—'}</span>
+  {/if}
+{/snippet}
