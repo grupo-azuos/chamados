@@ -11,7 +11,7 @@ import { searchLinkOptions } from '$lib/hooks/use-task-form/use-task-form.svelte
 import { ticketsApi } from '$lib/api/tickets.api';
 import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
-import { TASKS_QUERY_KEY } from '$lib/hooks/use-task-list/use-task-list.svelte';
+import { TASKS_QUERY_KEY, TEAM_OPTIONS_QUERY_KEY } from '$lib/hooks/use-task-list/use-task-list.svelte';
 import { type TaskTimelineEntry, taskTimelineOf } from '$lib/utils/task-history.util';
 
 /**
@@ -103,6 +103,28 @@ export function moved<T>(list: readonly T[], index: number, offset: number): T[]
   return next;
 }
 
+/** A pessoa como o campo de pessoa a mostra: o id, o nome e a foto. */
+function toPickerPerson(person: { id: string; name: string; avatarUrl?: string | null }): AzuosPersonPickerPerson {
+  return { id: person.id, name: person.name, photo: person.avatarUrl ?? null };
+}
+
+/** A lista do campo de pessoa; vazia enquanto não chega. */
+function pickerPeopleOf(
+  list: readonly { id: string; name: string; avatarUrl?: string | null }[] | undefined,
+): AzuosPersonPickerPerson[] {
+  return (list ?? []).map(toPickerPerson);
+}
+
+/** A equipe do módulo da tarefa — só depois que a tarefa chega, para saber de qual módulo ela é. */
+function teamQueryOf(task: Task | undefined) {
+  return {
+    queryKey: [...TEAM_OPTIONS_QUERY_KEY, task?.area ?? null],
+    queryFn: () => ticketsApi.teamOptions(task?.area),
+    enabled: Boolean(task),
+    staleTime: 5 * 60_000,
+  };
+}
+
 export function useTaskDetailModel(id: number): TaskDetailModel {
   const queryClient = useQueryClient();
   let stepsDraft = $state<StepDraft[] | null>(null);
@@ -144,13 +166,16 @@ export function useTaskDetailModel(id: number): TaskDetailModel {
       }),
     ),
   );
-  const peopleList = $derived(
-    (people.current.data ?? []).map((person) => ({
-      id: person.id,
-      name: person.name,
-      photo: person.avatarUrl ?? null,
-    })),
+  const peopleList = $derived(pickerPeopleOf(people.current.data));
+  /* Quem pode ser "Responsável" e "Participante" desta tarefa: quem tem o módulo dela. A linha do
+     tempo continua lendo os nomes do diretório inteiro (`peopleList`): quem saiu da equipe segue
+     com o nome nos registros antigos. */
+  const team = mirrorStore(
+    createQuery(
+      derived(taskQuery, (current) => teamQueryOf(current.data)),
+    ),
   );
+  const teamList = $derived(pickerPeopleOf(team.current.data));
   const timeline = $derived(
     taskTimelineOf(
       history.current.data ?? [],
@@ -282,7 +307,7 @@ export function useTaskDetailModel(id: number): TaskDetailModel {
         return timeline;
       },
       get people() {
-        return peopleList;
+        return teamList;
       },
     },
     state: {
