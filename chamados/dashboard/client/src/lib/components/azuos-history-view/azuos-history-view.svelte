@@ -116,19 +116,17 @@
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import SearchX from '@lucide/svelte/icons/search-x';
 
-  import CollapsibleFilters from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
-  import ComboboxField from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
+  import FilterPanel, {
+    type FilterPanelField,
+  } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
   import DateRangeField from '$lib/components/azuos-date-range-field/azuos-date-range-field.svelte';
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
-  import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
   import PaginationBar from '$lib/components/azuos-pagination-bar/azuos-pagination-bar.svelte';
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
-  import SelectField from '$lib/components/azuos-select-field/azuos-select-field.svelte';
   import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
-  import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
   import Timeline from '$lib/components/azuos-timeline/azuos-timeline.svelte';
   import TimelineStep from '$lib/components/azuos-timeline-step/azuos-timeline-step.svelte';
 
@@ -136,40 +134,57 @@
 
   const KIND_ICONS = { created: Plus, updated: Pencil, archived: Archive, restored: RotateCcw };
 
-  const targetOptions = $derived(targetOptionsOf(data.module));
+  const panelFields = $derived<FilterPanelField[]>([
+    {
+      key: 'targetType',
+      label: 'Tipo',
+      control: 'select',
+      ariaLabel: 'Tipo de registro',
+      allLabel: 'Todos os tipos',
+      value: data.filter.targetType,
+      options: targetOptionsOf(data.module).slice(1),
+      searchPlaceholder: 'Buscar tipo…',
+    },
+    {
+      key: 'kind',
+      label: 'Ação',
+      control: 'select',
+      ariaLabel: 'Ação',
+      allLabel: 'Todas as ações',
+      value: data.filter.kind,
+      options: KIND_OPTIONS.slice(1),
+    },
+  ]);
   const hasFilter = $derived(hasHistoryFilter(data.filter));
 </script>
 
-<div class="flex w-full flex-col gap-6">
+<div class="flex w-full flex-col gap-5">
   <PageHeader
     data={{
       title: 'Histórico',
       description: 'Quem mudou o quê e quando neste módulo — com o que mudou, campo a campo.',
     }}
-    ui={{ icon: History }}
   />
 
-  <!-- O CARTÃO DE FILTROS DO GRUPO, no mesmo desenho das outras telas: à vista a busca e o período;
-       atrás do "Filtros", o tipo e a ação; embaixo, sempre à vista, de quem. O "Limpar filtros"
-       fica na linha de cima. -->
-  <CollapsibleFilters
+  <!-- A mesma barra e o painel flutuante das filas de chamados; o período fica à vista. -->
+  <FilterPanel
     data={{
-      label: 'Filtros do histórico',
+      search: { value: data.filter.search, placeholder: HISTORY_SEARCH_PLACEHOLDER },
+      fields: panelFields,
       activeCount: [data.filter.targetType, data.filter.kind].filter(Boolean).length,
+      canClear: hasFilter,
     }}
-    state={{ hasFilter }}
-    actions={{ onClear: actions.onClearFilters }}
+    ui={{ ariaLabel: 'Filtros do histórico', layout: 'popover' }}
+    actions={{
+      onSearchChange: (search) => actions.onFilterChange({ search }),
+      onFieldChange: (key, value) => actions.onFilterChange(
+        key === 'targetType' ? { targetType: value } : { kind: value as HistoryKind | '' },
+      ),
+      onClearFilters: actions.onClearFilters,
+      onClearPanel: () => actions.onFilterChange({ targetType: '', kind: '' }),
+    }}
   >
-    {#snippet primary()}
-      <TextField
-        data={{
-          label: 'Buscar',
-          name: 'historySearch',
-          value: data.filter.search,
-          placeholder: HISTORY_SEARCH_PLACEHOLDER,
-        }}
-        actions={{ onChange: (search) => actions.onFilterChange({ search }) }}
-      />
+    {#snippet primaryField()}
       <DateRangeField
         data={{ label: 'Período', name: 'historyPeriod', value: { from: data.filter.from, to: data.filter.to } }}
         ui={{ placeholder: 'Qualquer dia' }}
@@ -183,23 +198,7 @@
         actions={{ onChange: (who) => actions.onFilterChange({ who: who as HistoryFilter['who'] }) }}
       />
     {/snippet}
-    <div class="grid grid-cols-1 items-end gap-3 md:grid-cols-2">
-      <FilterField data={{ label: 'Tipo' }} ui={{ className: 'sm:w-full' }}>
-        <ComboboxField
-          data={{ value: data.filter.targetType, options: targetOptions }}
-          ui={{ ariaLabel: 'Tipo de registro', placeholder: 'Todos os tipos', searchPlaceholder: 'Buscar tipo…', className: 'w-full' }}
-          actions={{ onChange: (targetType) => actions.onFilterChange({ targetType }) }}
-        />
-      </FilterField>
-      <FilterField data={{ label: 'Ação' }} ui={{ className: 'sm:w-full' }}>
-        <SelectField
-          data={{ value: data.filter.kind, options: KIND_OPTIONS }}
-          ui={{ ariaLabel: 'Ação', placeholder: 'Todas as ações', className: 'w-full' }}
-          actions={{ onChange: (kind) => actions.onFilterChange({ kind: kind as HistoryKind | '' }) }}
-        />
-      </FilterField>
-    </div>
-  </CollapsibleFilters>
+  </FilterPanel>
 
   <!-- Estados na frente, conteúdo por último e sem aninhamento (CONTRIBUTING §2). -->
   {#if state.error}

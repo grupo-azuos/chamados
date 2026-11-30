@@ -1,5 +1,5 @@
 import { type HistoryEntry } from '@template/shared/schemas/history.schema';
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -79,6 +79,59 @@ describe('AzuosHistoryView', () => {
     await userEvent.click(screen.getByRole('button', { name: 'O que eu fiz' }));
 
     expect(actions.onFilterChange).toHaveBeenCalledWith({ who: 'mine' });
+  });
+
+  // feliz
+  it('opens the standard floating panel and changes the target and action', async () => {
+    const actions = renderView();
+
+    expect(screen.getByRole('button', { name: /Período/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tipo de registro' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
+    const panel = screen.getByRole('heading', { name: 'Todos os filtros' }).closest(
+      '[data-slot="popover-content"]',
+    ) as HTMLElement;
+
+    await fireEvent.click(within(panel).getByRole('button', { name: 'Tipo de registro' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Máquina' }));
+    expect(actions.onFilterChange).toHaveBeenLastCalledWith({ targetType: 'computers' });
+
+    await fireEvent.click(within(panel).getByRole('button', { name: 'Ação' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Alterou' }));
+    expect(actions.onFilterChange).toHaveBeenLastCalledWith({ kind: 'updated' });
+  });
+
+  // feliz
+  it('counts hidden filters and clears only them from the panel', async () => {
+    const actions = renderView({
+      data: {
+        module: 'infra', entries: [entry()], page: 1, pageSize: 50, total: 1,
+        filter: {
+          ...EMPTY_HISTORY_FILTER, targetType: 'computers', kind: 'updated',
+          search: 'Estação', who: 'mine', from: '2026-11-01', to: '2026-11-30',
+        },
+      },
+    });
+
+    expect(screen.queryByRole('heading', { name: 'Todos os filtros' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros · 2' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar tudo' }));
+
+    expect(actions.onFilterChange).toHaveBeenLastCalledWith({ targetType: '', kind: '' });
+    expect(actions.onClearFilters).not.toHaveBeenCalled();
+  });
+
+  // triste
+  it('disables clearing the panel when only the visible filters are active', async () => {
+    renderView({
+      data: {
+        module: 'infra', entries: [entry()], page: 1, pageSize: 50, total: 1,
+        filter: { ...EMPTY_HISTORY_FILTER, search: 'Estação', who: 'mine' },
+      },
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
+    expect(screen.getByRole('button', { name: 'Limpar tudo' })).toBeDisabled();
   });
 
   // triste

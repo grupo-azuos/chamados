@@ -16,7 +16,8 @@
   e se há o que limpar; `ui` traz o nome da região e as colunas; `state.isFilteredOut` avisa que o
   filtro escondeu tudo (aí quem oferece "Limpar filtros" é o aviso de lista vazia); `actions`
   recebe a busca, a troca de filtro e o limpar. `toggles` é a faixa de baixo, sempre à vista, com o
-  que a lista MOSTRA (de quem, em uso ou arquivadas).
+  que a lista MOSTRA (de quem, em uso ou arquivadas). `primaryField` permite compor outro campo
+  principal, como o período, mantendo a mesma barra de busca e filtros.
 
   O PAINEL "TODOS OS FILTROS" DA TELA DE DADOS (`ui.layout: 'popover'`, skill `ui-standards`): a
   barra fica só com a busca, o filtro em destaque e o botão "Filtros" com a contagem; os outros
@@ -95,6 +96,8 @@
       /** O "Limpar tudo" do painel flutuante: só os filtros dele voltam ao padrão. */
       onClearPanel?: () => void;
     };
+    /** Campo principal composto pela tela, como um período, no lugar de `data.primary`. */
+    primaryField?: Snippet;
     /** A faixa de baixo, sempre à vista: o que a lista MOSTRA ("Da equipe / Minhas"). */
     toggles?: Snippet;
   };
@@ -116,7 +119,7 @@
   import * as Popover from '$lib/components/ui/popover';
   import { cn } from '$lib/utils/cn';
 
-  let { data, ui, state: panelState, actions, toggles }: AzuosFilterPanelProps = $props();
+  let { data, ui, state: panelState, actions, toggles, primaryField }: AzuosFilterPanelProps = $props();
 
   /**
    * Pastilhas com até três escolhas (contando "todas") dividem a largura da célula, como
@@ -168,7 +171,9 @@
     {/snippet}
   </InputGroup>
 
-  {#if data.primary}
+  {#if primaryField}
+    {@render primaryField()}
+  {:else if data.primary}
     {@const field = data.primary}
     <FilterField data={{ label: field.label }} ui={{ className: 'sm:w-full' }}>
       <!-- O filtro de PESSOA à vista é o campo de pessoa, com a foto: desenhado como lista comum,
