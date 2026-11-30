@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import { describe, expect, it, vi } from 'vitest';
 
-import ActionButton from './azuos-action-button.svelte';
+import ActionButton, { actionButton } from './azuos-action-button.svelte';
 
 describe('AzuosActionButton', () => {
   // feliz
@@ -99,5 +99,28 @@ describe('AzuosActionButton', () => {
     render(ActionButton, { props: { data: { label: 'Cancelar' } } });
 
     expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveAttribute('type', 'button');
+  });
+});
+
+describe('actionButton — o desenho do botão num link', () => {
+  // feliz
+  /* "Abrir o chamado" é um link com o desenho do botão: ícone e texto lado a lado, no meio, numa
+     linha só, sem depender do `Button` do shadcn por baixo. */
+  it('lays the icon and the text side by side, centred, on one line', () => {
+    const classes = actionButton({ variant: 'primary' }).split(' ');
+
+    for (const name of ['inline-flex', 'items-center', 'justify-center', 'gap-1.5', 'whitespace-nowrap', 'control-md']) {
+      expect(classes).toContain(name);
+    }
+  });
+
+  // triste
+  /* O botão só de ícone continua quadrado, e o link desligado não recebe clique. */
+  it('keeps the icon-only square and turns a disabled link off', () => {
+    const icon = actionButton({ variant: 'ghost', size: 'sm', isIconOnly: true }).split(' ');
+
+    expect(icon).toContain('control-icon-sm');
+    expect(icon).toContain('p-0');
+    expect(actionButton({ variant: 'primary' })).toContain('aria-disabled:pointer-events-none');
   });
 });
