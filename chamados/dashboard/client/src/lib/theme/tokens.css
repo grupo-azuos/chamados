@@ -647,7 +647,8 @@
    O véu da linha tem de acender como UMA superfície: a célula presa não pode ter camada própria que
    acende antes ou depois do resto. Por isso o véu dela é uma sombra interna (que, ao contrário de
    `background-image`, anima) com a MESMA duração e curva do `transition-colors` da linha, e acende
-   nos mesmos estados da linha: mouse em cima, menu da linha aberto e linha escolhida. */
+   nos mesmos estados da linha: mouse em cima, foco do teclado (a linha que abre), menu da linha
+   aberto e linha escolhida. */
 @utility table-sticky-end {
   position: sticky;
   right: 0;
@@ -658,6 +659,7 @@
   transition-timing-function: var(--default-transition-timing-function, cubic-bezier(0.4, 0, 0.2, 1));
 
   tr:hover > &,
+  tr:focus-visible > &,
   tr:has([aria-expanded='true']) > &,
   tr[data-state='selected'] > & {
     box-shadow: inset 0 0 0 100vmax var(--hover-veil);

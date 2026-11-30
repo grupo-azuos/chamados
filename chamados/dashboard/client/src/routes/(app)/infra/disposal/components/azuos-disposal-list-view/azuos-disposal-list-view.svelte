@@ -332,7 +332,8 @@
         </TableHeader>
         <TableBody>
           {#each data.computers as computer (computer.id)}
-            <TableRow class="align-top">
+            <!-- A linha inteira abre a máquina, como o card. -->
+            <TableRow class="align-top" onOpen={() => actions.onOpenMachine(computer)}>
               <!-- O nome numa linha só, cortado com "…" no teto da coluna (o inteiro no balão). -->
               <TableCell>
                 <span class="text-ink-900 block font-medium">
