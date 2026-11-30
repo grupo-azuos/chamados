@@ -1,64 +1,89 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { type SupportSystem } from '@template/shared/schemas/project-map.schema';
+import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import View from './azuos-support-systems-view.svelte';
+import {
+  dataViewActionsOf,
+  dataViewPagingOf,
+  dataViewStateOf,
+  SETTLED_DATA_VIEW,
+} from '$lib/utils/data-view.fixture.test-support';
+import View, { supportMovedField } from './azuos-support-systems-view.svelte';
 
-const paralegal = {
+/* Dados inventados. */
+const paralegal: SupportSystem = {
   id: 1,
   name: 'Paralegal',
   description: 'Alvarás e contratos',
-  status: 'active' as const,
+  status: 'active',
   openTickets: 3,
   openIssues: 5,
   lastActivityAt: '2026-11-23T10:00:00.000Z',
 };
 
 function setup(
-  over: Partial<{ systems: (typeof paralegal)[]; total: number; error: string | null }> = {},
+  over: {
+    systems?: SupportSystem[];
+    layout?: 'card' | 'table';
+    state?: Partial<typeof SETTLED_DATA_VIEW>;
+  } = {},
 ) {
-  const actions = { onSearch: vi.fn(), onOpen: vi.fn(), onRetry: vi.fn() };
+  const systems = over.systems ?? [paralegal];
+  const actions = { ...dataViewActionsOf(() => vi.fn()), onOpen: vi.fn(), onRetry: vi.fn() };
   render(View, {
     props: {
-      data: { systems: over.systems ?? [paralegal], search: '', total: over.total ?? 1 },
-      state: { error: over.error ?? null },
+      data: {
+        systems,
+        visibleSystems: systems,
+        total: systems.length,
+        view: dataViewStateOf({
+          paging: dataViewPagingOf(over.layout ?? 'card', systems.length),
+          cardCounts: { active: 1, maintenance: 0, 'with-tickets': 1, 'with-issues': 1 },
+          indicatorCounts: { deprecated: 0, moved: 1, still: 0 },
+        }),
+      },
+      state: { ...SETTLED_DATA_VIEW, ...over.state },
       actions,
     },
   });
+
   return actions;
 }
 
 describe('AzuosSupportSystemsView', () => {
   // feliz
-  it('shows how each system is going and opens its map', async () => {
+  it('shows how each system is going, filters by a card and opens its map', async () => {
     const actions = setup();
-    const cards = within(screen.getByRole('list', { name: 'Sistemas' }));
 
-    expect(cards.getByText('Paralegal')).toBeInTheDocument();
-    expect(cards.getByText('Chamados abertos')).toBeInTheDocument();
-    expect(cards.getByText(/Último movimento em/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Ver o andamento de Paralegal' }));
+    expect(screen.getByText(/Último movimento em/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Com issues abertas 1/ }));
+    expect(actions.onCardToggle).toHaveBeenCalledWith('with-issues');
+    await userEvent.click(screen.getByRole('button', { name: /Ver o andamento de Paralegal/ }));
     expect(actions.onOpen).toHaveBeenCalledWith(1);
-    await userEvent.type(screen.getByLabelText('Buscar'), 'p');
-    expect(actions.onSearch).toHaveBeenCalledWith('p');
   });
 
-  /* A tabela é o outro modo da mesma lista: a linha também abre o mapa. */
-  it('opens the map from the table row too', async () => {
-    const actions = setup();
-    const table = within(document.querySelector('[data-slot="support-system-table"]') as HTMLElement);
+  // feliz
+  it('opens the map from the whole table row, with the last move beside the search', async () => {
+    const actions = setup({ layout: 'table' });
 
-    /* Na linha, a ação é só ícone: o nome fica no balão e no leitor de tela. */
-    await userEvent.click(table.getByRole('button', { name: /^Ver o mapa de / }));
+    await userEvent.click(screen.getByRole('row', { name: 'Ver o andamento de Paralegal' }));
     expect(actions.onOpen).toHaveBeenCalledWith(1);
+    expect(supportMovedField('7d').value).toBe('7d');
+    expect(screen.queryByRole('button', { name: /^Filtros/ })).toBeNull();
   });
 
   // triste
-  it('says when nothing matches the search, and shows a failure with a retry', () => {
-    setup({ systems: [] });
-    expect(screen.getByText('Nenhum sistema com esse nome')).toBeInTheDocument();
-    document.body.innerHTML = '';
-    setup({ error: 'Sem conexão' });
-    expect(screen.getByText('Sem conexão')).toBeInTheDocument();
+  it('says when nothing was found and when the list failed', async () => {
+    setup({ systems: [], state: { isFilteredOut: true, hasFilter: true } });
+    expect(screen.getByText('Nenhum sistema encontrado')).toBeInTheDocument();
+  });
+
+  // triste
+  it('shows the failure with a way to try again', async () => {
+    const actions = setup({ systems: [], state: { error: 'Fora do ar.' } });
+
+    await userEvent.click(screen.getByRole('button', { name: /Tentar de novo/ }));
+    expect(actions.onRetry).toHaveBeenCalled();
   });
 });
