@@ -31,7 +31,7 @@ export const messagingSchema = pgSchema('messaging');
 /** Quem administra o sistema além do Admin Console: superadministradores e papéis internos. */
 export const accessSchema = pgSchema('access');
 
-/** O histórico do que se fez no sistema. */
+/** O histórico do que se fez no sistema e as notificações que ele mandou a cada pessoa. */
 export const auditSchema = pgSchema('audit');
 
 /** Os dashboards montados e os filtros salvos deles. */

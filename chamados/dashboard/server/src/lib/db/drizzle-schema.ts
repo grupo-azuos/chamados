@@ -7,6 +7,7 @@ import { computers } from './schema/computers.schema';
 import { computerResponsibleHistory } from './schema/computer-responsible-history.schema';
 import { dashboardBoards, savedFilters } from './schema/dashboard-boards.schema';
 import { history } from './schema/history.schema';
+import { notifications, notificationSettings } from './schema/notifications.schema';
 import { internalRoles } from './schema/internal-roles.schema';
 import { superAdmins } from './schema/super-admins.schema';
 import { inventoryItems } from './schema/inventory-items.schema';
@@ -102,6 +103,8 @@ export const drizzleSchema = {
   internalRoles,
   superAdmins,
   history,
+  notifications,
+  notificationSettings,
 };
 
 export type DrizzleSchema = typeof drizzleSchema;

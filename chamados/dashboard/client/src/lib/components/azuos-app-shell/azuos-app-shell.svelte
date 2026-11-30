@@ -21,6 +21,11 @@
 
   A tela vem em `children`. `data` traz os contadores do menu, quem está usando e os módulos
   que a pessoa atende; `ui.items` traz o menu.
+
+  O SININHO (`ui.notifications`) é sempre o item logo acima do perfil — no trilho, na barra de
+  uma coluna e, no celular (sem barra lateral), no topo do conteúdo. A casca só reserva o lugar:
+  quem desenha é o `azuos-notification-bell`, com o lugar (`placement`) que recebe. Sem ele, não
+  há sininho.
 -->
 <script lang="ts" module>
   import type { LucideIcon } from '@lucide/svelte';
@@ -31,6 +36,7 @@
   import type { AreaContext } from '$lib/hooks/use-area-context/use-area-context.svelte';
   import type { NavItem } from '$lib/navigation/navigation';
   import type { ContextRoles } from '@template/shared/schemas/user.schema';
+  import type { NotificationBellPlacement } from '$lib/components/azuos-notification-bell/azuos-notification-bell.svelte';
 
   export type AzuosAppShellProps = {
     children: Snippet;
@@ -48,7 +54,11 @@
       /** Os módulos que a pessoa atende. Dois ou mais desenham o formato de duas colunas. */
       areaOptions?: { value: AreaContext; label: string; icon?: LucideIcon }[];
     };
-    ui?: { items?: readonly NavItem[] };
+    ui?: {
+      items?: readonly NavItem[];
+      /** O sininho, desenhado no lugar que a casca reserva para ele (acima do perfil). */
+      notifications?: Snippet<[NotificationBellPlacement]>;
+    };
     state?: {
       isCollapsed?: boolean;
       activeKey?: string;
@@ -395,6 +405,11 @@
             {@render railHint(link.label, actionLink)}
           {/each}
 
+          <!-- O sininho é sempre o item logo acima do perfil. -->
+          {#if ui?.notifications}
+            {@render ui.notifications('rail')}
+          {/if}
+
           {@render railHint(userName, profileButton)}
 
           {#if actions?.onSignOut}
@@ -522,6 +537,10 @@
         {@render zuzuLedge()}
 
         <SidebarMenu class="gap-1">
+          <!-- O sininho é sempre o item logo acima do perfil. -->
+          {#if ui?.notifications}
+            <SidebarMenuItem>{@render ui.notifications('sidebar')}</SidebarMenuItem>
+          {/if}
           <SidebarMenuItem>
             <SidebarMenuButton
               size="lg"
@@ -577,6 +596,16 @@
     >
       <SidebarTrigger />
     </header>
+
+    <!-- No celular não há barra lateral: o sininho sobe para o topo do conteúdo, à direita. -->
+    {#if isMobile.current && ui?.notifications}
+      <div
+        data-slot="shell-mobile-notifications"
+        class="flex shrink-0 justify-end pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] md:hidden"
+      >
+        {@render ui.notifications('header')}
+      </div>
+    {/if}
 
     <!-- A MARGEM DO CONTEÚDO É DA CASCA, e não de cada tela. A caixa é quem rola; no celular,
          o fim do conteúdo desconta a barra de baixo. -->

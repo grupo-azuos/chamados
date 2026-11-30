@@ -107,6 +107,7 @@ import {
   type TicketNoticeOutcome,
   TicketWhatsappNotifierService,
 } from './ticket-whatsapp-notifier.service';
+import { TicketNotificationsService } from './ticket-notifications.service';
 import { TicketsRepository, type TicketWithComputer } from '../repository/tickets.repository';
 import { TasksService } from '../../tasks/service/tasks.service';
 
@@ -198,7 +199,24 @@ export class TicketsService {
     @Optional() private readonly computers?: TicketComputersRepository,
     @Optional() @Inject(BOARD_DRILL) private readonly drills?: BoardDrillResolver,
     @Optional() private readonly tasks?: TasksService,
+    @Optional() private readonly notices?: TicketNotificationsService,
   ) {}
+
+  /** O sininho de quem atende a área (e do responsável, se quem abriu já escolheu um). */
+  private async ringOpening(row: TicketRow): Promise<void> {
+    await this.notices?.opened(row);
+  }
+
+  /** O sininho do responsável novo — só quando a edição de fato trocou de pessoa. */
+  private async ringReassignment(
+    before: TicketRow,
+    after: TicketRow,
+    user: RequestUser,
+  ): Promise<void> {
+    if (!after.assigneeId || after.assigneeId === before.assigneeId) return;
+
+    await this.notices?.assigned(after, user.id);
+  }
 
   /** O chamado de Infraestrutura vira tarefa, e ela acompanha o chamado (`TasksService.syncTicket`). */
   private followTask(row: TicketRow): void {
@@ -573,6 +591,8 @@ export class TicketsService {
 
     await this.attachments.attach(row.id, input.attachments ?? [], null, 'requester');
 
+    await this.ringOpening(row);
+
     /* Chamado nasce sem área participante — só a original, escolhida por quem abriu. */
     if (row.area === 'sistema' && row.projectId && this.githubService) {
       this.githubService.syncTicketToIssueInBackground(
@@ -807,8 +827,9 @@ export class TicketsService {
       );
     }
 
-    /* O responsável trocado à mão chega à tarefa do chamado. */
+    /* O responsável trocado à mão chega à tarefa do chamado — e ao sininho dele. */
     this.followTask(row);
+    await this.ringReassignment(current, row, user);
 
     return this.toFullTicket(row, reach.participantAreas);
   }

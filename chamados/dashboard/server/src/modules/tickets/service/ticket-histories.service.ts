@@ -46,6 +46,7 @@ import { TICKET_NOT_FOUND, TicketAccessService, type TicketInReach } from './tic
 import { TicketAttachmentsService } from './ticket-attachments.service';
 import { TicketPeopleService } from './ticket-people.service';
 import { TicketStockItemsService } from './ticket-stock-items.service';
+import { TicketNotificationsService } from './ticket-notifications.service';
 import { TicketWhatsappNotifierService } from './ticket-whatsapp-notifier.service';
 
 /**
@@ -67,6 +68,7 @@ export class TicketHistoriesService {
     @Optional() private readonly tickets?: TicketsRepository,
     @Optional() private readonly stockItems?: TicketStockItemsService,
     @Optional() private readonly tasks?: TasksService,
+    @Optional() private readonly notices?: TicketNotificationsService,
   ) {}
 
   /**
@@ -148,6 +150,8 @@ export class TicketHistoriesService {
     this.mirrorToIssue(reach.ticket, entry, user.name);
     this.followTask(ticketId);
     await this.notify(reach.ticket, row, user, notifyUserIds);
+    /* O sininho de quem é do chamado, além do WhatsApp que o autor escolheu acima. */
+    await this.notices?.progressed(reach.ticket, row, user.id);
 
     return toTicketHistory(row, saved);
   }
@@ -190,6 +194,8 @@ export class TicketHistoriesService {
       this.settlementOf(ticket, historyEntry, author),
     );
     this.followTask(ticketId);
+    /* Fechado ou reaberto pelo GitHub também chega ao sininho de quem é do chamado. */
+    await this.notices?.progressed(ticket, row, author.id ?? null);
 
     return toTicketHistory(row);
   }
@@ -241,6 +247,7 @@ export class TicketHistoriesService {
     this.mirrorToIssue(ticket, entry, user.name);
     this.followTask(ticketId);
     await this.notify(ticket, row, user, notifyUserIds);
+    await this.notices?.progressed(ticket, row, user.id);
 
     return toPublicTicketHistory(toTicketHistory(row, saved));
   }

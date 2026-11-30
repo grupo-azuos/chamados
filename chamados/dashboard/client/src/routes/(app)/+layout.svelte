@@ -1,11 +1,17 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { type Snippet, untrack } from 'svelte';
 
   import { page } from '$app/state';
   import AppShell from '$lib/components/azuos-app-shell/azuos-app-shell.svelte';
+  import NotificationBell, {
+    type NotificationBellPlacement,
+  } from '$lib/components/azuos-notification-bell/azuos-notification-bell.svelte';
+  import NotificationDialog from '$lib/components/azuos-notification-dialog/azuos-notification-dialog.svelte';
+  import Toaster from '$lib/components/azuos-toaster/azuos-toaster.svelte';
   import { useAppShellModel } from '$lib/hooks/use-app-shell/use-app-shell.svelte';
   import { useAreaContextModel } from '$lib/hooks/use-area-context/use-area-context.svelte';
   import { useNavigationStackRecorder } from '$lib/hooks/use-navigation-stack/use-navigation-stack.svelte';
+  import { useNotificationCenterModel } from '$lib/hooks/use-notification-center/use-notification-center.svelte';
   import { usePeopleDirectoryLoader } from '$lib/hooks/use-people-directory/use-people-directory.svelte';
   import { contextOfPath, NAV_ITEMS_BY_CONTEXT } from '$lib/navigation/navigation';
   import type { LayoutData } from './$types';
@@ -49,14 +55,42 @@
       return NAV_ITEMS_BY_CONTEXT[context];
     },
   });
+
+  /* O sininho da pessoa, o diálogo de entrada, o aviso flutuante e o tempo real: montados aqui,
+     uma vez, como a casca — trocar de módulo não os relê nem reabre a conexão. */
+  const notifications = useNotificationCenterModel({
+    userId: untrack(() => data.user.id),
+    historyHref: '/profile?notifications=all#profile-notifications',
+  });
 </script>
+
+{#snippet bell(placement: NotificationBellPlacement)}
+  <NotificationBell
+    data={notifications.data}
+    ui={{ placement }}
+    state={notifications.state}
+    actions={notifications.actions}
+  />
+{/snippet}
 
 <AppShell
   initialSidebarOpen={data.sidebarOpen}
   data={shell.data}
-  ui={shell.ui}
+  ui={{ ...shell.ui, notifications: bell }}
   state={shell.state}
   actions={shell.actions}
 >
   {@render children()}
+
+  <NotificationDialog
+    data={{ items: notifications.data.dialogItems }}
+    state={{ isOpen: notifications.state.isDialogOpen }}
+    actions={{
+      onOpen: notifications.actions.onOpen,
+      onMarkRead: notifications.actions.onMarkRead,
+      onClose: notifications.actions.onCloseDialog,
+    }}
+  />
+  <!-- Os avisos de rodapé (e o aviso de notificação nova) do painel inteiro. -->
+  <Toaster />
 </AppShell>

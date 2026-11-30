@@ -32,6 +32,8 @@ import { RolesModule } from '../roles/roles.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { TicketAssigneesService } from './service/ticket-assignees.service';
 import { TicketWhatsappNotifierService } from './service/ticket-whatsapp-notifier.service';
+import { TicketNotificationsService } from './service/ticket-notifications.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { SoftwareProjectsModule } from '../software-projects/software-projects.module';
 
 /**
@@ -39,8 +41,16 @@ import { SoftwareProjectsModule } from '../software-projects/software-projects.m
  * Módulo novo precisa ser registrado em `app.module.ts`.
  */
 @Module({
-  /* `AuthModule` dá o diretório de usuários, de onde sai quem pode ser responsável. */
-  imports: [SoftwareProjectsModule, AuthModule, RolesModule, WhatsappModule, TasksModule],
+  /* `AuthModule` dá o diretório de usuários, de onde sai quem pode ser responsável;
+     `NotificationsModule`, o sininho de quem é do chamado. */
+  imports: [
+    SoftwareProjectsModule,
+    AuthModule,
+    RolesModule,
+    WhatsappModule,
+    TasksModule,
+    NotificationsModule,
+  ],
   controllers: [
     TicketServiceOrdersController,
     TicketsController,
@@ -61,6 +71,7 @@ import { SoftwareProjectsModule } from '../software-projects/software-projects.m
     TicketHistoriesRepository,
     TicketAssigneesService,
     TicketWhatsappNotifierService,
+    TicketNotificationsService,
     TicketPeopleService,
     TicketWatchersRepository,
     TicketRelationsService,

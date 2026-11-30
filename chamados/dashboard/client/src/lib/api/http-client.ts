@@ -11,6 +11,14 @@ import { type ApiErrorBody } from './api-error.type';
  */
 const BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
+/**
+ * O endereço completo de uma rota da API, para quem não passa pelo `fetch` daqui — o
+ * `EventSource` do tempo real abre a conexão sozinho e precisa do endereço pronto.
+ */
+export function apiUrl(path: string): string {
+  return `${BASE_URL}${path}`;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly details: { field: string; message: string }[];
