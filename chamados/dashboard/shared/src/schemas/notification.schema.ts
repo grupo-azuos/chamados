@@ -5,24 +5,29 @@ import { paginatedSchema, paginationQuerySchema } from './pagination.schema';
 import { type UserRole } from './user.schema';
 
 /**
- * AS NOTIFICAÇÕES DE QUEM USA O SISTEMA — o sininho da casca (no painel e na Central) e o
- * "O que notificar" do perfil. É o padrão dos sistemas do Grupo Azuos, o mesmo do Paralegal.
+ * AS NOTIFICAÇÕES DE QUEM USA O SISTEMA — o sininho da casca (no painel e na Central), o diálogo
+ * ao entrar, o aviso flutuante em tempo real e o histórico no perfil. É o padrão dos sistemas do
+ * Grupo Azuos, o mesmo do Paralegal.
  *
  * Cada notificação nasce de um ASSUNTO (`topic`) com um NÍVEL (`severity`). O nível decide o
- * desenho (cor e ícone) e a ordem de atenção no sininho:
+ * desenho e as regras de leitura:
  *
- * - `urgent` — o que não pode esperar; vem primeiro, em vermelho.
- * - `important` — pede atenção hoje (um chamado novo, um chamado que virou seu).
- * - `normal` — para acompanhar (a situação mudou, alguém respondeu).
- * - `info` — novidade (versão nova, chamado concluído).
+ * - `urgent` — abre no diálogo de entrada e só sai depois de lida: o botão "Li e entendi" espera
+ *   `URGENT_READ_SECONDS`, e Esc não fecha. O aviso flutuante dela fica mais tempo.
+ * - `important` — abre no diálogo de entrada; Esc e X fecham (e marcam como lidas).
+ * - `normal` — fica no sininho e chega como aviso flutuante; não interrompe ninguém.
+ * - `info` — novidade (versão nova, chamado concluído): sininho, aviso e histórico.
  *
- * Nada se apaga: lida, a notificação sai do número do sininho e continua guardada.
+ * Nada se apaga: lida, a notificação sai do destaque e continua no histórico.
  */
 export const NOTIFICATION_SEVERITIES = ['urgent', 'important', 'normal', 'info'] as const;
 
 export const notificationSeveritySchema = z.enum(NOTIFICATION_SEVERITIES);
 
 export type NotificationSeverity = z.infer<typeof notificationSeveritySchema>;
+
+/** Quanto tempo a urgente fica na frente da pessoa antes de liberar o "Li e entendi". */
+export const URGENT_READ_SECONDS = 10;
 
 /**
  * OS ASSUNTOS, com o nível padrão — a lista de `notification-catalog.ts`, a MESMA que o
