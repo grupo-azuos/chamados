@@ -80,7 +80,7 @@ export type OpenTicketModel = {
     systemProjects: { value: string; label: string }[];
     /** Os tipos de problema da área escolhida, com os cadastrados na hora. */
     problemTypes: { value: string; label: string }[];
-    /** Os departamentos do RH e, depois da linha, os daqui. */
+    /** Somente os departamentos cadastrados no RH. */
     departmentOptions: DepartmentChoice[];
     /** Quem atende a área escolhida — as opções de "com quem você quer falar". */
     assignees: { value: string; label: string }[];
@@ -130,7 +130,7 @@ const EMPTY_VALUES: TicketFormValues = {
      contrato só aceita as três áreas de verdade — o envio nunca sai daqui sem a pessoa ter
      clicado um card, e aí o valor já é um dos três. */
   area: '' as TicketFormValues['area'],
-  department: 'analyze',
+  department: '',
   problemType: 'network',
   anydeskId: '',
   priority: 'medium',
@@ -298,7 +298,11 @@ export function useOpenTicketModel(): OpenTicketModel {
       .catch(() => []);
   void Promise.all([ticketsApi.requesterDefaults(), accountProfile(), knownDepartments()])
     .then(([defaults, account, names]) => {
-      requester = withAccountProfile(defaults, account, names);
+      requester = withAccountProfile(
+        { ...defaults, department: departmentFromText(defaults.department, names) },
+        account,
+        names,
+      );
       applyRequester(requester);
     })
     .catch(() => undefined);
@@ -339,9 +343,13 @@ export function useOpenTicketModel(): OpenTicketModel {
       })
       .then((options) => {
         /* Os cadastrados nesta tela entram de novo: a lista pode chegar DEPOIS do cadastro. */
-        if (isCurrent) problemTypes = registeredTypes
-          .filter((registered) => registered.area === area)
-          .reduce((list, registered) => withRegisteredProblemType(list, registered.option), options);
+        if (isCurrent)
+          problemTypes = registeredTypes
+            .filter((registered) => registered.area === area)
+            .reduce(
+              (list, registered) => withRegisteredProblemType(list, registered.option),
+              options,
+            );
       })
       .catch(() => undefined);
 
