@@ -684,6 +684,10 @@
   gap: 0.75rem;
   grid-template-columns: repeat(auto-fill, minmax(max(15rem, calc((100% - 3 * 0.75rem) / 4)), 1fr));
 
+  /* Todos os cartões de uma fileira com a MESMA altura, alinhados no topo: a grade estica cada
+     item até a altura do maior (o padrão da grade, escrito aqui para ninguém trocar por `start`). */
+  align-items: stretch;
+
   & > * {
     min-width: 0;
   }
@@ -701,6 +705,15 @@
 
   & > :not(.col-span-full) > :last-child {
     margin-top: auto;
+  }
+
+  /* O CARTÃO EMBRULHADO (num `li` da lista, num `div`) ocupa a altura toda do item. Sem isto, ele
+     era o último filho do item e ganhava o `margin-top: auto` de cima: o cartão mais curto descia
+     e ficava deslocado dos vizinhos, em vez de ter a mesma altura e o rodapé colado embaixo. */
+  & > :not(.col-span-full):not([data-slot='azuos-card-surface']) > [data-slot='azuos-card-surface'] {
+    flex: 1 1 auto;
+    width: 100%;
+    margin-top: 0;
   }
 
   /* `margin-top: auto` toma o lugar do respiro que o rodapé tinha (`mt-3`). Nos cartões sem
