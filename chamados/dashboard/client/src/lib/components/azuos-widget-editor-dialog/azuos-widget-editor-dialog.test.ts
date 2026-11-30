@@ -75,6 +75,13 @@ describe('AzuosWidgetEditorDialog', () => {
     expect(screen.getByRole('complementary', { name: 'Opções do gráfico' })).toContainElement(screen.getByLabelText(/Título/));
   });
 
+  // feliz
+  it('offers the calendar view selector on calendar and agenda widgets', () => {
+    renderEditor({ ...WIDGET, kind: 'calendar', calendarView: 'month' });
+
+    expect(screen.getByRole('combobox', { name: 'Visão em que o calendário abre' })).toHaveTextContent('Mês');
+  });
+
   // triste
   it('does not offer "only mine" on a source without a person', () => {
     renderEditor({ ...WIDGET, source: 'maintenanceSchedules', groupBy: 'machine' });
