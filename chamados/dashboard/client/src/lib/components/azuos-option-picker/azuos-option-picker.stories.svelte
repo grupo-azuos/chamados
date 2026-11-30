@@ -167,3 +167,23 @@
 
 <!-- Seletor de pessoa: a foto (ou as iniciais) vem antes do nome, no botão e em cada linha. -->
 <Story name="WithPeople" args={{ ...baseArgs, data: { value: 'ana', options: manyPeople }, ui: { ariaLabel: 'Responsável' } }} template={inBox} />
+
+<!-- Caso limite: o filtro de contexto numa caixa estreita. As pastilhas ficam numa linha só (as
+     bolinhas não descem para uma segunda linha); o que não cabe rola por dentro, e a seta da
+     ponta avisa que há mais. -->
+<Story
+  name="ContextsOnOneLine"
+  args={{
+    data: {
+      value: '',
+      options: [
+        { value: 'infra', label: 'Infraestrutura', tone: 'info' as const },
+        { value: 'system', label: 'Sistema', tone: 'brand' as const },
+        { value: 'maintenance', label: 'Manutenção', tone: 'warning' as const },
+      ],
+    },
+    ui: { ariaLabel: 'Filtrar por contexto', allLabel: 'Todos os contextos' },
+    actions: { onChange: fn() },
+  }}
+  template={inBox}
+/>

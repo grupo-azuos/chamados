@@ -629,6 +629,11 @@ export class TicketsService {
     return (await this.assignees?.listStaff()) ?? [];
   }
 
+  /** Quem tem acesso ao módulo `area` (ou a algum), com a foto — a equipe da tarefa. */
+  async listTeamOptions(area?: TicketArea): Promise<TicketAssigneeOption[]> {
+    return (await this.assignees?.listModuleMembers(area)) ?? [];
+  }
+
   /** Todas as pessoas do admin-console com a foto — de onde o rosto de qualquer tela a tira. */
   async listPeopleDirectory(): Promise<TicketPerson[]> {
     return (await this.people?.directoryWithPhotos()) ?? [];

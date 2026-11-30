@@ -46,6 +46,9 @@ export const TASK_VIEW_LABELS: Record<TaskView, string> = {
 export const TASKS_PAGE_SIZE = 15;
 export const TASKS_QUERY_KEY = ['tasks'] as const;
 
+/** A equipe de um módulo (o "Responsável" das tarefas), por área. */
+export const TEAM_OPTIONS_QUERY_KEY = ['tickets', 'team-options'] as const;
+
 export type TaskListFilter = {
   search: string;
   /** Uma situação fixa (`open`) ou uma própria (`stage:4`); vazio é todas. */
@@ -263,11 +266,13 @@ export function useTaskListModel(area: RoleContext): TaskListModel {
     ),
   );
 
+  /* O "Responsável", os "Participantes" e o filtro de responsável: quem tem acesso ao módulo
+     destas tarefas — não o diretório inteiro do admin-console. */
   const people = mirrorStore(
     createQuery(
       writable({
-        queryKey: ['tickets', 'people-options'],
-        queryFn: () => ticketsApi.peopleOptions(),
+        queryKey: [...TEAM_OPTIONS_QUERY_KEY, area],
+        queryFn: () => ticketsApi.teamOptions(area),
         staleTime: 5 * 60_000,
       }),
     ),

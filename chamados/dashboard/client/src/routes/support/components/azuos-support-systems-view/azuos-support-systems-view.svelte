@@ -160,7 +160,8 @@
         </TableHeader>
         <TableBody>
           {#each data.systems as system (system.id)}
-            <TableRow class="align-top">
+            <!-- A linha inteira abre o andamento do sistema, como o card. -->
+            <TableRow class="align-top" onOpen={() => actions.onOpen(system.id)}>
               <TableCell>
                 <!-- Nome e descrição numa linha cada, cortados com "…" no teto da coluna. -->
                 <span class="text-foreground block font-medium">

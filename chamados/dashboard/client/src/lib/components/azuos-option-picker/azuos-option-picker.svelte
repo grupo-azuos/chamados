@@ -80,8 +80,8 @@
   /**
    * Até quantas opções o controle é uma fileira de pastilhas; acima disso vira a lista que abre.
    *
-   * Em FILTRO a barra tem a largura da tela e as pastilhas podem quebrar linha: seis ainda se
-   * leem de relance. Em FORMULÁRIO (dentro de um diálogo) a largura é a de um campo, e pastilha
+   * Em FILTRO a barra tem a largura da tela e seis pastilhas ainda se leem de relance, numa linha
+   * só; o que não couber rola por dentro, com a seta discreta na ponta. Em FORMULÁRIO (dentro de um diálogo) a largura é a de um campo, e pastilha
    * só serve enquanto cabe em UMA linha — com mais de três, elas quebram em duas ou três
    * fileiras e o campo passa a ocupar mais altura do que todos os outros juntos. Ali a lista
    * que abre escala para qualquer quantidade, e ainda tem busca.
@@ -93,10 +93,12 @@
    *
    * A altura de campo é a do trilho inteiro (40px, com a borda e o respiro dele), não a de cada
    * pastilha: com a pastilha em 32px o trilho somava 42px e ficava mais alto que o seletor ao
-   * lado. `min-h`, e não `h`: no celular as opções quebram em mais de uma linha.
+   * lado.
    *
    * `layout` é onde o controle mora. Em FILTRO as pastilhas seguem em fileira, cada uma do
-   * tamanho do próprio texto, e quebram linha em vez de rolar para o lado. Em FORMULÁRIO são
+   * tamanho do próprio texto, SEMPRE NUMA LINHA: quebrar em duas, com as bolinhas soltas na
+   * segunda, parecia outro controle ("Todos os contextos · Infraestrutura · …"). O que não cabe
+   * rola por dentro, sem a barra nativa, e a seta da ponta (`AzuosOverflowArrows`) diz que há mais. Em FORMULÁRIO são
    * no máximo três (ver `PILL_MAX_OPTIONS`) e dividem a largura do campo em colunas iguais,
    * numa linha só.
    */
@@ -104,7 +106,8 @@
     base: 'bg-muted min-h-(--control-lg) max-w-full min-w-0 items-stretch gap-1 rounded-full p-1',
     variants: {
       layout: {
-        filter: 'inline-flex flex-wrap',
+        filter:
+          'inline-flex flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         /* Deitadas lado a lado, cada pastilha cresce pelo tamanho do texto: a mais longa ganha
            mais espaço, em vez de três colunas iguais que cortavam a maior. */
         form: 'flex w-full',
@@ -119,7 +122,8 @@
     base: 'inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-60',
     variants: {
       layout: {
-        filter: '',
+        /* A pastilha não encolhe: numa linha só, ela cortaria o texto em vez de rolar. */
+        filter: 'shrink-0',
         /* Na grade a pastilha centra o texto e preenche o trilho, que tem os 40px. */
         form: 'flex-auto justify-center px-2.5',
       },
@@ -169,7 +173,9 @@
   import SearchIcon from '@lucide/svelte/icons/search';
 
   import { Popover, PopoverTrigger } from '$lib/components/ui/popover';
+  import OverflowArrows from '$lib/components/azuos-overflow-arrows/azuos-overflow-arrows.svelte';
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
+  import { HorizontalOverflow } from '$lib/hooks/use-horizontal-overflow/use-horizontal-overflow.svelte';
   import PopoverContent from '$lib/components/azuos-search-popover-content/azuos-search-popover-content.svelte';
   import * as Tooltip from '$lib/components/azuos-tooltip/azuos-tooltip';
   import { cn } from '$lib/utils/cn';
@@ -178,6 +184,8 @@
 
   const isMobile = new MediaQuery('(max-width: 639px)');
   let isOpen = $state(false);
+  /* O que sobra de cada lado da fileira de pastilhas: acende as setas das pontas. */
+  const overflow = new HorizontalOverflow();
   let query = $state('');
   const fieldId = $props.id();
   const errorId = `${fieldId}-error`;
@@ -243,7 +251,9 @@
   <!-- Grupo de botões num TRILHO só — uma pastilha ativa "flutuando" dentro de uma tira com
      fundo próprio, em vez de cada opção ser um botão bordado e solto. É o que faz ler como
      UM controle com vários estados, não uma fileira de botões separados. -->
+  <div class={cn('relative max-w-full min-w-0', layout === 'form' ? 'flex w-full' : 'inline-flex')}>
   <div
+    {@attach overflow.attach}
     class={cn(optionTrack({ layout }), ui?.className)}
     role="group"
     aria-label={ui?.ariaLabel}
@@ -269,6 +279,11 @@
         <span class="min-w-0 truncate">{option.label}</span>
       </button>
     {/each}
+  </div>
+  <OverflowArrows
+    state={{ canScrollStart: overflow.canScrollStart, canScrollEnd: overflow.canScrollEnd }}
+    actions={{ onStep: overflow.step }}
+  />
   </div>
 {:else}
   <Popover bind:open={isOpen}>

@@ -138,6 +138,13 @@ describe('useMaintenanceFormModel', () => {
     await waitFor(() => expect(model.data.machines).toHaveLength(2));
     expect(model.data.machines[0]?.label).toBe('Contábil — mesa do fechamento (CONTABIL-03)');
     expect(model.data.machines[1]?.label).toBe('RECEPCAO-01');
+    /* O diálogo de busca mostra o nome, o código da etiqueta e o departamento de cada uma. */
+    expect(model.data.machines[0]).toMatchObject({
+      name: 'Contábil — mesa do fechamento',
+      code: 'CONTABIL-03',
+      department: 'Contábil',
+    });
+    expect(model.data.machines[1]).toMatchObject({ name: 'RECEPCAO-01', code: 'RECEPCAO-01' });
   });
 
   it('starts on the machine the reminder pointed at', () => {

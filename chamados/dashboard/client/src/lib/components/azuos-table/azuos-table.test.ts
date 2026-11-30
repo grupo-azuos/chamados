@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import tokensCss from '$lib/theme/tokens.css?raw';
 
 import Harness from './azuos-table-harness.test.svelte';
 
@@ -77,6 +78,39 @@ describe('AzuosTable', () => {
   });
 
   // feliz
+  /* A linha acende como UMA superfície: o véu é o mesmo no mouse, no menu aberto e na linha
+     escolhida, e a célula presa acende nesses mesmos estados, com a mesma duração da linha. */
+  it('lights the sticky actions cell together with the row, with the same veil', () => {
+    render(Harness);
+
+    const row = screen.getByRole('button', { name: 'Mais ações' }).closest('tr');
+    expect(row?.className).toContain('hover:bg-hover-veil');
+    expect(row?.className).toContain('has-aria-expanded:bg-hover-veil');
+    expect(row?.className).toContain('data-[state=selected]:bg-hover-veil');
+    expect(row?.className).toContain('transition-colors');
+
+    const sticky = tokensCss.slice(tokensCss.indexOf('@utility table-sticky-end'));
+    const rule = sticky.slice(0, sticky.indexOf('\n}\n'));
+    expect(rule).toContain('transition-property: box-shadow');
+    expect(rule).toContain('var(--default-transition-duration');
+    expect(rule).toContain("tr[data-state='selected'] > &");
+    expect(rule).toContain("tr:has([aria-expanded='true']) > &");
+  });
+
+  // triste
+  /* Uma segunda camada de fundo (`background-image`) não anima: acendia de uma vez, fora do tempo
+     da linha. Ela não pode voltar, nem o cinza próprio do shadcn na linha. */
+  it('draws no second background layer on the sticky cell, nor the shadcn grey on the row', () => {
+    render(Harness);
+
+    const row = screen.getByRole('button', { name: 'Mais ações' }).closest('tr');
+    expect(row?.className).not.toContain('bg-muted');
+    const sticky = tokensCss.slice(tokensCss.indexOf('@utility table-sticky-end'));
+    const rule = sticky.slice(0, sticky.indexOf('\n}\n'));
+    expect(rule).not.toContain('background-image');
+  });
+
+  // feliz
   it('cuts long cell text in one line, with the column ceiling', () => {
     const { container } = render(Harness);
 
@@ -98,5 +132,43 @@ describe('AzuosTable', () => {
 
     const head = screen.getByRole('columnheader', { name: 'Peça' });
     expect(head.className).not.toContain('uppercase');
+  });
+
+  // feliz
+  /* A linha que abre: o clique em qualquer célula abre o registro, e no teclado ela entra no Tab
+     e abre com Enter ou Espaço. */
+  it('opens the record from any cell and from the keyboard', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    render(Harness, { props: { onOpen } });
+
+    const row = screen.getByText('Fonte 500 W').closest('tr')!;
+    expect(row).toHaveAttribute('tabindex', '0');
+    expect(row.className).toContain('cursor-pointer');
+    await user.click(screen.getByText('Fonte 500 W'));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    row.focus();
+    await user.keyboard('{Enter}');
+    await user.keyboard(' ');
+    expect(onOpen).toHaveBeenCalledTimes(3);
+  });
+
+  // triste
+  /* O que tem ação própria dentro da linha faz só a sua ação: o botão da célula, o da coluna de
+     ações e o Enter num botão de dentro não abrem o registro junto. A linha sem `onOpen` não entra
+     no Tab. */
+  it('does not open from a button inside the row, and a plain row stays out of the Tab order', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    render(Harness, { props: { onOpen } });
+
+    await user.click(screen.getByRole('button', { name: 'Ver extrato' }));
+    await user.click(screen.getByRole('button', { name: 'Ações da fonte' }));
+    screen.getByRole('button', { name: 'Ver extrato' }).focus();
+    await user.keyboard('{Enter}');
+
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.getByText('Memória 8 GB').closest('tr')).not.toHaveAttribute('tabindex');
   });
 });

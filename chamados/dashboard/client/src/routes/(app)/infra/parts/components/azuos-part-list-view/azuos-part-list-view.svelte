@@ -443,7 +443,8 @@
         </TableHeader>
         <TableBody>
           {#each data.parts as part (part.id)}
-            <TableRow class="align-top">
+            <!-- A linha inteira abre o extrato da peça, como o card. -->
+            <TableRow class="align-top" onOpen={() => actions.onOpenLedger(part)}>
               <!-- O nome numa linha só, cortado com "…" no teto da coluna (o texto inteiro no balão):
                    quebrado em três linhas, ele espremia a tabela enquanto sobrava espaço ao lado. -->
               <TableCell style="white-space: normal;">

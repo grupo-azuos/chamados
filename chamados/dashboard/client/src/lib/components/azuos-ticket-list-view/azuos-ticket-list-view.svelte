@@ -560,7 +560,8 @@
             </TableHeader>
             <TableBody>
               {#each data.tickets as ticket (ticket.id)}
-                <TableRow>
+                <!-- A linha inteira abre o chamado (clique e teclado), não só o ícone da direita. -->
+                <TableRow onOpen={() => actions.onAnswer(ticket)}>
                   <TableCell class="text-ink-900 font-mono text-xs font-semibold whitespace-nowrap">
                     {ticket.protocol}
                   </TableCell>

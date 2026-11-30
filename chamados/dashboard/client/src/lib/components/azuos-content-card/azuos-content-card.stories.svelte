@@ -180,3 +180,43 @@
     actions,
   }}
 />
+
+<!-- Caso limite: na grade, um nome curto, um muito comprido e um registro sem código nem linha de
+     apoio. Os três têm a mesma largura e a MESMA altura, alinhados no topo, e as partes ficam no
+     mesmo lugar: o comprido corta em duas linhas com "…" (o inteiro no balão) e não empurra para
+     baixo a caixinha "Na prateleira" nem o rodapé. O último vem embrulhado num `li`, como numa
+     lista, e ocupa o item inteiro do mesmo jeito. -->
+<Story name="GradeComNomesDeTamanhosDiferentes" asChild>
+  <ul class="card-grid max-w-[60rem]" aria-label="Itens do depósito">
+    {#each [
+      { id: 'a', title: 'Mouse', code: 'DEP-0001', meta: 'Periférico · Copa' },
+      {
+        id: 'b',
+        title: 'Monitor ultra largo curvo de 34 polegadas com suporte articulado e hub USB-C integrado',
+        code: 'DEP-0002',
+        meta: 'Monitor · Sala de reunião do segundo andar, ao lado da recepção',
+      },
+      { id: 'c', title: 'Teclado', code: null, meta: null },
+    ] as item (item.id)}
+      <li>
+        <ContentCard
+          data={{
+            label: `Abrir ${item.title}`,
+            title: item.title,
+            code: item.code,
+            meta: item.meta,
+            status: { label: 'Com estoque', tone: 'success' },
+            metrics: [
+              { key: 'shelf', label: 'Na prateleira', value: '3', tone: 'success' },
+              { key: 'use', label: 'Em uso', value: '1', tone: 'blue' },
+            ],
+            footer: { title: 'Atualizado em 12/11/2026' },
+            openLabel: 'Abrir',
+          }}
+          ui={{ icon: Armchair, iconTone: 'blue' }}
+          {actions}
+        />
+      </li>
+    {/each}
+  </ul>
+</Story>

@@ -102,6 +102,18 @@
   }
 </script>
 
+{#snippet personField(field: FilterPanelField)}
+  <PersonPickerField
+    data={{
+      value: field.value,
+      people: field.people ?? [],
+      leading: [{ value: '', label: field.allLabel }, ...field.options],
+    }}
+    ui={{ ariaLabel: field.ariaLabel, placeholder: field.allLabel, className: 'w-full' }}
+    actions={{ onChange: (value: string) => actions.onFieldChange(field.key, value) }}
+  />
+{/snippet}
+
 {#snippet primary()}
   <InputGroup
     data={{
@@ -120,17 +132,24 @@
   {#if data.primary}
     {@const field = data.primary}
     <FilterField data={{ label: field.label }} ui={{ className: 'sm:w-full' }}>
-      <OptionPicker
-        data={{ value: field.value, options: field.options }}
-        ui={{
-          ariaLabel: field.ariaLabel,
-          allLabel: field.allLabel,
-          mode: 'combobox',
-          fullWidth: true,
-          searchPlaceholder: field.searchPlaceholder ?? 'Buscar…',
-        }}
-        actions={{ onChange: (value: string) => actions.onFieldChange(field.key, value) }}
-      />
+      <!-- O filtro de PESSOA à vista é o campo de pessoa, com a foto: desenhado como lista comum,
+           ele lia só `options` (vazio num filtro de pessoa) e abria só com "Todos os
+           responsáveis", sem ninguém para escolher. -->
+      {#if field.control === 'person'}
+        {@render personField(field)}
+      {:else}
+        <OptionPicker
+          data={{ value: field.value, options: field.options }}
+          ui={{
+            ariaLabel: field.ariaLabel,
+            allLabel: field.allLabel,
+            mode: 'combobox',
+            fullWidth: true,
+            searchPlaceholder: field.searchPlaceholder ?? 'Buscar…',
+          }}
+          actions={{ onChange: (value: string) => actions.onFieldChange(field.key, value) }}
+        />
+      {/if}
     </FilterField>
   {/if}
 {/snippet}
@@ -151,15 +170,7 @@
         ui={{ className: fillsCell(field) ? 'sm:w-full' : 'items-start sm:w-full' }}
       >
         {#if field.control === 'person'}
-          <PersonPickerField
-            data={{
-              value: field.value,
-              people: field.people ?? [],
-              leading: [{ value: '', label: field.allLabel }, ...field.options],
-            }}
-            ui={{ ariaLabel: field.ariaLabel, placeholder: field.allLabel, className: 'w-full' }}
-            actions={{ onChange: (value: string) => actions.onFieldChange(field.key, value) }}
-          />
+          {@render personField(field)}
         {:else}
           <OptionPicker
             data={{ value: field.value, options: field.options }}

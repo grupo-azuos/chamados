@@ -5,7 +5,9 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { fn } from 'storybook/test';
 
-  import ActionButton from './azuos-action-button.svelte';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
+
+  import ActionButton, { actionButton } from './azuos-action-button.svelte';
 
   const { Story } = defineMeta({
     title: 'Components/AzuosActionButton',
@@ -82,4 +84,16 @@
       />
     </div>
   {/snippet}
+</Story>
+
+<!-- Caso limite: um LINK com o desenho do botão ("Abrir o chamado", no cabeçalho da tarefa). O
+     ícone fica ao lado do texto, no meio da pílula, e o texto não vaza — igual ao botão de verdade
+     ao lado. -->
+<Story name="LinkWithButtonLook" asChild>
+  <div class="flex flex-wrap gap-2">
+    <a href="#chamado" class={actionButton({ variant: 'primary' })}>
+      <ExternalLink aria-hidden="true" /> Abrir o chamado
+    </a>
+    <ActionButton data={{ label: 'Editar' }} ui={{ variant: 'secondary' }} />
+  </div>
 </Story>

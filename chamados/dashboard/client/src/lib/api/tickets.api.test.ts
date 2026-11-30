@@ -161,6 +161,8 @@ describe('ticketsApi', () => {
       [() => ticketsApi.removeAttachment(1, 2), '/tickets/1/attachments/2', { method: 'DELETE' }],
       [() => ticketsApi.histories(1), '/tickets/1/histories', undefined],
       [() => ticketsApi.peopleOptions(), '/tickets/people-options', undefined],
+      [() => ticketsApi.teamOptions('infra'), '/tickets/team-options?area=infra', undefined],
+      [() => ticketsApi.teamOptions(), '/tickets/team-options', undefined],
       [() => ticketsApi.people(1), '/tickets/1/people', undefined],
       [() => ticketsApi.updateWatchers(1, ['u']), '/tickets/1/watchers', { method: 'PUT', body: { userIds: ['u'] } }],
       [() => ticketsApi.relations(1), '/tickets/1/relations', undefined],
