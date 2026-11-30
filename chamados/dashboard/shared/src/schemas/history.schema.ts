@@ -140,6 +140,16 @@ export const HISTORY_FIELD_LABELS: Record<string, string> = {
   contactPhone: 'Telefone',
   notifyWhatsapp: 'Avisar no WhatsApp',
   anydeskId: 'AnyDesk',
+  githubAction: 'Ação no GitHub',
+  repositoryName: 'Repositório',
+  githubNumber: 'Número no GitHub',
+  githubUrl: 'Link no GitHub',
+  sourceBranch: 'Branch de origem',
+  targetBranch: 'Branch de destino',
+  commitCount: 'Commits recebidos',
+  widgets: 'Blocos do painel',
+  layout: 'Organização do painel',
+  filters: 'Filtros do painel',
 };
 
 export function historyFieldLabel(field: string): string {
