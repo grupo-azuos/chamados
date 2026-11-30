@@ -146,4 +146,49 @@ describe('AzuosFilterPanel — person field', () => {
       'Todos os responsáveis',
     );
   });
+
+  // feliz
+  /* O filtro de pessoa À VISTA (o "Responsável" das Tarefas) é o mesmo campo de pessoa: lista as
+     pessoas, e não só o "Todos os responsáveis". */
+  it('lists the people in the person filter at sight, beside the search', async () => {
+    render(FilterPanel, {
+      props: {
+        data: {
+          search: { value: '', placeholder: 'Buscar…' },
+          primary: { ...personField, options: [] },
+          fields: [],
+          chips: [],
+          canClear: false,
+        },
+        actions,
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('combobox', { name: 'Filtrar por responsável' }));
+    await fireEvent.click(await screen.findByRole('option', { name: /Ana Lima/ }));
+
+    expect(actions.onFieldChange).toHaveBeenLastCalledWith('responsible', 'p-ana');
+  });
+
+  // triste
+  /* Sem ninguém com acesso, o campo continua sendo o de pessoa — só com o "todos". */
+  it('keeps the person field at sight with only "everyone" when nobody has access', async () => {
+    render(FilterPanel, {
+      props: {
+        data: {
+          search: { value: '', placeholder: 'Buscar…' },
+          primary: { ...personField, options: [], people: [] },
+          fields: [],
+          chips: [],
+          canClear: false,
+        },
+        actions,
+      },
+    });
+
+    const field = screen.getByRole('combobox', { name: 'Filtrar por responsável' });
+    expect(field).toHaveTextContent('Todos os responsáveis');
+    await fireEvent.click(field);
+    expect(screen.queryByRole('option', { name: /Ana Lima/ })).toBeNull();
+  });
 });
