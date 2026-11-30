@@ -64,7 +64,6 @@ export function useInventoryStockModel(): InventoryStockModel {
 
   const groups = $derived(groupStock(list.current.data?.items ?? []));
   const dataView = useDataView(() => groups, stockDataViewConfig, {
-    persist: { screen: 'maintenance-stock' },
     onChange: (next) =>
       serverSearch.set(
         serverSearchOf({
