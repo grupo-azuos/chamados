@@ -3,7 +3,9 @@
 
   import { page } from '$app/state';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
+  import NotificationBell from '$lib/components/azuos-notification-bell/azuos-notification-bell.svelte';
   import { useMyProfileModel } from '$lib/hooks/use-my-profile/use-my-profile.svelte';
+  import { useNotificationCenterModel } from '$lib/hooks/use-notification-center/use-notification-center.svelte';
   import { useSupportShellModel } from '$lib/hooks/use-support-shell/use-support-shell.svelte';
   import SupportNavbar from './components/azuos-support-navbar/azuos-support-navbar.svelte';
   import type { LayoutData } from './$types';
@@ -19,11 +21,23 @@
   /* Só o nome e a foto, para o cartão da pessoa — a mesma fonte do perfil. */
   const profile = useMyProfileModel({ user: untrack(() => data.user) });
   const shell = useSupportShellModel();
+  /* O sininho também na Central: quem abriu e os vinculados são avisados do andamento. */
+  const notifications = useNotificationCenterModel();
 </script>
+
+{#snippet bell()}
+  <NotificationBell
+    data={notifications.data}
+    ui={{ placement: 'header' }}
+    state={notifications.state}
+    actions={notifications.actions}
+  />
+{/snippet}
 
 <div class="bg-background flex min-h-screen flex-col">
   <SupportNavbar
     data={{ activeHref: page.url.pathname, person: profile.data.person, theme: shell.data.theme }}
+    ui={{ notifications: bell }}
     state={{ isSigningOut: shell.state.isSigningOut }}
     actions={shell.actions}
   />
