@@ -43,6 +43,7 @@
     ticketPriorityTone,
   } from '@template/shared/domain/ticket-status.util';
   import { type FormFieldState } from '$lib/types/form-field.type';
+  import { type AzuosCardTone } from '$lib/utils/card-tone.util';
 
   export type OpenTicketField =
     | 'requesterName'
@@ -136,14 +137,37 @@
   /**
    * As três áreas, como CARDS — a primeira escolha de quem abre o chamado, antes de qualquer
    * outro dado. Ícone e descrição são só texto de tela (não vêm do domínio, que só sabe o
-   * valor e o rótulo).
+   * valor e o rótulo). A cor segue o módulo no grupo (infra: blue, sistema: plum, manutenção: copper).
    */
-  const AREA_CARDS: { value: TicketArea; label: string; description: string; icon: typeof ServerIcon }[] =
-    [
-      { value: 'infra', label: 'Infraestrutura', description: 'Rede, impressora, computador, acesso remoto', icon: ServerIcon },
-      { value: 'sistema', label: 'Sistema', description: 'Erro, pedido de melhoria, acesso a uma tela', icon: LaptopIcon },
-      { value: 'manutencao', label: 'Manutenção', description: 'Ar-condicionado, mobiliário, iluminação, estrutura', icon: WrenchIcon },
-    ];
+  const AREA_CARDS: {
+    value: TicketArea;
+    label: string;
+    description: string;
+    icon: typeof ServerIcon;
+    tone: AzuosCardTone;
+  }[] = [
+    {
+      value: 'infra',
+      label: 'Infraestrutura',
+      description: 'Rede, impressora, computador, acesso remoto',
+      icon: ServerIcon,
+      tone: 'blue',
+    },
+    {
+      value: 'sistema',
+      label: 'Sistema',
+      description: 'Erro, pedido de melhoria, acesso a uma tela',
+      icon: LaptopIcon,
+      tone: 'plum',
+    },
+    {
+      value: 'manutencao',
+      label: 'Manutenção',
+      description: 'Ar-condicionado, mobiliário, iluminação, estrutura',
+      icon: WrenchIcon,
+      tone: 'copper',
+    },
+  ];
 
   const PRIORITY_OPTIONS = TICKET_PRIORITIES.map((priority) => ({
     value: priority,
@@ -513,7 +537,7 @@
               {#each areaCards as card (card.value)}
                 <ContentCard
                   data={{ label: card.label, title: card.label }}
-                  ui={{ icon: card.icon, iconTone: 'brand' }}
+                  ui={{ icon: card.icon, iconTone: card.tone }}
                   state={{ isSelected: fields.area.value === card.value }}
                   actions={{ onOpen: () => { if (!formState.isSubmitting) handleAreaChange(card.value); } }}
                 >
