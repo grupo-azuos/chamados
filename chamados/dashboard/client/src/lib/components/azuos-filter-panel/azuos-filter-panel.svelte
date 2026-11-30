@@ -17,6 +17,12 @@
   filtro escondeu tudo (aí quem oferece "Limpar filtros" é o aviso de lista vazia); `actions`
   recebe a busca, a troca de filtro e o limpar. `toggles` é a faixa de baixo, sempre à vista, com o
   que a lista MOSTRA (de quem, em uso ou arquivadas).
+
+  O PAINEL "TODOS OS FILTROS" DA TELA DE DADOS (`ui.layout: 'popover'`, skill `ui-standards`): a
+  barra fica só com a busca, o filtro em destaque e o botão "Filtros" com a contagem; os outros
+  filtros moram num painel que FLUTUA embaixo do botão, em DUAS COLUNAS, com o "Limpar tudo"
+  (`actions.onClearPanel`) no topo. Nada abre embaixo da barra, e não há etiquetas: a contagem vem
+  de `data.activeCount`. É o `AzuosFilterPanel` do template, nos campos deste.
 -->
 <script lang="ts" module>
   import type { Snippet } from 'svelte';
@@ -55,7 +61,10 @@
       /** O filtro que fica à vista, ao lado da busca. */
       primary?: FilterPanelField;
       fields: FilterPanelField[];
-      chips: FilterPanelChip[];
+      /** As etiquetas dos filtros ligados (contam quantos estão). @default [] */
+      chips?: FilterPanelChip[];
+      /** Quantos filtros escondidos estão ligados, quando a tela já sabe (o painel flutuante). */
+      activeCount?: number;
       /** Há o que limpar — inclusive a busca e o filtro principal, que não viram etiqueta. */
       canClear: boolean;
     };
@@ -67,6 +76,13 @@
        * mantém em DUAS linhas — uma terceira linha empurra a lista para baixo da dobra.
        */
       columns?: 3 | 4;
+      /**
+       * `inline` (o padrão): o resto abre e fecha embaixo da barra. `popover`: o painel "Todos os
+       * filtros" flutua embaixo do botão, em duas colunas — o da tela de dados.
+       */
+      layout?: 'inline' | 'popover';
+      /** O título do painel flutuante. @default 'Todos os filtros' */
+      panelTitle?: string;
     };
     state?: {
       /** O filtro escondeu tudo: quem oferece "Limpar filtros" é o aviso de lista vazia. */
@@ -76,6 +92,8 @@
       onSearchChange: (search: string) => void;
       onFieldChange: (key: string, value: string) => void;
       onClearFilters: () => void;
+      /** O "Limpar tudo" do painel flutuante: só os filtros dele voltam ao padrão. */
+      onClearPanel?: () => void;
     };
     /** A faixa de baixo, sempre à vista: o que a lista MOSTRA ("Da equipe / Minhas"). */
     toggles?: Snippet;
@@ -84,12 +102,19 @@
 
 <script lang="ts">
   import Search from '@lucide/svelte/icons/search';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+  import X from '@lucide/svelte/icons/x';
 
-  import CollapsibleFilters from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
+  import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import CollapsibleFilters, {
+    filtersLabelOf,
+  } from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
   import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
   import InputGroup from '$lib/components/azuos-input-group/azuos-input-group.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
   import PersonPickerField from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
+  import * as Popover from '$lib/components/ui/popover';
+  import { cn } from '$lib/utils/cn';
 
   let { data, ui, state: panelState, actions, toggles }: AzuosFilterPanelProps = $props();
 
@@ -99,6 +124,20 @@
    */
   function fillsCell(field: FilterPanelField): boolean {
     return field.control !== 'pills' || field.options.length + 1 <= 3;
+  }
+
+  const activeCount = $derived(data.activeCount ?? data.chips?.length ?? 0);
+  const isPopover = $derived(ui?.layout === 'popover');
+  const panelTitle = $derived(ui?.panelTitle ?? 'Todos os filtros');
+
+  /* Aberto ou fechado é estado só de TELA. O botão é o `AzuosActionButton` do sistema, que não
+     repassa props de gatilho: ele abre e fecha pelo clique, e o painel se ancora nele. O clique NO
+     BOTÃO não conta como "clique fora" — senão o painel fechava no apertar e reabria no soltar. */
+  let isPanelOpen = $state(false);
+  let anchor = $state<HTMLElement | null>(null);
+
+  function keepOpenOnAnchor(event: PointerEvent) {
+    if (anchor?.contains(event.target as Node)) event.preventDefault();
   }
 </script>
 
@@ -189,13 +228,73 @@
   </div>
 {/snippet}
 
+{#snippet floatingPanel()}
+  <span bind:this={anchor} class="inline-flex shrink-0">
+    <ActionButton
+      data={{ label: filtersLabelOf(activeCount) }}
+      ui={{
+        variant: 'secondary',
+        size: 'lg',
+        icon: SlidersHorizontal,
+        className: cn((isPanelOpen || activeCount > 0) && 'bg-primary-soft text-primary'),
+      }}
+      state={{ isPressed: isPanelOpen }}
+      actions={{ onClick: () => (isPanelOpen = !isPanelOpen) }}
+    />
+  </span>
+  <Popover.Root bind:open={isPanelOpen}>
+    <!-- Centralizado embaixo do botão (regra dos menus), na largura de duas colunas e nunca além da
+         tela no celular, onde as colunas viram uma. -->
+    <Popover.Content
+      customAnchor={anchor}
+      align="center"
+      sideOffset={6}
+      aria-label={panelTitle}
+      onInteractOutside={keepOpenOnAnchor}
+      class="rounded-dialog bg-popover ring-foreground/8 w-[min(40rem,calc(100vw-2rem))] gap-0 border-transparent p-5 shadow-xl ring-1"
+    >
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <h2 class="text-foreground text-base font-semibold">{panelTitle}</h2>
+        <ActionButton
+          data={{ label: 'Limpar tudo' }}
+          ui={{ variant: 'ghost', size: 'sm', icon: X }}
+          state={{ isDisabled: activeCount === 0 }}
+          actions={{ onClick: () => (actions.onClearPanel ?? actions.onClearFilters)() }}
+        />
+      </div>
+      <div class="grid grid-cols-1 items-end gap-x-4 gap-y-3 sm:grid-cols-2">
+        {#each data.fields as field (field.key)}
+          <FilterField data={{ label: field.label }} ui={{ className: 'sm:w-full' }}>
+            {#if field.control === 'person'}
+              {@render personField(field)}
+            {:else}
+              <OptionPicker
+                data={{ value: field.value, options: field.options }}
+                ui={{
+                  ariaLabel: field.ariaLabel,
+                  allLabel: field.allLabel,
+                  mode: field.control === 'select' ? 'combobox' : 'auto',
+                  fullWidth: true,
+                  searchPlaceholder: field.searchPlaceholder ?? 'Buscar…',
+                }}
+                actions={{ onChange: (value: string) => actions.onFieldChange(field.key, value) }}
+              />
+            {/if}
+          </FilterField>
+        {/each}
+      </div>
+    </Popover.Content>
+  </Popover.Root>
+{/snippet}
+
 <!-- "Limpar filtros" fica na linha de cima, ao lado do "Filtros" (como no paralegal). Quando o
      filtro escondeu tudo, quem o oferece é o aviso de lista vazia — dois botões iguais confundem. -->
 <CollapsibleFilters
-  data={{ label: ui?.ariaLabel ?? 'Filtros', activeCount: data.chips.length }}
+  data={{ label: ui?.ariaLabel ?? 'Filtros', activeCount }}
   state={{ hasFilter: data.canClear && !panelState?.isFilteredOut }}
   actions={{ onClear: actions.onClearFilters }}
   {primary}
   {toggles}
-  children={data.fields.length > 0 ? more : undefined}
+  children={data.fields.length > 0 && !isPopover ? more : undefined}
+  panel={data.fields.length > 0 && isPopover ? floatingPanel : undefined}
 />

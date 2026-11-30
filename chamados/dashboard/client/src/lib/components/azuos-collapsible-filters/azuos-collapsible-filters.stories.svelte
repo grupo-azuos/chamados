@@ -39,3 +39,18 @@
 <Story name="Só a busca">
   <CollapsibleFilters data={{ label: 'Filtros', activeCount: 0 }} state={{ hasFilter: false }} {actions} primary={search} />
 </Story>
+
+{#snippet floating()}
+  <button type="button" class="control-lg rounded-button bg-muted px-4 text-sm font-medium">Filtros · 2</button>
+{/snippet}
+
+<!-- Na tela de dados: o botão do painel "Todos os filtros" na linha da busca, nada abre embaixo. -->
+<Story name="Com o painel flutuante">
+  <CollapsibleFilters
+    data={{ label: 'Filtros', activeCount: 2 }}
+    state={{ hasFilter: true }}
+    {actions}
+    primary={search}
+    panel={floating}
+  />
+</Story>
