@@ -12,7 +12,6 @@ import { ROLE_CONTEXTS, type RoleContext } from '../domain/role-context.util';
 import {
   SCHEDULE_EVENT_CATEGORIES,
   SCHEDULE_EVENT_KINDS,
-  SOFTWARE_PROJECT_STATUSES,
   TIMELINE_EVENT_TYPES,
 } from '../domain/software-project.util';
 import { TASK_ORIGINS, TASK_STATUSES } from '../domain/task-flow.util';
@@ -419,7 +418,7 @@ export const DATA_SOURCES = {
     noun: 'sistemas',
     description: 'Os sistemas e projetos da equipe — os excluídos ficam de fora.',
     fields: {
-      status: { label: 'Situação', type: 'enum', options: SOFTWARE_PROJECT_STATUSES },
+      status: { label: 'Situação', type: 'text' },
       responsible: { label: 'Responsável', type: 'text', isPerson: true },
       createdAt: { label: 'Cadastrado em', type: 'date' },
     },

@@ -4,8 +4,8 @@
  * Regras puras para situações, cores e extração de identificadores de repositório GitHub.
  */
 
-export const SOFTWARE_PROJECT_STATUSES = ['active', 'maintenance', 'deprecated'] as const;
-export type SoftwareProjectStatus = (typeof SOFTWARE_PROJECT_STATUSES)[number];
+/** A situação vem do cadastro; os rótulos abaixo só preservam a leitura dos registros antigos. */
+export type SoftwareProjectStatus = string;
 
 export const SOFTWARE_PROJECT_STATUS_LABELS: Record<SoftwareProjectStatus, string> = {
   active: 'Ativo',
