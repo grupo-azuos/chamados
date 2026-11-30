@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import tokensCss from '$lib/theme/tokens.css?raw';
 
 import Harness from './azuos-table-harness.test.svelte';
 
@@ -74,6 +75,39 @@ describe('AzuosTable', () => {
     const head = document.querySelector('[data-slot="table-actions-head"]');
     expect(head).toHaveTextContent('Ações');
     expect(head?.querySelector('.sr-only')).not.toBeNull();
+  });
+
+  // feliz
+  /* A linha acende como UMA superfície: o véu é o mesmo no mouse, no menu aberto e na linha
+     escolhida, e a célula presa acende nesses mesmos estados, com a mesma duração da linha. */
+  it('lights the sticky actions cell together with the row, with the same veil', () => {
+    render(Harness);
+
+    const row = screen.getByRole('button', { name: 'Mais ações' }).closest('tr');
+    expect(row?.className).toContain('hover:bg-hover-veil');
+    expect(row?.className).toContain('has-aria-expanded:bg-hover-veil');
+    expect(row?.className).toContain('data-[state=selected]:bg-hover-veil');
+    expect(row?.className).toContain('transition-colors');
+
+    const sticky = tokensCss.slice(tokensCss.indexOf('@utility table-sticky-end'));
+    const rule = sticky.slice(0, sticky.indexOf('\n}\n'));
+    expect(rule).toContain('transition-property: box-shadow');
+    expect(rule).toContain('var(--default-transition-duration');
+    expect(rule).toContain("tr[data-state='selected'] > &");
+    expect(rule).toContain("tr:has([aria-expanded='true']) > &");
+  });
+
+  // triste
+  /* Uma segunda camada de fundo (`background-image`) não anima: acendia de uma vez, fora do tempo
+     da linha. Ela não pode voltar, nem o cinza próprio do shadcn na linha. */
+  it('draws no second background layer on the sticky cell, nor the shadcn grey on the row', () => {
+    render(Harness);
+
+    const row = screen.getByRole('button', { name: 'Mais ações' }).closest('tr');
+    expect(row?.className).not.toContain('bg-muted');
+    const sticky = tokensCss.slice(tokensCss.indexOf('@utility table-sticky-end'));
+    const rule = sticky.slice(0, sticky.indexOf('\n}\n'));
+    expect(rule).not.toContain('background-image');
   });
 
   // feliz

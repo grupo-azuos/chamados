@@ -6,6 +6,8 @@
   import {
     Table,
     TableActions,
+    TableActionsCell,
+    TableActionsHead,
     TableBody,
     TableCell,
     TableHead,
@@ -96,6 +98,48 @@
           balance: 1,
         },
       ])}
+    </Table>
+  </div>
+</Story>
+
+<!-- Caso limite: muitas colunas numa caixa estreita. A tabela rola para o lado e a coluna de ações
+     fica presa à direita; ao passar o mouse, a linha inteira — inclusive a célula presa — acende
+     como uma superfície só, no mesmo instante, também ao descer de uma linha para a outra. -->
+<Story name="ManyColumnsStickyActions" asChild>
+  <div class="max-w-[560px]">
+    <Table class="min-w-[1100px]">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Peça</TableHead>
+          <TableHead>Categoria</TableHead>
+          <TableHead>Fornecedor</TableHead>
+          <TableHead>Local</TableHead>
+          <TableHead>Departamento</TableHead>
+          <TableHead class="text-right">Saldo</TableHead>
+          <TableHead class="text-right">Mínimo</TableHead>
+          <TableActionsHead />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {#each parts as part (part.id)}
+          <TableRow onclick={() => {}}>
+            <TableCell class="font-medium">{part.name}</TableCell>
+            <TableCell>{part.category}</TableCell>
+            <TableCell>Distribuidora Exemplo</TableCell>
+            <TableCell>Prateleira A3</TableCell>
+            <TableCell>Tecnologia</TableCell>
+            <TableCell class="text-right tabular-nums">{part.balance}</TableCell>
+            <TableCell class="text-right tabular-nums">2</TableCell>
+            <TableActionsCell>
+              <ActionButton
+                data={{ label: 'Ver histórico' }}
+                ui={{ variant: 'ghost', size: 'sm' }}
+                actions={{ onClick: () => {} }}
+              />
+            </TableActionsCell>
+          </TableRow>
+        {/each}
+      </TableBody>
     </Table>
   </div>
 </Story>
