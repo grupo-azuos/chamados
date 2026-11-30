@@ -98,6 +98,7 @@ describe('AzuosDataView', () => {
 
     expect(screen.getByRole('heading', { name: 'Depósito' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cadastrar peça' })).toBeInTheDocument();
+    expect(screen.getByText('Quadro antes dos números')).toBeInTheDocument();
     expect(screen.getByText('1.200')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Usadas 4: filtrar a lista' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Filtros de peças' })).toBeInTheDocument();

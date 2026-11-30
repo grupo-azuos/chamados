@@ -110,6 +110,11 @@
     headerActions?: Snippet;
     /** O botão do vazio de verdade ("Cadastrar peça"). */
     emptyAction?: Snippet;
+    /**
+     * O que a tela já tinha ANTES dos números e que não é lista (o quadro de preventivas da
+     * Manutenção): fica logo abaixo do cabeçalho, antes dos cards.
+     */
+    intro?: Snippet;
     /** O que vai entre a barra e a lista: o aviso de lista cortada, a falha de uma ação. */
     notice?: Snippet;
     /** Os cards da página (um `AzuosContentCard` clicável por registro), dentro da `card-grid`. */
@@ -155,6 +160,7 @@
     actions,
     headerActions,
     emptyAction,
+    intro,
     notice,
     cards,
     table,
@@ -195,6 +201,8 @@
 
 <!-- Tudo abaixo do cabeçalho: cards, selos, barra de filtros, aviso e a lista. -->
 {#snippet content()}
+  {@render intro?.()}
+
   {#if data.cards.length > 0}
     <StatCardGrid data={{ items: data.cards }} ui={{ ariaLabel: `Resumo de ${data.noun[1]}` }}>
       {#snippet card(item)}
