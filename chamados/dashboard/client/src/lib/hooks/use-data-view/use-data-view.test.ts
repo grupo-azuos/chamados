@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from '$app/state';
 import Harness from './use-data-view-harness.test.svelte';
 import {
+  dataViewListStateOf,
   type DataViewConfig,
   type DataViewModel,
   type DataViewOptions,
@@ -259,6 +260,12 @@ describe('useDataView', () => {
     expect(view.current.featured).toBe('Ana');
   });
 
+  // feliz
+  it('opens with the card the address asked for, and ignores an unknown one', () => {
+    expect(mount(ROWS, CONFIG, { initialCardKey: 'done' }).data.cardKey).toBe('done');
+    expect(mount(ROWS, CONFIG, { initialCardKey: 'nope' }).data.cardKey).toBeNull();
+  });
+
   // triste
   it('works with an empty list', () => {
     const view = mount([]);
@@ -353,5 +360,49 @@ describe('serverSearchOf', () => {
   // triste
   it('searches only on screen when the whole list came', () => {
     expect(serverSearchOf({ search: 'ana relatório', isTruncated: false, current: '' })).toBe('');
+  });
+});
+
+describe('dataViewListStateOf', () => {
+  const settled = (items: number[], total = items.length) => ({
+    isPending: false,
+    isSuccess: true,
+    isRefetching: false,
+    data: { items, total },
+  });
+
+  // feliz
+  it('says the list came cut when more exist than came', () => {
+    const state = dataViewListStateOf({
+      query: settled([1, 2], 500),
+      filteredCount: 2,
+      hasFilter: false,
+    });
+
+    expect(state.isTruncated).toBe(true);
+    expect(state.isEmpty).toBe(false);
+  });
+
+  // feliz
+  it('tells a true empty list from a filter that hid everything', () => {
+    expect(
+      dataViewListStateOf({ query: settled([]), filteredCount: 0, hasFilter: false }).isEmpty,
+    ).toBe(true);
+    const hidden = dataViewListStateOf({ query: settled([1]), filteredCount: 0, hasFilter: true });
+    expect(hidden.isEmpty).toBe(false);
+    expect(hidden.isFilteredOut).toBe(true);
+  });
+
+  // triste
+  it('is neither empty nor filtered out while still loading', () => {
+    const state = dataViewListStateOf({
+      query: { isPending: true, isSuccess: false, isRefetching: false, data: undefined },
+      filteredCount: 0,
+      hasFilter: true,
+    });
+
+    expect(state.isLoading).toBe(true);
+    expect(state.isEmpty).toBe(false);
+    expect(state.isFilteredOut).toBe(false);
   });
 });
