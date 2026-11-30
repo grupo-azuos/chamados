@@ -1,10 +1,12 @@
 <script lang="ts">
   import ArchivedList from '$lib/components/azuos-archived-list/azuos-archived-list.svelte';
   import { useArchivedRolesModel } from '$lib/hooks/use-archived-items/use-archived-items.svelte';
+  import BellRing from '@lucide/svelte/icons/bell-ring';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Users from '@lucide/svelte/icons/users';
   import { type InternalRole } from '@template/shared/schemas/internal-role.schema';
+  import { canManageNotifications } from '@template/shared/schemas/notification.schema';
   import { ROLE_CONTEXT_LABELS } from '@template/shared/schemas/user.schema';
   import { type Component, untrack } from 'svelte';
 
@@ -15,12 +17,14 @@
   import { type RoleFormPerson } from '$lib/hooks/use-role-form/use-role-form.svelte';
   import RoleListView from '$lib/components/azuos-role-list-view/azuos-role-list-view.svelte';
   import { useMyProfileModel } from '$lib/hooks/use-my-profile/use-my-profile.svelte';
+  import { useNotificationSettingsModel } from '$lib/hooks/use-notification-settings/use-notification-settings.svelte';
   import { useRolesModel } from '$lib/hooks/use-roles/use-roles.svelte';
   import { useWhatsappLinkModel } from '$lib/hooks/use-whatsapp-link/use-whatsapp-link.svelte';
   import { useWhatsappTemplatesModel } from '$lib/hooks/use-whatsapp-templates/use-whatsapp-templates.svelte';
   import RoleFormSlot from '../roles/role-form-slot.svelte';
   import EffectsToggle from './components/azuos-effects-toggle/azuos-effects-toggle.svelte';
   import ModuleAccessCard from './components/azuos-module-access-card/azuos-module-access-card.svelte';
+  import NotificationSettingsView from './components/azuos-notification-settings-view/azuos-notification-settings-view.svelte';
   import WhatsappLinkCard from './components/azuos-whatsapp-link-card/azuos-whatsapp-link-card.svelte';
   import WhatsappLinkDialog from './components/azuos-whatsapp-link-dialog/azuos-whatsapp-link-dialog.svelte';
   import WhatsappTemplatesDialog from './components/azuos-whatsapp-templates-dialog/azuos-whatsapp-templates-dialog.svelte';
@@ -38,6 +42,11 @@
   const templates = useWhatsappTemplatesModel();
   const canEditTemplates = $derived(data.user?.role === 'superadmin');
 
+  /* "O que notificar" é do administrador: para os demais, a seção nem aparece (e nada é lido). */
+  const notificationSettings = useNotificationSettingsModel({
+    canManage: untrack(() => canManageNotifications(data.user?.role)),
+  });
+
   type FormTarget = { role: InternalRole | null; person?: RoleFormPerson } | null;
   let formTarget = $state<FormTarget>(null);
 
@@ -48,6 +57,9 @@
     { id: 'profile-modules', label: 'Seus módulos', icon: LayoutGrid as Component, content: modulesSection },
     ...(whatsapp.state.canLink
       ? [{ id: 'profile-whatsapp', label: 'WhatsApp', icon: MessageCircle as Component, content: whatsappSection }]
+      : []),
+    ...(notificationSettings.state.canManage
+      ? [{ id: 'profile-notifications', label: 'O que notificar', icon: BellRing as Component, content: notificationsSection }]
       : []),
     ...(isSuperAdmin
       ? [{ id: 'profile-team', label: 'Equipe', icon: Users as Component, content: teamSection }]
@@ -61,6 +73,14 @@
 
 {#snippet modulesSection()}
   <ModuleAccessCard data={{ role: data.user?.role ?? 'user', roles: data.user?.roles }} />
+{/snippet}
+
+{#snippet notificationsSection()}
+  <NotificationSettingsView
+    data={notificationSettings.data}
+    state={notificationSettings.state}
+    actions={notificationSettings.actions}
+  />
 {/snippet}
 
 {#snippet whatsappSection()}
