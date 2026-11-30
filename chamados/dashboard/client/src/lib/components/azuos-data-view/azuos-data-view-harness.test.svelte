@@ -21,8 +21,12 @@
   <div>Quadro das peças</div>
 {/snippet}
 
+{#snippet intro()}
+  <p>Quadro antes dos números</p>
+{/snippet}
+
 {#snippet headerActions()}
   <button type="button">Cadastrar peça</button>
 {/snippet}
 
-<DataView {...props} {cards} {table} {headerActions} board={withBoard ? board : undefined} />
+<DataView {...props} {cards} {table} {headerActions} {intro} board={withBoard ? board : undefined} />
