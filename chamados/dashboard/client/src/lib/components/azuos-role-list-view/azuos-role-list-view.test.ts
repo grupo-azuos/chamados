@@ -1,7 +1,9 @@
 import { type InternalRole } from '@template/shared/schemas/internal-role.schema';
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
 
 import RoleListView, {
   groupRolesByPerson,
@@ -191,7 +193,11 @@ describe('AzuosRoleListView', () => {
     expect(screen.getByText('Erro ao carregar os acessos da equipe')).toBeInTheDocument();
   });
 
+  /* Cards por padrão: quem escolheu a lista vê a grade no celular e a tabela no computador. */
   it('renders both mobile cards and desktop table for responsive design', () => {
+    const tableView = useTableViewModel();
+    tableView.actions.onToggle();
+    onTestFinished(() => tableView.actions.onToggle());
     const { container } = render(RoleListView, {
       props: {
         data: {
@@ -349,7 +355,10 @@ describe('AzuosRoleListView — filters, states and the rows', () => {
   // triste
   it('says it is loading, and offers to clear a filter that hid everything', async () => {
     renderView({ state: { isLoading: true, isEmpty: false, isFilteredOut: false, error: null } });
-    expect(screen.getByLabelText('Carregando os acessos da equipe…')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByLabelText('Carregando os acessos da equipe…')).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
 
     cleanup();
     const actions = renderView({

@@ -3,9 +3,13 @@
   import { type InventoryItem } from '@template/shared/schemas/inventory-item.schema';
   import { fn } from 'storybook/test';
 
-  import InventoryListView, {
-    type InventoryListFilterValues,
-  } from './azuos-inventory-list-view.svelte';
+  import InventoryListView from './azuos-inventory-list-view.svelte';
+  import {
+    dataViewActionsOf,
+    dataViewPagingOf,
+    dataViewStateOf,
+    SETTLED_DATA_VIEW,
+  } from '$lib/utils/data-view.fixture.test-support';
 
   /* Um quadradinho em SVG: a história não depende de arquivo nem de rede. */
   const PHOTO =
@@ -67,25 +71,23 @@
     }),
   ];
 
-  const emptyFilter: InventoryListFilterValues = {
-    search: '',
-    category: '',
-    withoutPhotoOnly: false,
+  const view = dataViewStateOf({
+    paging: dataViewPagingOf('card', items.length),
+    cardCounts: { 'with-person': 1, 'without-person': 3, 'without-photo': 2, 'out-of-stock': 0 },
+    indicatorCounts: { 'without-place': 0, 'without-code': 1, recent: 0 },
+  });
+  const data = {
+    items,
+    visibleItems: items,
+    people: [{ id: 'u-1', name: 'Pessoa de exemplo', photo: null }],
+    departments: ['Financeiro', 'TI'],
+    view,
+    deleting: null,
   };
-
-  const settled = {
-    isLoading: false,
-    isEmpty: false,
-    isFilteredOut: false,
-    isTruncated: false,
-    error: null,
-  };
-
+  const none = { ...data, items: [], visibleItems: [] };
+  const settled = { ...SETTLED_DATA_VIEW, isDeleting: false, deleteError: null };
   const actions = {
-    onSearchChange: fn(),
-    onCategoryChange: fn(),
-    onWithoutPhotoOnlyChange: fn(),
-    onClearFilters: fn(),
+    ...dataViewActionsOf(fn),
     onRetry: fn(),
     onRegister: fn(),
     onEdit: fn(),
@@ -101,114 +103,23 @@
 </script>
 
 <!-- O uso mais comum: a grade cheia, com e sem foto. -->
-<Story
-  name="Default"
-  args={{
-    data: { items, total: items.length, filter: emptyFilter, deleting: null },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="Default" args={{ data, state: settled, actions }} />
 
-<!-- Muitos produtos: a grade pagina de doze em doze, com a barra de páginas embaixo. -->
-<Story
-  name="Paginado"
-  args={{
-    data: {
-      items: Array.from({ length: 30 }, (_, index) => item({ id: 100 + index, name: `Produto ${index + 1}` })),
-      total: 30,
-      filter: emptyFilter,
-      deleting: null,
-    },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- A lista: a tabela que rola, com a linha inteira abrindo a correção. -->
+<Story name="Table" args={{ data: { ...data, view: { ...view, paging: dataViewPagingOf('table', items.length) } }, state: settled, actions }} />
 
-<!-- A MESMA tela em 400px: a grade vira uma coluna só (skill `ui-standards`). -->
-<Story
-  name="Mobile"
-  parameters={{ viewport: { defaultViewport: 'mobile1' } }}
-  args={{
-    data: { items, total: items.length, filter: emptyFilter, deleting: null },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="Celular" globals={{ viewport: { value: 'celular' } }} args={{ data, state: settled, actions }} />
 
-<!-- Carregando: ninguém diz "nenhum produto" antes de a consulta terminar. -->
-<Story
-  name="Loading"
-  args={{
-    data: { items: [], total: 0, filter: emptyFilter, deleting: null },
-    state: { ...settled, isLoading: true },
-    actions,
-  }}
-/>
+<Story name="Loading" args={{ data: none, state: { ...settled, isLoading: true }, actions }} />
 
-<!-- Sistema novo: vazio de verdade, com o primeiro passo à mão. -->
-<Story
-  name="Empty"
-  args={{
-    data: { items: [], total: 0, filter: emptyFilter, deleting: null },
-    state: { ...settled, isEmpty: true },
-    actions,
-  }}
-/>
+<Story name="Empty" args={{ data: none, state: { ...settled, isEmpty: true }, actions }} />
 
-<!-- Vazio POR CAUSA DO FILTRO: outra frase e outra saída. -->
-<Story
-  name="FilteredOut"
-  args={{
-    data: {
-      items: [],
-      total: 0,
-      filter: { ...emptyFilter, category: 'utility' },
-      deleting: null,
-    },
-    state: { ...settled, isFilteredOut: true },
-    actions,
-  }}
-/>
+<Story name="FilteredOut" args={{ data: none, state: { ...settled, isFilteredOut: true, hasFilter: true }, actions }} />
 
-<!-- Falha: o motivo na tela, com o caminho de volta. -->
-<Story
-  name="WithError"
-  args={{
-    data: { items: [], total: 0, filter: emptyFilter, deleting: null },
-    state: { ...settled, error: 'Não consegui falar com o servidor.' },
-    actions,
-  }}
-/>
+<Story name="Error" args={{ data: none, state: { ...settled, error: 'Não consegui falar com o servidor.' }, actions }} />
 
-<!-- Confirmação de exclusão, com o nome do produto na frase. -->
-<Story
-  name="Deleting"
-  args={{
-    data: { items, total: items.length, filter: emptyFilter, deleting: item() },
-    state: { ...settled, isDeleting: true },
-    actions,
-  }}
-/>
+<!-- A pergunta antes de excluir, com o nome do produto. -->
+<Story name="Deleting" args={{ data: { ...data, deleting: items[0] ?? null }, state: settled, actions }} />
 
-<!-- Caso limite: nome e observação compridos não podem estourar o cartão. -->
-<Story
-  name="LongText (edge case)"
-  args={{
-    data: {
-      items: [
-        item({
-          name: 'Suporte articulado de parede para monitor de até 32 polegadas com inclinação',
-          note: 'Comprado para a sala de reunião e nunca instalado. Está encostado atrás do armário do arquivo, ainda na caixa, esperando a decisão sobre a reforma da sala.',
-          location: null,
-          photoUrl: null,
-        }),
-      ],
-      total: 1,
-      filter: emptyFilter,
-      deleting: null,
-    },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- Caso limite: a lista passou do teto — a tela avisa. -->
+<Story name="Truncated" args={{ data, state: { ...settled, isTruncated: true }, actions }} />

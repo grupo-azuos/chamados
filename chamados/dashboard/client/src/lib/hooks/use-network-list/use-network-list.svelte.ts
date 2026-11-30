@@ -1,8 +1,9 @@
-import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 import {
-  type NetworkEventType,
-  type NetworkSeverity,
-} from '@template/shared/domain/network-event.util';
+  createMutation,
+  createQuery,
+  keepPreviousData,
+  useQueryClient,
+} from '@tanstack/svelte-query';
 import {
   type NetworkEvent,
   type NetworkSummary,
@@ -12,39 +13,47 @@ import { derived, writable } from 'svelte/store';
 
 import { readError } from '$lib/api/http-client';
 import { networkApi } from '$lib/api/network.api';
+import {
+  dataViewListStateOf,
+  type DataViewActions,
+  type DataViewData,
+  type DataViewListState,
+  useDataView,
+} from '$lib/hooks/use-data-view/use-data-view.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
+import { distinctValues } from '$lib/utils/data-view-filter.util';
 
-export type NetworkFilter = {
-  type: NetworkEventType | '';
-  severity: NetworkSeverity | '';
-  onlyOpen: boolean;
-  days: number;
-};
+import { networkDataViewConfig } from './network-data-view.util';
+
+/** O que a barra, o painel, os cards e os indicadores estão mostrando (o `useDataView`). */
+export type NetworkListView = Omit<DataViewData<NetworkEvent>, 'rows' | 'visibleRows'>;
 
 export type NetworkListModel = {
   data: {
+    /** Os eventos do período que passaram na busca, nos filtros, no card e nos indicadores. */
     events: NetworkEvent[];
+    /** O pedaço que vai para a tela: a página dos cards, ou o que a tabela já rolou. */
+    visibleEvents: NetworkEvent[];
+    /** Quantos eventos existem no período — pode ser mais do que os que vieram. */
     total: number;
+    fetched: number;
+    /** As medidas do período (tempo fora do ar, pior latência): as ressalvas dos cards. */
     summary: NetworkSummary | null;
-    filter: NetworkFilter;
+    /** O período, em dias (7, 30 ou 90): vai ao servidor. */
+    days: number;
+    /** Os links e as origens dos eventos: as opções dos filtros. */
+    links: string[];
+    sources: string[];
+    view: NetworkListView;
   };
-  state: {
-    isLoading: boolean;
-    isRefetching: boolean;
-    isEmpty: boolean;
-    isFilteredOut: boolean;
-    isTruncated: boolean;
+  state: DataViewListState & {
     isSummaryLoading: boolean;
     isSaving: boolean;
     error: string | null;
     actionError: string | null;
   };
-  actions: {
-    onTypeChange: (type: NetworkEventType | '') => void;
-    onSeverityChange: (severity: NetworkSeverity | '') => void;
-    onOnlyOpenChange: (onlyOpen: boolean) => void;
+  actions: DataViewActions & {
     onPeriodChange: (days: number) => void;
-    onClearFilters: () => void;
     onRetry: () => void;
     onResolveChange: (event: NetworkEvent, isResolved: boolean) => void;
   };
@@ -53,26 +62,16 @@ export type NetworkListModel = {
 /** O recorte padrão: o mês, como no painel. */
 const DEFAULT_DAYS = 30;
 
-const EMPTY_FILTER: NetworkFilter = {
-  type: '',
-  severity: '',
-  onlyOpen: false,
-  days: DEFAULT_DAYS,
-};
-
 export const NETWORK_QUERY_KEY = ['network'] as const;
-
-function scopeOf(filter: NetworkFilter) {
-  return {
-    type: filter.type || undefined,
-    severity: filter.severity || undefined,
-    onlyOpen: filter.onlyOpen || undefined,
-    days: filter.days,
-  };
-}
 
 /**
  * Os eventos de rede. ZERO marcação — a view recebe tudo por props (CONTRIBUTING §3).
+ *
+ * TELA DE DADOS (skill `ui-standards`): os eventos do PERÍODO vêm da API (até `MAX_PAGE_SIZE`), e
+ * a busca, o tipo de aviso, os filtros do painel, os cards e os indicadores valem aqui
+ * (`useDataView`, `network-data-view.util.ts`). O período continua indo ao servidor — ele decide
+ * quais eventos existem para a tela —, e o resumo (tempo fora do ar, pior latência) acompanha só
+ * ele: "quantas quedas houve no mês" não muda porque alguém procura um evento.
  *
  * Marcar como resolvido é a única escrita daqui, e ela não apaga nada: o evento continua no
  * histórico, porque "a internet caiu três vezes este mês" é uma pergunta que só o histórico
@@ -81,27 +80,25 @@ function scopeOf(filter: NetworkFilter) {
 export function useNetworkListModel(): NetworkListModel {
   const queryClient = useQueryClient();
 
-  /* O filtro mora numa STORE, e não num `$state`: esta versão do @tanstack/svelte-query
-     recebe as opções como store e é ela quem decide quando refazer a busca. */
-  const filterStore = writable<NetworkFilter>({ ...EMPTY_FILTER });
-  const filter = mirrorStore(filterStore);
+  /* O período mora numa STORE: esta versão do @tanstack/svelte-query recebe as opções como store. */
+  const daysStore = writable(DEFAULT_DAYS);
+  const days = mirrorStore(daysStore);
 
   const list = mirrorStore(
     createQuery(
-      derived(filterStore, (current) => ({
-        queryKey: [...NETWORK_QUERY_KEY, 'list', scopeOf(current)],
-        queryFn: () => networkApi.list({ ...scopeOf(current), page: 1, pageSize: MAX_PAGE_SIZE }),
+      derived(daysStore, (current) => ({
+        queryKey: [...NETWORK_QUERY_KEY, 'list', { days: current }],
+        queryFn: () => networkApi.list({ days: current, page: 1, pageSize: MAX_PAGE_SIZE }),
+        placeholderData: keepPreviousData,
       })),
     ),
   );
 
-  /* O resumo acompanha só o PERÍODO, e não os outros filtros: "quantas quedas houve no mês"
-     não muda porque alguém está procurando um evento específico. */
   const summary = mirrorStore(
     createQuery(
-      derived(filterStore, (current) => ({
-        queryKey: [...NETWORK_QUERY_KEY, 'summary', current.days],
-        queryFn: () => networkApi.summary(current.days),
+      derived(daysStore, (current) => ({
+        queryKey: [...NETWORK_QUERY_KEY, 'summary', current],
+        queryFn: () => networkApi.summary(current),
       })),
     ),
   );
@@ -114,28 +111,32 @@ export function useNetworkListModel(): NetworkListModel {
     }),
   );
 
+  const items = (): NetworkEvent[] => list.current.data?.items ?? [];
+  const dataView = useDataView(items, networkDataViewConfig);
+
   return {
     get data() {
+      const { rows, visibleRows, ...view } = dataView.data;
+
       return {
-        events: list.current.data?.items ?? [],
+        events: rows,
+        visibleEvents: visibleRows,
         total: list.current.data?.total ?? 0,
+        fetched: items().length,
         summary: summary.current.data ?? null,
-        filter: filter.current,
+        days: days.current,
+        links: distinctValues(items().map((event) => event.linkName)),
+        sources: distinctValues(items().map((event) => event.source)),
+        view,
       };
     },
     get state() {
-      const count = list.current.data?.items.length ?? 0;
-      /* Vazio só é vazio DEPOIS que a consulta terminou. */
-      const isSettledEmpty = list.current.isSuccess && count === 0;
-      const filtered =
-        filter.current.type !== '' || filter.current.severity !== '' || filter.current.onlyOpen;
-
       return {
-        isLoading: list.current.isPending,
-        isRefetching: list.current.isRefetching,
-        isEmpty: isSettledEmpty && !filtered,
-        isFilteredOut: isSettledEmpty && filtered,
-        isTruncated: (list.current.data?.total ?? 0) > count,
+        ...dataViewListStateOf({
+          query: list.current,
+          filteredCount: dataView.data.rows.length,
+          hasFilter: dataView.state.hasFilter,
+        }),
         isSummaryLoading: summary.current.isPending,
         isSaving: resolve.current.isPending,
         error: readError(list.current.error),
@@ -143,17 +144,13 @@ export function useNetworkListModel(): NetworkListModel {
       };
     },
     actions: {
-      onTypeChange: (type) => filterStore.update((current) => ({ ...current, type })),
-      onSeverityChange: (severity) => filterStore.update((current) => ({ ...current, severity })),
-      onOnlyOpenChange: (onlyOpen) => filterStore.update((current) => ({ ...current, onlyOpen })),
-      onPeriodChange: (days) => filterStore.update((current) => ({ ...current, days })),
-      onClearFilters: () => filterStore.set({ ...EMPTY_FILTER }),
+      ...dataView.actions,
+      onPeriodChange: (next) => daysStore.set(next),
       onRetry: () => {
         void list.current.refetch();
         void summary.current.refetch();
       },
-      onResolveChange: (event, isResolved) =>
-        resolve.current.mutate({ id: event.id, isResolved }),
+      onResolveChange: (event, isResolved) => resolve.current.mutate({ id: event.id, isResolved }),
     },
   };
 }

@@ -5,29 +5,35 @@ import { writable } from 'svelte/store';
 import { goto } from '$app/navigation';
 import { readError } from '$lib/api/http-client';
 import { softwareProjectsApi } from '$lib/api/software-projects.api';
+import {
+  dataViewListStateOf,
+  type DataViewActions,
+  type DataViewData,
+  type DataViewListState,
+  useDataView,
+} from '$lib/hooks/use-data-view/use-data-view.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 
+import { supportSystemDataViewConfig } from './support-system-data-view.util';
+
+/** O que a barra, os cards e os indicadores estão mostrando (o `useDataView`). */
+export type SupportSystemsView = Omit<DataViewData<SupportSystem>, 'rows' | 'visibleRows'>;
+
 /**
- * O MODEL DO ANDAMENTO DOS SISTEMAS na Central — a lista, a busca (pelo nome e pelo para que serve)
- * e o card que abre o mapa do sistema.
+ * O MODEL DO ANDAMENTO DOS SISTEMAS na Central — na TELA DE DADOS do grupo (skill `ui-standards`):
+ * a lista vem inteira, e a busca avançada, o último movimento, os cards e os indicadores valem aqui
+ * (`useDataView`, `support-system-data-view.util.ts`). O card abre o mapa do sistema.
  */
 export type SupportSystemsModel = {
-  data: { systems: SupportSystem[]; search: string; total: number };
-  state: { isLoading: boolean; error: string | null };
-  actions: { onSearch: (value: string) => void; onOpen: (id: number) => void; onRetry: () => void };
+  data: {
+    systems: SupportSystem[];
+    visibleSystems: SupportSystem[];
+    total: number;
+    view: SupportSystemsView;
+  };
+  state: DataViewListState & { error: string | null };
+  actions: DataViewActions & { onOpen: (id: number) => void; onRetry: () => void };
 };
-
-/** A busca: o nome e a descrição, sem diferença de maiúscula. */
-export function filterSystems(systems: readonly SupportSystem[], search: string): SupportSystem[] {
-  const wanted = search.trim().toLocaleLowerCase('pt-BR');
-  if (!wanted) return [...systems];
-
-  return systems.filter((system) =>
-    [system.name, system.description ?? ''].some((text) =>
-      text.toLocaleLowerCase('pt-BR').includes(wanted),
-    ),
-  );
-}
 
 export function useSupportSystemsModel(): SupportSystemsModel {
   const list = mirrorStore(
@@ -38,30 +44,32 @@ export function useSupportSystemsModel(): SupportSystemsModel {
       }),
     ),
   );
-  let search = $state('');
+  const items = (): SupportSystem[] => list.current.data ?? [];
+  const dataView = useDataView(items, supportSystemDataViewConfig(Date.now()));
 
   return {
-    data: {
-      get systems() {
-        return filterSystems(list.current.data ?? [], search);
-      },
-      get search() {
-        return search;
-      },
-      get total() {
-        return list.current.data?.length ?? 0;
-      },
+    get data() {
+      const { rows, visibleRows, ...view } = dataView.data;
+
+      return { systems: rows, visibleSystems: visibleRows, total: items().length, view };
     },
-    state: {
-      get isLoading() {
-        return list.current.isPending;
-      },
-      get error() {
-        return list.current.error ? readError(list.current.error) : null;
-      },
+    get state() {
+      return {
+        ...dataViewListStateOf({
+          query: {
+            isPending: list.current.isPending,
+            isSuccess: list.current.isSuccess,
+            isRefetching: list.current.isRefetching,
+            data: { items: items(), total: items().length },
+          },
+          filteredCount: dataView.data.rows.length,
+          hasFilter: dataView.state.hasFilter,
+        }),
+        error: list.current.error ? readError(list.current.error) : null,
+      };
     },
     actions: {
-      onSearch: (value) => (search = value),
+      ...dataView.actions,
       onOpen: (id) => void goto(`/support/systems/${id}`),
       onRetry: () => void list.current.refetch(),
     },

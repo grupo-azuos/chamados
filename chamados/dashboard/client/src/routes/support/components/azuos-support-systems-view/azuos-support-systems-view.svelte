@@ -1,39 +1,64 @@
 <!--
   @component
   O ANDAMENTO DOS SISTEMAS na Central — para quem pede chamado ver o que já está em curso antes de
-  abrir outro: um card por sistema (o card padrão do grupo), com a situação, os chamados e as issues
-  abertas e o último movimento no GitHub. O card abre o mapa completo do sistema.
+  abrir outro — na TELA DE DADOS do grupo (`AzuosDataView`, skill `ui-standards`).
 
-  - `data`: `systems` (já filtrados), `search`, `total`.
-  - `state`: `isLoading`, `error`.
-  - `actions`: `onSearch`, `onOpen`, `onRetry`.
+  - Cards principais: Ativos, Em manutenção, Com chamados abertos e Com issues abertas.
+  - Outros indicadores: Legado, Movimento na semana e Sem movimento.
+  - Barra: a busca avançada (o nome, para que serve) e o ÚLTIMO MOVIMENTO em destaque — não há
+    outros filtros, então não há o botão "Filtros".
+  - Lista: cards (padrão, paginados; o card inteiro abre o mapa do sistema) ou a tabela (rola; a
+    linha inteira abre o mapa).
+
+  - `data`: `systems` (já recortados), `visibleSystems`, `total` e o estado da tela (`view`).
+  - `state`: carregando, vazio, filtrado, erro.
+  - `actions`: as da tela de dados, `onOpen` e `onRetry`.
 -->
 <script lang="ts" module>
   import { type SupportSystem } from '@template/shared/schemas/project-map.schema';
 
+  import { type FilterPanelField } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
+  import { type DataViewActions, type DataViewListState } from '$lib/hooks/use-data-view/use-data-view.svelte';
+  import { type SupportSystemsView } from '$lib/hooks/use-support-systems/use-support-systems.svelte';
+  import { DATA_VIEW_PERIOD_OPTIONS } from '$lib/utils/data-view-filter.util';
+
   export type AzuosSupportSystemsViewProps = {
-    data: { systems: SupportSystem[]; search: string; total: number };
-    state?: { isLoading?: boolean; error?: string | null };
-    actions: { onSearch: (value: string) => void; onOpen: (id: number) => void; onRetry: () => void };
+    data: { systems: SupportSystem[]; visibleSystems: SupportSystem[]; total: number; view: SupportSystemsView };
+    state: DataViewListState & { error: string | null };
+    actions: DataViewActions & { onOpen: (id: number) => void; onRetry: () => void };
   };
 
   const STATUS_TONES = { active: 'success', maintenance: 'warning', deprecated: 'neutral' } as const;
+
+  /** O último movimento no GitHub, à vista ao lado da busca. */
+  export function supportMovedField(value: string): FilterPanelField {
+    return {
+      key: 'movedIn',
+      label: 'Último movimento',
+      control: 'select',
+      ariaLabel: 'Filtrar pelo último movimento',
+      allLabel: 'Qualquer data',
+      value,
+      options: DATA_VIEW_PERIOD_OPTIONS,
+    };
+  }
 </script>
 
 <script lang="ts">
+  import Archive from '@lucide/svelte/icons/archive';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import CircleDot from '@lucide/svelte/icons/circle-dot';
   import CodeXml from '@lucide/svelte/icons/code-xml';
+  import Activity from '@lucide/svelte/icons/activity';
+  import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import MapIcon from '@lucide/svelte/icons/map';
-  import SearchX from '@lucide/svelte/icons/search-x';
+  import PauseCircle from '@lucide/svelte/icons/circle-pause';
+  import Wrench from '@lucide/svelte/icons/wrench';
   import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
-  import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
-  import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
-  import CollapsibleFilters from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
-  import ListToolbar from '$lib/components/azuos-list-toolbar/azuos-list-toolbar.svelte';
-  import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
+  import DataView from '$lib/components/azuos-data-view/azuos-data-view.svelte';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import {
     Table,
@@ -46,107 +71,81 @@
     TableRow,
     TableText,
   } from '$lib/components/azuos-table/azuos-table';
-  import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
-  import { useCardPage } from '$lib/hooks/use-card-page/use-card-page.svelte';
-  import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
-  import { cn } from '$lib/utils/cn';
   import { formatDate } from '$lib/utils/format-date';
 
   let { data, state: viewState, actions }: AzuosSupportSystemsViewProps = $props();
-  /* A grade de cards pagina; a tabela rola inteira (padrão do grupo). */
-  const cardPage = useCardPage(() => data.systems);
-  const tableView = useTableViewModel();
+
+  const view = $derived(data.view);
+
+  const summaryCards = $derived([
+    { key: 'active', label: 'Ativos', value: view.cardCounts.active ?? 0, icon: CircleCheck, tone: 'success' as const },
+    { key: 'maintenance', label: 'Em manutenção', value: view.cardCounts.maintenance ?? 0, icon: Wrench, tone: 'warning' as const },
+    { key: 'with-tickets', label: 'Com chamados abertos', value: view.cardCounts['with-tickets'] ?? 0, icon: LifeBuoy, tone: 'red' as const },
+    { key: 'with-issues', label: 'Com issues abertas', value: view.cardCounts['with-issues'] ?? 0, icon: CircleDot, tone: 'green' as const },
+  ]);
+
+  const indicators = $derived([
+    { key: 'deprecated', label: 'Legado', count: view.indicatorCounts.deprecated ?? 0, tone: 'neutral' as const, icon: Archive },
+    { key: 'moved', label: 'Movimento na semana', count: view.indicatorCounts.moved ?? 0, tone: 'brand' as const, icon: Activity },
+    { key: 'still', label: 'Sem movimento', count: view.indicatorCounts.still ?? 0, tone: 'slate' as const, icon: PauseCircle },
+  ]);
 
   function lastMoveOf(system: SupportSystem): string {
-    return system.lastActivityAt
-      ? `Último movimento em ${formatDate(system.lastActivityAt)}`
-      : 'Sem movimento no GitHub ainda';
+    return system.lastActivityAt ? `Último movimento em ${formatDate(system.lastActivityAt)}` : 'Sem movimento no GitHub ainda';
   }
 </script>
 
-<section aria-label="Andamento dos sistemas" class="flex flex-col gap-6">
-  <PageHeader
-    data={{
-      title: 'Sistemas',
-      description:
-        'O que está em andamento em cada sistema. Confira antes de abrir um chamado: pode ser que já estejam cuidando disso.',
-    }}
-  />
-
-  <!-- O cartão de filtros do grupo (o de Empresas do paralegal): só a busca, sem o que esconder. -->
-  <CollapsibleFilters
-    data={{ label: 'Filtros dos sistemas', activeCount: 0 }}
-    state={{ hasFilter: data.search.trim() !== '' && data.systems.length > 0 }}
-    actions={{ onClear: () => actions.onSearch('') }}
-  >
-    {#snippet primary()}
-      <TextField
-        data={{ label: 'Buscar', name: 'systemSearch', value: data.search, placeholder: 'Nome do sistema ou para que serve' }}
-        actions={{ onChange: actions.onSearch }}
+<DataView
+  data={{
+    title: 'Sistemas',
+    description:
+      'O que está em andamento em cada sistema. Confira antes de abrir um chamado: pode ser que já estejam cuidando disso.',
+    noun: ['sistema', 'sistemas'],
+    cards: summaryCards,
+    selectedCardKey: view.cardKey,
+    indicators,
+    selectedIndicatorKeys: view.indicatorKeys,
+    search: { value: view.search, placeholder: 'Nome do sistema ou para que serve' },
+    featured: supportMovedField(view.featuredValue),
+    panelFields: [],
+    panelActiveCount: 0,
+    paging: view.paging,
+    empty: { title: 'Nenhum sistema cadastrado', description: 'Quando o time cadastrar os sistemas, eles aparecem aqui.' },
+  }}
+  ui={{ emptyIcon: CodeXml }}
+  state={{
+    isLoading: viewState.isLoading,
+    isRefetching: viewState.isRefetching,
+    error: viewState.error,
+    isEmpty: viewState.isEmpty,
+    isFilteredOut: viewState.isFilteredOut,
+    hasFilter: viewState.hasFilter,
+  }}
+  {actions}
+>
+  {#snippet cards()}
+    {#each data.visibleSystems as system (system.id)}
+      <ContentCard
+        data={{
+          label: `Ver o andamento de ${system.name}`,
+          title: system.name,
+          meta: system.description,
+          status: { label: softwareProjectStatusLabel(system.status), tone: STATUS_TONES[system.status] },
+          metrics: [
+            { key: 'tickets', label: 'Chamados abertos', value: String(system.openTickets), tone: 'red', isOn: system.openTickets > 0 },
+            { key: 'issues', label: 'Issues abertas', value: String(system.openIssues), tone: 'green', isOn: system.openIssues > 0 },
+          ],
+          footer: { title: lastMoveOf(system) },
+          openLabel: 'Ver o mapa',
+        }}
+        ui={{ icon: CodeXml, iconTone: 'blue', slot: 'support-system-card' }}
+        actions={{ onOpen: () => actions.onOpen(system.id) }}
       />
-    {/snippet}
-  </CollapsibleFilters>
+    {/each}
+  {/snippet}
 
-  <!-- A barra da lista: cards ou tabela à esquerda; à direita as páginas (cards) ou a contagem
-       (tabela, que rola inteira). -->
-  {#if !viewState?.isLoading && !viewState?.error && data.systems.length > 0}
-    {@render listToolbar('top')}
-  {/if}
-
-  {#if viewState?.error}
-    <ErrorState data={{ message: viewState.error }} actions={{ onRetry: actions.onRetry }} />
-  {:else if viewState?.isLoading}
-    <!-- O esqueleto tem a FORMA da grade: sem isso, a tela pula quando o conteúdo chega. -->
-    <div class="card-grid" role="status" aria-busy="true" aria-label="Carregando os sistemas">
-      {#each [0, 1, 2] as index (index)}
-        <div class="bg-card shadow-card rounded-surface flex flex-col gap-3 p-4">
-          <Skeleton class="h-3 w-1/4" />
-          <Skeleton class="h-4 w-2/3" />
-          <Skeleton class="h-10 w-full" />
-          <Skeleton class="mt-4 h-6 w-1/2" />
-        </div>
-      {/each}
-    </div>
-  {:else if data.systems.length === 0}
-    <EmptyState
-      data={{
-        title: data.total === 0 ? 'Nenhum sistema cadastrado' : 'Nenhum sistema com esse nome',
-        description: data.total === 0 ? 'Quando o time cadastrar os sistemas, eles aparecem aqui.' : 'Confira a busca.',
-      }}
-      ui={{ icon: SearchX }}
-    />
-  {:else}
-    <!-- 1. Cards: sempre no estreito (< xl), ou quando a pessoa pediu cards. A grade pagina. -->
-    <ul class={cn('card-grid', !tableView.forceCards && 'xl:hidden')} aria-label="Sistemas" data-slot="support-system-cards">
-      {#each cardPage.items as system (system.id)}
-        <li class="flex">
-          <ContentCard
-            data={{
-              label: `Ver o andamento de ${system.name}`,
-              title: system.name,
-              meta: system.description,
-              status: { label: softwareProjectStatusLabel(system.status), tone: STATUS_TONES[system.status] },
-              metrics: [
-                { key: 'tickets', label: 'Chamados abertos', value: String(system.openTickets), tone: 'red', isOn: system.openTickets > 0 },
-                { key: 'issues', label: 'Issues abertas', value: String(system.openIssues), tone: 'green', isOn: system.openIssues > 0 },
-              ],
-              footer: { title: lastMoveOf(system) },
-              openLabel: 'Ver o mapa',
-            }}
-            ui={{ icon: CodeXml, iconTone: 'blue', className: 'w-full', slot: 'support-system-card' }}
-            actions={{ onOpen: () => actions.onOpen(system.id) }}
-          />
-        </li>
-      {/each}
-    </ul>
-    <!-- No pé dos cards, a mesma barra de páginas. Na tabela, que rola inteira, ela não aparece. -->
-    {@render listToolbar('bottom')}
-
-    <!-- 2. Tabela: só quando a tela cabe (>= xl) E a pessoa não preferiu cards. Rola inteira. -->
-    <div
-      class={cn('overflow-x-auto', tableView.forceCards ? 'hidden' : 'hidden xl:block')}
-      data-slot="support-system-table"
-    >
+  {#snippet table()}
+    <div class="overflow-x-auto" data-slot="support-system-table">
       <Table class="min-w-[760px]">
         <TableHeader>
           <TableRow>
@@ -159,11 +158,10 @@
           </TableRow>
         </TableHeader>
         <TableBody>
-          {#each data.systems as system (system.id)}
+          {#each data.visibleSystems as system (system.id)}
             <!-- A linha inteira abre o andamento do sistema, como o card. -->
-            <TableRow class="align-top" onOpen={() => actions.onOpen(system.id)}>
+            <TableRow class="align-top" aria-label={`Ver o andamento de ${system.name}`} onOpen={() => actions.onOpen(system.id)}>
               <TableCell>
-                <!-- Nome e descrição numa linha cada, cortados com "…" no teto da coluna. -->
                 <span class="text-foreground block font-medium">
                   <TableText data={{ text: system.name }} ui={{ className: 'max-w-72' }} />
                 </span>
@@ -174,10 +172,7 @@
                 {/if}
               </TableCell>
               <TableCell>
-                <StatusBadge
-                  data={{ label: softwareProjectStatusLabel(system.status) }}
-                  ui={{ tone: STATUS_TONES[system.status], size: 'sm' }}
-                />
+                <StatusBadge data={{ label: softwareProjectStatusLabel(system.status) }} ui={{ tone: STATUS_TONES[system.status], size: 'sm' }} />
               </TableCell>
               <TableCell class="tabular-nums">{system.openTickets}</TableCell>
               <TableCell class="tabular-nums">{system.openIssues}</TableCell>
@@ -195,17 +190,5 @@
         </TableBody>
       </Table>
     </div>
-  {/if}
-</section>
-
-{#snippet listToolbar(position: 'top' | 'bottom')}
-  <ListToolbar
-    data={{
-      scroll: { loaded: data.systems.length, totalItems: data.systems.length },
-      pages: { page: cardPage.page, pageSize: cardPage.pageSize, totalItems: cardPage.total },
-      noun: ['sistema', 'sistemas'],
-    }}
-    ui={{ position }}
-    actions={{ onPageChange: cardPage.actions.onPageChange }}
-  />
-{/snippet}
+  {/snippet}
+</DataView>

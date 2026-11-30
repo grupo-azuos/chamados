@@ -85,7 +85,8 @@ describe('the infra/parts route with parts', () => {
     await closeDialog();
 
     await user.click(screen.getAllByRole('button', { name: /^Ações de SSD/ }).at(-1)!);
-    await user.click(await screen.findByRole('menuitem', { name: 'Corrigir' }));
+    /* Nos cards (o padrão), corrigir mora no menu do card, como "Editar". */
+    await user.click(await screen.findByRole('menuitem', { name: 'Editar' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     await closeDialog();
 

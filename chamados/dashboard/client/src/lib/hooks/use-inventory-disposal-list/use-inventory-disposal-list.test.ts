@@ -65,18 +65,17 @@ describe('useInventoryDisposalListModel', () => {
     const model = mountModel();
 
     await waitFor(() => expect(model.data.units).toBe(4));
-    expect(model.data.total).toBe(2);
+    expect(model.data.disposals).toHaveLength(2);
   });
 
   it('asks the server for the disposals of the chosen reason', async () => {
     const model = mountModel();
     await waitFor(() => expect(model.data.disposals).toHaveLength(2));
 
-    model.actions.onReasonChange('expired');
+    model.actions.onFeaturedChange('expired');
 
     await waitFor(() => expect(model.data.disposals).toHaveLength(1));
     expect(model.data.units).toBe(3);
-    expect(model.data.total).toBe(1);
     expect(inventoryItemsApi.movements).toHaveBeenLastCalledWith(
       expect.objectContaining({ type: 'disposal', reason: 'expired' }),
     );
@@ -95,14 +94,21 @@ describe('useInventoryDisposalListModel', () => {
     const model = mountModel();
     await waitFor(() => expect(model.data.disposals).toHaveLength(2));
 
-    model.actions.onReasonChange('lost');
+    model.actions.onFeaturedChange('lost');
 
     await waitFor(() => expect(model.state.isFilteredOut).toBe(true));
     expect(model.state.isEmpty).toBe(false);
 
-    model.actions.onClearFilters();
+    model.actions.onClearAll();
 
     await waitFor(() => expect(model.state.isFilteredOut).toBe(false));
+  });
+
+  it('offers the products and who registered in the filters', async () => {
+    const model = mountModel();
+
+    await waitFor(() => expect(model.data.items.length).toBeGreaterThan(0));
+    expect(model.data.authors.length).toBeGreaterThan(0);
   });
 
   it('calls it empty when nothing was ever discarded', async () => {

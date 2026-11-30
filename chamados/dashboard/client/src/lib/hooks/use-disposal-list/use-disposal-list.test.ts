@@ -1,10 +1,11 @@
 import { type ComputerListItem } from '@template/shared/schemas/computer.schema';
 import { render, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '$lib/api/http-client';
 import Harness from './use-disposal-list-harness.test.svelte';
-import { summarizeDisposal, type DisposalListModel } from './use-disposal-list.svelte';
+import { type DisposalListModel } from './use-disposal-list.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
@@ -30,7 +31,8 @@ function computer(over: Partial<ComputerListItem> = {}): ComputerListItem {
     responsibleId: 'person-bia-costa',
     responsibleName: 'Bia Costa',
     responsibleAvatarUrl: null,
-    departmentId: null, departmentName: null,
+    departmentId: null,
+    departmentName: null,
     notes: null,
     kind: 'desktop',
     hardware: {
@@ -88,25 +90,6 @@ async function mountLoadedModel(): Promise<DisposalListModel> {
   return model;
 }
 
-describe('summarizeDisposal', () => {
-  // feliz
-  /* "Com defeito" e "lixo" levam a decisões diferentes: a primeira ainda rende peça. */
-  it('counts each kind of disposal apart', () => {
-    const summary = summarizeDisposal([
-      computer(),
-      computer({ id: 10, disposalType: 'scrap' }),
-      computer({ id: 11, disposalType: 'scrap' }),
-    ]);
-
-    expect(summary).toEqual({ total: 3, defect: 1, scrap: 2 });
-  });
-
-  // triste
-  it('counts nothing discarded as zero, not as missing', () => {
-    expect(summarizeDisposal([])).toEqual({ total: 0, defect: 0, scrap: 0 });
-  });
-});
-
 describe('useDisposalListModel', () => {
   beforeEach(() => {
     vi.mocked(computersApi.list).mockResolvedValue(page([computer()]));
@@ -119,19 +102,33 @@ describe('useDisposalListModel', () => {
   it('asks only for the machines that left', async () => {
     await mountLoadedModel();
 
-    expect(computersApi.list).toHaveBeenCalledWith(
-      expect.objectContaining({ onlyDisposed: true }),
-    );
+    expect(computersApi.list).toHaveBeenCalledWith(expect.objectContaining({ onlyDisposed: true }));
   });
 
-  it('asks again when the kind of disposal is filtered', async () => {
+  it('filters by the kind of disposal on screen, from the card, without asking again', async () => {
+    vi.mocked(computersApi.list).mockResolvedValue(
+      page([computer(), computer({ id: 10, disposalType: 'scrap' })]),
+    );
     const model = await mountLoadedModel();
 
-    model.actions.onTypeChange('scrap');
+    model.actions.onCardToggle('scrap');
+    flushSync();
+
+    expect(model.data.computers.map((row) => row.id)).toEqual([10]);
+    expect(model.data.view.cardCounts).toMatchObject({ defect: 1, scrap: 1 });
+    expect(computersApi.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('also searches the server when the list came cut', async () => {
+    vi.mocked(computersApi.list).mockResolvedValue(page([computer()], 500));
+    const model = await mountLoadedModel();
+
+    model.actions.onSearchChange('recepcao balcao');
+    flushSync();
 
     await waitFor(() =>
-      expect(computersApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ disposalType: 'scrap' }),
+      expect(computersApi.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'recepcao' }),
       ),
     );
   });
@@ -197,9 +194,11 @@ describe('useDisposalListModel — the filters, retry and the unanswered questio
     await waitFor(() => expect(model.state.isLoading).toBe(false));
 
     model.actions.onSearchChange('recep');
-    await waitFor(() => expect(model.data.filter.search).toBe('recep'));
-    model.actions.onClearFilters();
-    await waitFor(() => expect(model.data.filter.search).toBe(''));
+    flushSync();
+    expect(model.data.view.search).toBe('recep');
+    model.actions.onClearAll();
+    flushSync();
+    expect(model.data.view.search).toBe('');
 
     vi.mocked(computersApi.list).mockClear();
     model.actions.onRetry();

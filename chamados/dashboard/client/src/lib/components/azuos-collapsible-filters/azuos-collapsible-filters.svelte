@@ -17,6 +17,9 @@
   - `primary`, `toggles`, `children`: o que fica à vista, a faixa de baixo e o que abre e fecha.
     Sem `children` não há botão "Filtros": um botão que abre um painel vazio é promessa quebrada.
   - `state.hasFilter` e `actions.onClear`: o "Limpar filtros".
+  - `panel`: NA TELA DE DADOS (skill `ui-standards`, "Tela de dados"), o resto dos filtros não abre
+    embaixo: ele mora no painel "Todos os filtros" (`AzuosFilterPanel` no modo `popover`), cujo botão
+    entra aqui, na linha da busca. Com ele, não passe `children`.
 -->
 <script lang="ts" module>
   import type { Snippet } from 'svelte';
@@ -29,6 +32,8 @@
     primary: Snippet;
     toggles?: Snippet;
     children?: Snippet;
+    /** O botão "Filtros" que abre o painel flutuante, no lugar do que abre embaixo. */
+    panel?: Snippet;
   };
 
   /** "Filtros · 2" quando há escondido valendo; só "Filtros" sem. */
@@ -45,7 +50,7 @@
   import ClearFiltersButton from '$lib/components/azuos-clear-filters-button/azuos-clear-filters-button.svelte';
   import { cn } from '$lib/utils/cn';
 
-  let { data, ui, state: filtersState, actions, primary, toggles, children }: AzuosCollapsibleFiltersProps =
+  let { data, ui, state: filtersState, actions, primary, toggles, children, panel }: AzuosCollapsibleFiltersProps =
     $props();
 
   /* Só a primeira contagem decide: depois quem abre e fecha é a pessoa. */
@@ -73,6 +78,7 @@
           actions={{ onClick: () => (isOpen = !isOpen) }}
         />
       {/if}
+      {@render panel?.()}
       <ClearFiltersButton state={filtersState} actions={{ onClear: actions.onClear }} />
     </div>
   </div>
