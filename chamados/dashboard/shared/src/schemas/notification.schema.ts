@@ -78,6 +78,8 @@ export type NotificationQuery = z.infer<typeof notificationQuerySchema>;
 
 export const notificationPageSchema = paginatedSchema(notificationSchema);
 
+export type NotificationPage = z.infer<typeof notificationPageSchema>;
+
 /** O que o sininho precisa: as não lidas mais recentes e quantas são. */
 export const notificationInboxSchema = z.object({
   items: z.array(notificationSchema),
