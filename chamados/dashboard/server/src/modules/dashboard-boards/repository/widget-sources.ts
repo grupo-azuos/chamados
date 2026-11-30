@@ -447,7 +447,7 @@ export const SOURCE_TABLES: Record<DataSourceKey, SourceTable> = {
     table: softwareProjects,
     inCirculation: sql`${softwareProjects.archivedAt} is null`,
     fields: {
-      status: { expression: sql`${softwareProjects.status}`, type: 'enum' },
+      status: { expression: sql`${softwareProjects.status}`, type: 'text' },
       responsible: {
         expression: sql`${softwareProjects.responsibleName}`,
         type: 'text',

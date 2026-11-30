@@ -21,12 +21,11 @@
   import {
     SOFTWARE_PROJECT_COLORS,
     SOFTWARE_PROJECT_COLOR_LABELS,
-    SOFTWARE_PROJECT_STATUSES,
-    SOFTWARE_PROJECT_STATUS_LABELS,
   } from '@template/shared/domain/software-project.util';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import SelectField from '$lib/components/azuos-select-field/azuos-select-field.svelte';
+  import ComboboxField from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
   import {
     type SoftwareProjectFormModel,
@@ -43,11 +42,6 @@
   } = $props();
 
   const isEdit = $derived(model.data.mode === 'edit');
-
-  const statusOptions = SOFTWARE_PROJECT_STATUSES.map((status) => ({
-    value: status,
-    label: SOFTWARE_PROJECT_STATUS_LABELS[status],
-  }));
 
   const colorOptions = SOFTWARE_PROJECT_COLORS.map((col) => ({
     value: col,
@@ -113,15 +107,24 @@
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div class="flex flex-col gap-1">
           <span class="text-sm font-medium text-foreground">Situação</span>
-          <SelectField
+          <ComboboxField
             data={{
               value: model.data.fields.status.value,
-              options: statusOptions,
+              options: model.data.statusOptions,
             }}
+            ui={{ ariaLabel: 'Situação', placeholder: 'Escolha ou cadastre uma situação', searchPlaceholder: 'Buscar situação…', createLabel: 'Cadastrar', className: 'w-full' }}
+            state={{ isDisabled: model.state.isSubmitting || model.state.isLoadingStatuses, isInvalid: Boolean(model.data.fields.status.error || model.state.statusError) }}
             actions={{
               onChange: (val) => model.actions.onChange('status', val),
+              onCreate: model.actions.onCreateStatus,
             }}
           />
+          {#if model.state.isCreatingStatus}
+            <p class="text-muted-foreground text-xs" role="status">Cadastrando situação…</p>
+          {/if}
+          {#if model.data.fields.status.error || model.state.statusError}
+            <p class="text-destructive text-xs" role="alert">{model.data.fields.status.error ?? model.state.statusError}</p>
+          {/if}
         </div>
 
         <div class="flex flex-col gap-1">
@@ -178,7 +181,7 @@
           actions={{ onClick: onClose }}
         />
         <ActionButton
-          data={{ label: 'Salvar', loadingLabel: 'Salvando…' }}
+          data={{ label: 'Salvar', loadingLabel: model.state.isCreatingStatus ? 'Cadastrando situação…' : 'Salvando…' }}
           ui={{ variant: 'primary' }}
           state={{ isLoading: model.state.isSubmitting }}
           actions={{ onClick: model.actions.onSubmit }}

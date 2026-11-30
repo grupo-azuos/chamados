@@ -4,6 +4,7 @@ import {
   type SoftwareProject,
   type SoftwareProjectListQuery,
   type UpdateSoftwareProjectInput,
+  type SoftwareProjectStatusOption,
 } from '@template/shared/schemas/software-project.schema';
 import { type Paginated } from '@template/shared/schemas/pagination.schema';
 
@@ -11,6 +12,8 @@ import { type ProjectMap, type SupportSystem } from '@template/shared/schemas/pr
 import { apiRequest } from './http-client';
 
 export const softwareProjectsApi = {
+  statusOptions: () => apiRequest<SoftwareProjectStatusOption[]>('/software-projects/statuses'),
+  registerStatus: (name: string) => apiRequest<SoftwareProjectStatusOption>('/software-projects/statuses', { method: 'POST', body: { name } }),
   /** O mapa dos projetos (os escolhidos, ou todos os em uso), no período e da pessoa. */
   map: (
     ids: readonly string[] = [],

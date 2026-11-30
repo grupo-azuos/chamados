@@ -1,6 +1,5 @@
 import {
   SOFTWARE_PROJECT_COLORS,
-  SOFTWARE_PROJECT_STATUSES,
 } from '@template/shared/domain/software-project.util';
 import { sql } from 'drizzle-orm';
 import { check, index, serial, text, timestamp } from 'drizzle-orm/pg-core';
@@ -24,7 +23,7 @@ export const softwareProjects = softwareSchema.table(
     name: text('name').notNull(),
     description: text('description'),
     repositoryUrl: text('repository_url').notNull(),
-    status: text('status', { enum: SOFTWARE_PROJECT_STATUSES }).notNull().default('active'),
+    status: text('status').notNull(),
     color: text('color', { enum: SOFTWARE_PROJECT_COLORS }).notNull().default('blue'),
     githubRepoOwner: text('github_repo_owner'),
     githubRepoName: text('github_repo_name'),
@@ -46,10 +45,6 @@ export const softwareProjects = softwareSchema.table(
   (table) => [
     index('software_projects_status_idx').on(table.status),
     index('software_projects_name_idx').on(table.name),
-    check(
-      'software_projects_status_valid',
-      sql`${table.status} in (${valuesFor(SOFTWARE_PROJECT_STATUSES)})`,
-    ),
     check(
       'software_projects_color_valid',
       sql`${table.color} in (${valuesFor(SOFTWARE_PROJECT_COLORS)})`,

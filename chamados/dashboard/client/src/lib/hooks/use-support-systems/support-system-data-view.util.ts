@@ -21,13 +21,11 @@ export function supportSystemDataViewConfig(now: number): DataViewConfig<Support
   return {
     searchFieldsOf: supportSystemSearchFields,
     cards: [
-      { key: 'active', matches: (system) => system.status === 'active' },
-      { key: 'maintenance', matches: (system) => system.status === 'maintenance' },
+      { key: 'all', matches: () => true },
       { key: 'with-tickets', matches: (system) => system.openTickets > 0 },
       { key: 'with-issues', matches: (system) => system.openIssues > 0 },
     ],
     indicators: [
-      { key: 'deprecated', matches: (system) => system.status === 'deprecated' },
       { key: 'moved', matches: (system) => isWithinPeriod(system.lastActivityAt, '7d', now) },
       { key: 'still', matches: (system) => system.lastActivityAt === null },
     ],

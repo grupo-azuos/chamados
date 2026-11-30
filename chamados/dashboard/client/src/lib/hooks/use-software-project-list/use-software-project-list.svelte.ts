@@ -24,7 +24,7 @@ import {
 } from '$lib/hooks/use-data-view/use-data-view.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { contextPath } from '$lib/navigation/navigation';
-import { distinctPeople } from '$lib/utils/data-view-filter.util';
+import { distinctPeople, distinctValues } from '$lib/utils/data-view-filter.util';
 
 import { projectDataViewConfig } from './project-data-view.util';
 
@@ -35,6 +35,7 @@ export type SoftwareProjectListModel = {
   data: {
     /** Os sistemas que passaram na busca, nos filtros, no card e nos indicadores. */
     items: SoftwareProject[];
+    statuses: string[];
     /** O pedaço que vai para a tela: a página dos cards, ou o que a tabela já rolou. */
     visibleItems: SoftwareProject[];
     /** Quem responde por algum sistema: as pessoas do filtro. */
@@ -166,6 +167,7 @@ export function useSoftwareProjectListModel(): SoftwareProjectListModel {
 
       return {
         items: rows,
+        statuses: distinctValues(loaded().map((project) => project.status)),
         visibleItems: visibleRows,
         responsibles: distinctPeople(
           loaded().map((project) => ({ id: project.responsibleId, name: project.responsibleName })),

@@ -4,9 +4,11 @@ import {
   type SoftwareProject,
   type SoftwareProjectForm,
   softwareProjectFormSchema,
+  type SoftwareProjectStatusOption,
 } from '@template/shared/schemas/software-project.schema';
 import { type TicketAssigneeOption } from '@template/shared/schemas/ticket.schema';
 import { writable } from 'svelte/store';
+import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
 
 import { readError } from '$lib/api/http-client';
 import { softwareProjectsApi } from '$lib/api/software-projects.api';
@@ -21,21 +23,32 @@ export type SoftwareProjectFormField = keyof SoftwareProjectForm;
 
 export type ResponsibleOption = { value: string; label: string };
 
+/** A situação atual não some enquanto o cadastro carrega ou quando a busca falha. */
+export function statusOptionsFor(options: SoftwareProjectStatusOption[], current: string): SoftwareProjectStatusOption[] {
+  if (!current || options.some((option) => option.value === current)) return options;
+  return [...options, { value: current, label: softwareProjectStatusLabel(current) }];
+}
+
 export type SoftwareProjectFormModel = {
   data: {
     mode: 'create' | 'edit';
     fields: Record<SoftwareProjectFormField, FormFieldState>;
     /** Quem pode responder pelo sistema (quem atende Sistema), com "Sem responsável" na frente. */
     responsibleOptions: ResponsibleOption[];
+    statusOptions: SoftwareProjectStatusOption[];
   };
   state: {
     isSubmitting: boolean;
     error: string | null;
+    isLoadingStatuses: boolean;
+    isCreatingStatus: boolean;
+    statusError: string | null;
   };
   actions: {
     onChange: (field: SoftwareProjectFormField, value: string) => void;
     onBlur: (field: SoftwareProjectFormField) => void;
     onSubmit: () => void;
+    onCreateStatus: (name: string) => void;
   };
 };
 
@@ -45,7 +58,7 @@ function resolveInitialProjectValues(project: SoftwareProject | null): SoftwareP
       name: '',
       description: '',
       repositoryUrl: '',
-      status: 'active',
+      status: '',
       color: 'blue',
       responsibleId: '',
     };
@@ -103,6 +116,19 @@ export function useSoftwareProjectFormModel({
   }): SoftwareProjectFormModel {
   const queryClient = useQueryClient();
   const isEdit = project !== null;
+  const statusQueryKey = ['software-project-statuses'];
+  const statuses = mirrorStore(createQuery(writable({ queryKey: statusQueryKey, queryFn: softwareProjectsApi.statusOptions })));
+  const registerStatus = mirrorStore(createMutation({
+    mutationFn: (name: string) => softwareProjectsApi.registerStatus(name),
+    onSuccess: (option: SoftwareProjectStatusOption) => {
+      queryClient.setQueryData<SoftwareProjectStatusOption[]>(statusQueryKey, (previous = []) =>
+        [...previous.filter((item) => item.value !== option.value), option]);
+      form.setFieldValue('status', option.value);
+      form.setFieldMeta('status', (meta) => ({ ...meta, isTouched: true }));
+      void form.validateField('status', 'change');
+      void queryClient.invalidateQueries({ queryKey: statusQueryKey });
+    },
+  }));
 
   /* Quem pode responder pelo sistema: os mesmos que podem ser responsáveis por um chamado de
      Sistema. A lista vem da mesma consulta do formulário de abrir chamado. */
@@ -166,15 +192,20 @@ export function useSoftwareProjectFormModel({
           ),
         },
         responsibleOptions: responsibleOptionsFor(attendants.current.data ?? [], project),
+        statusOptions: statusOptionsFor(statuses.current.data ?? [], values.current.status),
       };
     },
     get state() {
       return {
-        isSubmitting: mutation.current.isPending,
+        isSubmitting: mutation.current.isPending || registerStatus.current.isPending,
         error: readError(mutation.current.error),
+        isLoadingStatuses: statuses.current.isPending,
+        isCreatingStatus: registerStatus.current.isPending,
+        statusError: readError(registerStatus.current.error) ?? readError(statuses.current.error),
       };
     },
     actions: {
+      onCreateStatus: (name) => { if (!registerStatus.current.isPending) registerStatus.current.mutate(name); },
       onChange: (field, value) => {
         form.setFieldValue(field, value as never);
         form.setFieldMeta(field, (prev) => ({ ...prev, isTouched: true }));
@@ -185,6 +216,7 @@ export function useSoftwareProjectFormModel({
         void form.validateField(field, 'change');
       },
       onSubmit: () => {
+        if (registerStatus.current.isPending) return;
         void form.handleSubmit();
       },
     },

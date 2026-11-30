@@ -69,7 +69,7 @@ function renderView(
         view: over.view ?? 'cards',
         listView: dataViewStateOf({
           paging: dataViewPagingOf(over.layout ?? 'card', items.length),
-          cardCounts: { active: 1, maintenance: 0, deprecated: 0, 'with-tickets': 1 },
+          cardCounts: { all: 1, 'with-tickets': 1 },
           indicatorCounts: { 'with-prs': 1, unowned: 1, 'without-github': 0 },
         }),
         deleting: over.deleting ?? null,
@@ -95,12 +95,12 @@ function renderView(
 
 describe('AzuosProjectListView', () => {
   // feliz
-  it('shows the systems in cards and filters by the "active" card', async () => {
+  it('shows the systems in cards without fixed status categories', async () => {
     const actions = renderView();
 
     expect(screen.getByText('Portal de exemplo')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Ativos 1/ }));
-    expect(actions.onCardToggle).toHaveBeenCalledWith('active');
+    await userEvent.click(screen.getByRole('button', { name: /Sistemas 1/ }));
+    expect(actions.onCardToggle).toHaveBeenCalledWith('all');
   });
 
   // feliz
@@ -127,7 +127,7 @@ describe('AzuosProjectListView', () => {
   // feliz
   it('offers the responsible with the photo beside the search, and the date in the panel', () => {
     expect(projectResponsibleField('u-ana', []).control).toBe('person');
-    expect(projectPanelFields({}).map((field) => field.key)).toEqual(['updatedIn']);
+    expect(projectPanelFields({}).map((field) => field.key)).toEqual(['status', 'updatedIn']);
   });
 
   // feliz
