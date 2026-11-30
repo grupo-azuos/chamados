@@ -5,9 +5,8 @@ import { type DataViewConfig } from '$lib/hooks/use-data-view/use-data-view.svel
 import { isWithinPeriod, personKeyOf } from '$lib/utils/data-view-filter.util';
 
 /**
- * A DEFINIÇÃO DA TELA DE DADOS DOS SISTEMAS E PROJETOS — o que a busca olha, os quatro cards (as
- * três situações e quem tem chamado aberto), os outros indicadores, o RESPONSÁVEL em destaque e o
- * filtro do painel. Tudo sai do que o sistema JÁ TEM.
+ * A TELA DE DADOS DOS SISTEMAS E PROJETOS: total de sistemas, chamados abertos, responsável e
+ * filtros. Situação é um cadastro livre, não uma categoria fixa de card.
  *
  * Regra pura: o `useDataView` aplica, e o teste confere cada recorte com um relógio fixo.
  */
@@ -28,9 +27,7 @@ export function projectDataViewConfig(now: number): DataViewConfig<SoftwareProje
   return {
     searchFieldsOf: projectSearchFields,
     cards: [
-      { key: 'active', matches: (project) => project.status === 'active' },
-      { key: 'maintenance', matches: (project) => project.status === 'maintenance' },
-      { key: 'deprecated', matches: (project) => project.status === 'deprecated' },
+      { key: 'all', matches: () => true },
       { key: 'with-tickets', matches: (project) => project.openTicketsCount > 0 },
     ],
     indicators: [
@@ -48,6 +45,7 @@ export function projectDataViewConfig(now: number): DataViewConfig<SoftwareProje
         personKeyOf({ id: project.responsibleId, name: project.responsibleName }) === value,
     },
     panelFilters: [
+      { key: 'status', defaultValue: '', matches: (project, value) => project.status === value },
       {
         key: 'updatedIn',
         defaultValue: '',

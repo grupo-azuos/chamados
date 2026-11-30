@@ -78,8 +78,8 @@ describe('AzuosProjectMap', () => {
     const panelTrigger = screen.getByRole('button', { name: /Filtros/ });
     if (panelTrigger.getAttribute('aria-expanded') !== 'true') await userEvent.click(panelTrigger);
     expect(await screen.findByText('Período')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('combobox', { name: 'Commits no mapa' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Só merges e branches' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Commits no mapa' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Só merges e branches' }));
     expect(actions.onOnlyMergesChange).toHaveBeenCalledWith(true);
   });
 

@@ -10,7 +10,7 @@ import {
 } from './use-software-project-form.svelte';
 
 vi.mock('$lib/api/software-projects.api', () => ({
-  softwareProjectsApi: { create: vi.fn(), update: vi.fn() },
+  softwareProjectsApi: { create: vi.fn(), update: vi.fn(), statusOptions: vi.fn(), registerStatus: vi.fn() },
 }));
 
 vi.mock('$lib/api/tickets.api', () => ({
@@ -51,7 +51,31 @@ function mountModel(
 }
 
 describe('useSoftwareProjectFormModel', () => {
+  // feliz
+  it('creates and selects a status, then saves its name with the system', async () => {
+    const model = mountModel();
+    model.actions.onChange('name', 'Portal');
+    model.actions.onChange('repositoryUrl', 'org/portal');
+    model.actions.onCreateStatus('Em homologação');
+    await waitFor(() => expect(model.data.fields.status.value).toBe('Em homologação'));
+    expect(softwareProjectsApi.registerStatus).toHaveBeenCalledWith('Em homologação');
+    expect(model.data.statusOptions).toContainEqual({ value: 'Em homologação', label: 'Em homologação' });
+    model.actions.onSubmit();
+    await waitFor(() => expect(softwareProjectsApi.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'Em homologação' })));
+  });
+
+  // triste
+  it('keeps the existing status and displays the failure when registration is refused', async () => {
+    vi.mocked(softwareProjectsApi.registerStatus).mockRejectedValueOnce(new ApiError(422, 'Não foi possível cadastrar a situação.'));
+    const model = mountModel({ project: project() });
+    model.actions.onCreateStatus('Em teste');
+    await waitFor(() => expect(model.state.statusError).toBe('Não foi possível cadastrar a situação.'));
+    expect(model.data.fields.status.value).toBe('active');
+    expect(softwareProjectsApi.update).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
+    vi.mocked(softwareProjectsApi.statusOptions).mockResolvedValue([{ value: 'active', label: 'Ativo' }]);
+    vi.mocked(softwareProjectsApi.registerStatus).mockResolvedValue({ value: 'Em homologação', label: 'Em homologação' });
     vi.mocked(ticketsApi.assigneeOptions).mockResolvedValue([{ id: 'u-dora', name: 'Dora' }]);
     vi.mocked(softwareProjectsApi.create).mockResolvedValue(project());
     vi.mocked(softwareProjectsApi.update).mockResolvedValue(project());
@@ -62,7 +86,8 @@ describe('useSoftwareProjectFormModel', () => {
     const onSaved = vi.fn();
     const model = mountModel({ onSaved });
     expect(model.data.mode).toBe('create');
-    expect(model.data.fields.status.value).toBe('active');
+    expect(model.data.fields.status.value).toBe('');
+    model.actions.onChange('status', 'active');
 
     model.actions.onChange('name', 'Paralegal');
     model.actions.onChange('description', '  Societário  ');
@@ -131,6 +156,7 @@ describe('useSoftwareProjectFormModel', () => {
 
     model.actions.onChange('name', 'X');
     model.actions.onChange('repositoryUrl', 'org/x');
+    model.actions.onChange('status', 'active');
     model.actions.onSubmit();
     await waitFor(() => expect(model.state.error).toBe('Repositório inválido.'));
   });
