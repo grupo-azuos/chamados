@@ -90,7 +90,7 @@
        * lista fixa da área.
        */
       problemTypes?: { value: string; label: string }[];
-      /** Os departamentos do RH e, depois da linha, os daqui. */
+      /** Somente os departamentos cadastrados no RH. */
       departmentOptions?: OptionPickerOption[];
       /** Quem atende a área escolhida. Vazio esconde o campo: escolher é opcional. */
       assignees?: { value: string; label: string }[];
@@ -173,6 +173,7 @@
   const REQUIRED_FIELDS: Partial<Record<StepId, OpenTicketField[]>> = {
     area: ['area'],
     who: ['requesterName', 'contactPhone'],
+    problem: ['department'],
     what: ['description'],
   };
 
@@ -266,12 +267,6 @@
   const areaCards = $derived(
     data.invite ? AREA_CARDS.filter((card) => data.invite?.areas.includes(card.value)) : AREA_CARDS,
   );
-  /* A área se escolhe em pastilhas (até três cabem numa linha); a descrição da escolhida vem
-     logo embaixo, para a pessoa confirmar que é o que ela precisa. */
-  const areaOptions = $derived(
-    areaCards.map((card) => ({ value: card.value, label: card.label, icon: card.icon })),
-  );
-  const chosenArea = $derived(areaCards.find((card) => card.value === fields.area.value));
 
   /* As opções de tipo de problema dependem da ÁREA escolhida — Manutenção não tem "rede
      caiu" na lista, nem Infra tem "ar-condicionado". */
@@ -510,19 +505,24 @@
             data={{ title: 'Qual área atende seu pedido?', description: 'Escolha a que mais parece com o que você precisa.', icon: LayoutGridIcon }}
             ui={{ isLast: true, tone: 'brand' }}
           >
-            <div class="flex flex-col gap-2">
-              <OptionPicker
-                data={{ value: fields.area.value, options: areaOptions }}
-                ui={{ ariaLabel: 'Área do pedido', fullWidth: true }}
-                state={{ isDisabled: formState.isSubmitting }}
-                actions={{ onChange: handleAreaChange }}
-              />
-              <p class="text-muted-foreground text-xs" aria-live="polite">
-                {chosenArea
-                  ? chosenArea.description
-                  : areaCards.map((card) => `${card.label}: ${card.description.toLowerCase()}`).join(' · ')}
-              </p>
-            </div>
+            <fieldset
+              aria-label="Área do pedido"
+              disabled={formState.isSubmitting}
+              class="grid min-w-0 gap-3 sm:grid-cols-3"
+            >
+              {#each areaCards as card (card.value)}
+                <ContentCard
+                  data={{ label: card.label, title: card.label }}
+                  ui={{ icon: card.icon, iconTone: 'brand' }}
+                  state={{ isSelected: fields.area.value === card.value }}
+                  actions={{ onOpen: () => { if (!formState.isSubmitting) handleAreaChange(card.value); } }}
+                >
+                  {#snippet notes()}
+                    <p class="text-muted-foreground text-sm leading-relaxed">{card.description}</p>
+                  {/snippet}
+                </ContentCard>
+              {/each}
+            </fieldset>
 
             {#if fields.area.error}
               <p class="text-destructive mt-3 text-xs">{fields.area.error}</p>
@@ -584,18 +584,18 @@
                   ui={{
                     ariaLabel: 'Departamento',
                     placeholder: 'Escolha o departamento',
-                    searchPlaceholder: 'Busque ou digite o departamento',
+                    searchPlaceholder: 'Buscar departamento…',
                     fullWidth: true,
-                    /* A lista pode faltar o departamento da pessoa (RH fora do ar, setor novo):
-                       ela digita o nome e o chamado guarda o texto como veio. */
-                    allowCustomValue: true,
+                    /* Só os departamentos do RH: nada de nome digitado, que viraria um
+                       departamento que o RH não tem. */
+                    mode: 'combobox',
                   }}
                   state={{ isDisabled: formState.isSubmitting }}
-                  actions={{
-                    onChange: (value: string) => actions.onChange('department', value),
-                    onCustomValue: (value: string) => actions.onChange('department', value),
-                  }}
+                  actions={{ onChange: (value: string) => actions.onChange('department', value) }}
                 />
+                {#if fields.department.error}
+                  <p class="text-destructive text-xs" role="alert">{fields.department.error}</p>
+                {/if}
               </div>
 
               {#if fields.area.value === 'sistema'}
