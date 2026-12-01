@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 import {
   MOVEMENT_TYPES,
-  PART_CATEGORIES,
   PART_CONDITIONS,
   PART_MOVEMENT_KINDS,
 } from '../domain/part-catalog.util';
@@ -24,10 +23,29 @@ export const HANDLED_BY_MAX_LENGTH = 200;
 
 /** Ninguém tem mil monitores na prateleira; o teto existe para pegar dedo escorregado. */
 export const MAX_MOVEMENT_QUANTITY = 999;
+export const PART_CATEGORY_MAX_LENGTH = 120;
 
-export const partCategorySchema = z.enum(PART_CATEGORIES, {
-  error: 'Escolha uma categoria da lista',
+export const partCategorySchema = z
+  .string({ error: 'Escolha ou cadastre uma categoria' })
+  .trim()
+  .min(1, 'Escolha ou cadastre uma categoria')
+  .max(
+    PART_CATEGORY_MAX_LENGTH,
+    `A categoria pode ter até ${PART_CATEGORY_MAX_LENGTH} caracteres`,
+  );
+
+export const partCategoryOptionSchema = z.object({
+  value: partCategorySchema,
+  label: z.string(),
 });
+
+export type PartCategoryOption = z.infer<typeof partCategoryOptionSchema>;
+
+export const createPartCategorySchema = z.object({
+  name: partCategorySchema,
+});
+
+export type CreatePartCategoryInput = z.input<typeof createPartCategorySchema>;
 
 export const partConditionSchema = z.enum(PART_CONDITIONS, {
   error: 'Diga se a peça é nova ou usada',

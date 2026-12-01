@@ -21,9 +21,10 @@ export const PART_CATEGORIES = [
   'other',
 ] as const;
 
-export type PartCategory = (typeof PART_CATEGORIES)[number];
+/** A categoria pode ser uma das chaves antigas ou um nome cadastrado/vindo do depósito. */
+export type PartCategory = string;
 
-export const PART_CATEGORY_LABELS: Record<PartCategory, string> = {
+export const PART_CATEGORY_LABELS: Record<string, string> = {
   ssd: 'SSD',
   memory: 'Memória',
   monitor: 'Monitor',
@@ -37,7 +38,7 @@ export const PART_CATEGORY_LABELS: Record<PartCategory, string> = {
 };
 
 export function partCategoryLabel(category: PartCategory): string {
-  return PART_CATEGORY_LABELS[category];
+  return PART_CATEGORY_LABELS[category] ?? category;
 }
 
 /**

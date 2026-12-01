@@ -12,9 +12,10 @@ import {
 
 describe('partCategoryLabel', () => {
   // feliz
-  it('reads the category in the words the shelf uses', () => {
+  it('reads the category in the words the shelf uses and keeps custom registered names', () => {
     expect(partCategoryLabel('adapter_dp_vga')).toBe('Adaptador DisplayPort → VGA');
     expect(partCategoryLabel('desktop')).toBe('Máquina (CPU)');
+    expect(partCategoryLabel('Monitor 75HZ FHD')).toBe('Monitor 75HZ FHD');
   });
 });
 
