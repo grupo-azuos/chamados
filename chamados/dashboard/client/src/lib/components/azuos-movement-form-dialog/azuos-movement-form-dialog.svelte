@@ -140,7 +140,7 @@
           />
           <span class="text-ink-500 text-xs">
             {#if dialogState.isMachinesLoading}
-              Carregando as máquinas do inventário…
+              Carregando as máquinas…
             {:else}
               Opcional. Ligando à máquina, a peça aparece na ficha dela.
             {/if}

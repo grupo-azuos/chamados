@@ -71,7 +71,7 @@ describe('maintenanceDataViewConfig', () => {
     expect(only({ indicatorKeys: ['outside'] })).toEqual([3]);
     expect(only({ indicatorKeys: ['team'] })).toEqual([2]);
     expect(only({ indicatorKeys: ['without-description'] })).toEqual([2]);
-    expect(only({ featured: 'Fora do inventário' })).toEqual([3]);
+    expect(only({ featured: 'Fora de Máquinas' })).toEqual([3]);
     expect(only({ panel: { type: 'corrective', performer: '', performedIn: '' } })).toEqual([2]);
     expect(only({ panel: { type: '', performer: 'Bruno Lima', performedIn: '' } })).toEqual([2]);
     expect(only({ panel: { type: '', performer: '', performedIn: 'older' } })).toEqual([2]);
@@ -91,6 +91,6 @@ describe('maintenanceDataViewConfig', () => {
   // triste
   it('has nobody when nobody was recorded, and finds nothing when the cuts do not meet', () => {
     expect(maintenancePerformersOf(ROWS[2]!)).toEqual([]);
-    expect(only({ cardKey: 'preventive', featured: 'Fora do inventário' })).toEqual([]);
+    expect(only({ cardKey: 'preventive', featured: 'Fora de Máquinas' })).toEqual([]);
   });
 });

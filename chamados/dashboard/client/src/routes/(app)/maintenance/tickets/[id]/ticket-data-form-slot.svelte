@@ -62,7 +62,7 @@
     >
       <TicketStockItemsCard
         data={{ items: stock.data.items }}
-        ui={{ shelfLabel: 'Depósito da Manutenção', isHeaderHidden: true }}
+        ui={{ shelfLabel: 'Estoque da Manutenção', isHeaderHidden: true }}
         state={{ ...stock.state, isClosed: isClosedTicketStatus(ticket.status) }}
         actions={{
           onRemove: stock.actions.onRemove,
@@ -76,7 +76,7 @@
       data={{
         ...stock.data.link,
         machines,
-        shelfLabel: 'Depósito da Manutenção',
+        shelfLabel: 'Estoque da Manutenção',
         newItem: { source: 'inventory', ...stock.data.link.newItem },
       }}
       state={{

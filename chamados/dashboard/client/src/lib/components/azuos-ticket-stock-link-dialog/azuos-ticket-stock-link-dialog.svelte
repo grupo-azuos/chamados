@@ -122,7 +122,7 @@
       <DialogTitle>Vincular itens do estoque</DialogTitle>
       <DialogDescription>
         Escolha a máquina e marque os itens que vão para ela, voltam dela ou vão para o descarte, no
-        {data.shelfLabel ?? 'depósito'}. O saldo só muda quando o chamado for encerrado.
+        {data.shelfLabel ?? 'estoque'}. O saldo só muda quando o chamado for encerrado.
       </DialogDescription>
     </DialogHeader>
 

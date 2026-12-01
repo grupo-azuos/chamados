@@ -309,9 +309,9 @@ describe('AzuosMaintenanceListView', () => {
 
   // triste
   it('says where a machine outside the inventory lives', () => {
-    expect(placeOf(maintenance({ computerId: null }))).toBe('Fora do inventário');
+    expect(placeOf(maintenance({ computerId: null }))).toBe('Fora de Máquinas');
     expect(placeOf(maintenance({ computerDepartment: null }))).toBe('Sem departamento');
-    expect(placeLineOf(maintenance({ computerId: null }))).toBe('Fora do inventário');
+    expect(placeLineOf(maintenance({ computerId: null }))).toBe('Fora de Máquinas');
   });
 
   // triste

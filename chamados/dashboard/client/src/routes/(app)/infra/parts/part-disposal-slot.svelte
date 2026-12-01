@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import { type Part } from '@template/shared/schemas/part.schema';
 
-  /** Ponte entre o Depósito e o diálogo de descarte direto de uma peça. */
+  /** Ponte entre o Estoque e o diálogo de descarte direto de uma peça. */
   export type PartDisposalSlotProps = {
     part: Part;
     onClose: () => void;
@@ -24,6 +24,7 @@
   actions={{
     onConfirm: model.actions.onConfirm,
     onCreateCategory: model.actions.onCreateCategory,
+    onCreateReason: model.actions.onCreateReason,
     onCancel: () => (model.state.isConfirming ? undefined : onClose()),
   }}
 />

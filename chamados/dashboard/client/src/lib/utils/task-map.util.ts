@@ -64,7 +64,7 @@ export const TASK_MAP_KIND_TOGGLES: { kind: TaskLinkKind; label: string }[] = [
   { kind: 'ticket', label: 'Chamados' },
   { kind: 'computer', label: 'Computadores' },
   { kind: 'part', label: 'Peças' },
-  { kind: 'inventory_item', label: 'Inventário' },
+  { kind: 'inventory_item', label: 'Máquinas' },
 ];
 
 const PAD = 20;

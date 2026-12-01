@@ -63,7 +63,7 @@
       <DialogTitle>Bloquear esta máquina?</DialogTitle>
       <DialogDescription>
         O agente de {data.computerName} passa a ser recusado, mesmo com o token certo. Ela para de
-        enviar leituras e continua no inventário, com todo o histórico.
+        enviar leituras e continua em Máquinas, com todo o histórico.
       </DialogDescription>
     </DialogHeader>
 

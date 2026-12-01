@@ -104,7 +104,7 @@
   /** A opção que libera o campo de texto: equipamento que não está no inventário. */
   export const OTHER_MACHINE_OPTION = {
     value: '',
-    label: 'Outro equipamento (fora do inventário)',
+    label: 'Outro equipamento (fora de Máquinas)',
   };
 </script>
 
@@ -168,7 +168,7 @@
       <fieldset class="flex flex-col gap-3">
         <legend class="contents">
           <SectionTitle
-            data={{ title: 'Equipamento', description: 'Uma máquina do inventário, ou outro equipamento.' }}
+            data={{ title: 'Equipamento', description: 'Uma máquina cadastrada, ou outro equipamento.' }}
             ui={{ icon: Monitor, className: 'mb-1' }}
           />
         </legend>
@@ -184,7 +184,7 @@
           actions={{ onChange: (value: string) => actions.onChange('computerId', value) }}
         />
         {#if dialogState.isMachinesLoading}
-          <span class="text-muted-foreground text-xs">Carregando as máquinas do inventário…</span>
+          <span class="text-muted-foreground text-xs">Carregando as máquinas…</span>
         {/if}
         <!-- Só quando nenhuma máquina foi escolhida: é a saída para o que não está no inventário. -->
         {#if isOtherMachine}

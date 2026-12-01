@@ -192,7 +192,7 @@
 
 <DataView
   data={{
-    title: 'Inventário',
+    title: 'Máquinas',
     description: 'O que existe no escritório: mobiliário, mercadinho, limpeza e o resto.',
     noun: ['produto', 'produtos'],
     cards: summaryCards,
@@ -333,7 +333,7 @@
   data={{
     title: 'Excluir este produto?',
     description: data.deleting
-      ? `"${data.deleting.name}" sai do inventário, com a foto e o extrato guardados. Ele fica em "Removidos", onde dá para desfazer.`
+      ? `"${data.deleting.name}" sai de Máquinas, com a foto e o extrato guardados. Ele fica em "Removidos", onde dá para desfazer.`
       : '',
     confirmLabel: 'Excluir produto',
     confirmingLabel: 'Excluindo…',

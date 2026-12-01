@@ -25,7 +25,7 @@ export function maintenanceMachineOf(maintenance: Maintenance): string {
 
 /** Onde a máquina mora: o departamento dela, ou o aviso de que está fora do inventário. */
 export function maintenancePlaceOf(maintenance: Maintenance): string {
-  if (!maintenance.computerId) return 'Fora do inventário';
+  if (!maintenance.computerId) return 'Fora de Máquinas';
 
   return maintenance.computerDepartment
     ? departmentLabel(maintenance.computerDepartment)

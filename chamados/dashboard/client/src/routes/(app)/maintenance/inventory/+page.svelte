@@ -22,7 +22,7 @@
 </script>
 
 <svelte:head>
-  <title>Inventário</title>
+  <title>Máquinas</title>
 </svelte:head>
 
 <!-- Vinda de um clique no Painel, a lista mostra no alto o recorte que a trouxe. -->

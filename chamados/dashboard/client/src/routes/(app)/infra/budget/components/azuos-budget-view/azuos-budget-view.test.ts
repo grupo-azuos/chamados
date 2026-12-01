@@ -55,7 +55,7 @@ describe('needSummaryOf', () => {
   // feliz
   it('reads the whole subtraction in one sentence', () => {
     expect(needSummaryOf(need({ needed: 12, inStock: 4, toBuy: 8 }))).toBe(
-      '12 precisam, o depósito tem 4 — faltam 8.',
+      '12 precisam, o estoque tem 4 — faltam 8.',
     );
   });
 
@@ -109,7 +109,7 @@ describe('AzuosBudgetView', () => {
   it('shows the whole account, not only what to buy', () => {
     renderView();
 
-    expect(screen.getByText('12 precisam, o depósito tem 4 — faltam 8.')).toBeInTheDocument();
+    expect(screen.getByText('12 precisam, o estoque tem 4 — faltam 8.')).toBeInTheDocument();
     expect(screen.getByText('Comprar 8')).toBeInTheDocument();
   });
 
@@ -138,7 +138,7 @@ describe('AzuosBudgetView', () => {
   it('opens the storeroom from the header', async () => {
     renderView();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Ver o depósito' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ver o estoque' }));
 
     expect(actions.onOpenParts).toHaveBeenCalled();
   });
@@ -150,7 +150,7 @@ describe('AzuosBudgetView', () => {
 
     expect(screen.getByText(/E mais 33 máquina\(s\) na mesma situação/)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Ver no Inventário' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ver em Máquinas' }));
 
     expect(actions.onOpenComputers).toHaveBeenCalled();
   });
@@ -208,7 +208,7 @@ describe('AzuosBudgetView', () => {
   it('says it is still crossing the data', () => {
     renderView({ data: { budget: null }, state: { ...settled, isLoading: true } });
 
-    expect(screen.getByRole('status', { name: 'Cruzando o parque com o depósito…' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Cruzando o parque com o estoque…' })).toBeInTheDocument();
   });
 
   /* Parque vazio não é "nada a comprar": é não ter o que medir ainda, e o texto manda

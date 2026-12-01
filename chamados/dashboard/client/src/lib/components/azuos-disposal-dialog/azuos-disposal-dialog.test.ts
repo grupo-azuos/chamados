@@ -16,6 +16,7 @@ function setup(
     onConfirm: vi.fn(),
     onUpdateManual: vi.fn(),
     onCreateCategory: vi.fn(async (name: string) => name),
+    onCreateReason: vi.fn(async (name: string) => name),
     onCancel: vi.fn(),
   };
   render(DisposalDialog, {
@@ -46,6 +47,10 @@ function setup(
           { value: 'other', label: 'Outro' },
           { value: 'Monitor 24P 75hz', label: 'Monitor 24P 75hz' },
         ],
+        reasons: [
+          { value: 'Curto na placa', label: 'Curto na placa' },
+          { value: 'Tela trincada', label: 'Tela trincada' },
+        ],
         editing: over.editing ?? null,
         defaults: over.defaults,
       },
@@ -59,14 +64,19 @@ function setup(
 
 describe('AzuosDisposalDialog', () => {
   // feliz
-  it('registers a free manual disposal item with type and reason', async () => {
+  it('registers a free manual disposal item with dynamic motivo and optional observacao', async () => {
     const actions = setup();
     const user = userEvent.setup();
 
     await user.click(screen.getByRole('button', { name: 'Item livre' }));
     await user.type(screen.getByLabelText('Item descartado'), 'Fonte ATX 500W');
-    await user.click(screen.getByRole('button', { name: 'Lixo' }));
-    await user.type(screen.getByLabelText('Motivo'), 'Curto na placa');
+
+    await user.click(screen.getByRole('combobox', { name: 'Motivo do descarte' }));
+    await user.type(screen.getByPlaceholderText('Buscar ou cadastrar motivo…'), 'Queima por surto');
+    await user.click(await screen.findByText(/Cadastrar “Queima por surto”/));
+    expect(actions.onCreateReason).toHaveBeenCalledWith('Queima por surto');
+
+    await user.type(screen.getByLabelText('Observação (opcional)'), 'Capacitor estufado');
     await user.click(screen.getByRole('button', { name: 'Cadastrar descarte' }));
 
     expect(actions.onConfirm).toHaveBeenCalledWith({
@@ -74,8 +84,8 @@ describe('AzuosDisposalDialog', () => {
       name: 'Fonte ATX 500W',
       category: 'other',
       quantity: 1,
-      type: 'scrap',
-      reason: 'Curto na placa',
+      type: 'Queima por surto',
+      reason: 'Capacitor estufado',
       computerId: null,
       partId: null,
       ticketId: null,
@@ -83,26 +93,28 @@ describe('AzuosDisposalDialog', () => {
   });
 
   // feliz
-  it('switches to deposit part origin, picks the part via search dialog and validates stock', async () => {
+  it('switches to stock part origin, picks the part via search dialog and submits without observacao', async () => {
     const actions = setup();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Depósito' }));
-    await user.click(screen.getByRole('button', { name: 'Peça do depósito' }));
+    await user.click(screen.getByRole('button', { name: 'Estoque' }));
+    await user.click(screen.getByRole('button', { name: 'Peça do estoque' }));
     await user.click(await screen.findByRole('checkbox', { name: /Monitor 24P 75hz/ }));
     await user.click(screen.getByRole('button', { name: 'Aplicar' }));
     const qty = screen.getByLabelText('Quantidade');
     await user.clear(qty);
     await user.type(qty, '2');
-    await user.type(screen.getByLabelText('Motivo'), 'Tela com defeito');
+
+    await user.click(screen.getByRole('combobox', { name: 'Motivo do descarte' }));
+    await user.click(await screen.findByText('Tela trincada'));
     await user.click(screen.getByRole('button', { name: 'Cadastrar descarte' }));
 
     expect(actions.onConfirm).toHaveBeenCalledWith({
       origin: 'part',
       partId: 7,
       quantity: 2,
-      type: 'defect',
-      reason: 'Tela com defeito',
+      type: 'Tela trincada',
+      reason: null,
       computerId: null,
       ticketId: null,
     });
@@ -117,39 +129,42 @@ describe('AzuosDisposalDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Cadastrar descarte' }));
     expect(actions.onConfirm).not.toHaveBeenCalled();
     expect(screen.getByText('Escolha a máquina para descartar')).toBeInTheDocument();
-    expect(screen.getByText('Diga por que o item saiu de uso')).toBeInTheDocument();
+    expect(screen.getAllByRole('alert').some((el) => el.textContent?.includes('Escolha ou cadastre um motivo'))).toBe(true);
 
-    await user.click(screen.getByRole('button', { name: 'Depósito' }));
-    await user.click(screen.getByRole('button', { name: 'Peça do depósito' }));
+    await user.click(screen.getByRole('button', { name: 'Estoque' }));
+    await user.click(screen.getByRole('button', { name: 'Peça do estoque' }));
     await user.click(await screen.findByRole('checkbox', { name: /Monitor 24P 75hz/ }));
     await user.click(screen.getByRole('button', { name: 'Aplicar' }));
     const qty = screen.getByLabelText('Quantidade');
     await user.clear(qty);
     await user.type(qty, '5');
-    await user.type(screen.getByLabelText('Motivo'), 'Quebrado');
+    await user.click(screen.getByRole('combobox', { name: 'Motivo do descarte' }));
+    await user.click(await screen.findByText('Tela trincada'));
     await user.click(screen.getByRole('button', { name: 'Cadastrar descarte' }));
 
     expect(actions.onConfirm).not.toHaveBeenCalled();
-    expect(screen.getByText('Só há 3 disponível no depósito')).toBeInTheDocument();
+    expect(screen.getByText('Só há 3 disponível no estoque')).toBeInTheDocument();
   });
 
   // feliz
-  it('prefills defaults for direct deposit discard or ticket-linked disposal', async () => {
+  it('prefills defaults for direct stock discard or ticket-linked disposal', async () => {
     const actions = setup({
       defaults: { origin: 'part', partId: 7, ticketId: 12, lockOrigin: true },
     });
     const user = userEvent.setup();
 
     expect(screen.queryByRole('button', { name: 'Item livre' })).not.toBeInTheDocument();
-    await user.type(screen.getByLabelText('Motivo'), 'Descartado direto do depósito');
+    await user.click(screen.getByRole('combobox', { name: 'Motivo do descarte' }));
+    await user.click(await screen.findByText('Curto na placa'));
+    await user.type(screen.getByLabelText('Observação (opcional)'), 'Descartado direto do estoque');
     await user.click(screen.getByRole('button', { name: 'Cadastrar descarte' }));
 
     expect(actions.onConfirm).toHaveBeenCalledWith({
       origin: 'part',
       partId: 7,
       quantity: 1,
-      type: 'defect',
-      reason: 'Descartado direto do depósito',
+      type: 'Curto na placa',
+      reason: 'Descartado direto do estoque',
       computerId: null,
       ticketId: 12,
     });
@@ -165,7 +180,7 @@ describe('AzuosDisposalDialog', () => {
       code: null,
       category: 'other',
       quantity: 1,
-      type: 'scrap',
+      type: 'Curto na placa',
       reason: 'Curto antigo',
       department: null,
       responsibleId: null,
@@ -194,7 +209,7 @@ describe('AzuosDisposalDialog', () => {
       name: 'Fonte ATX 600W',
       category: 'other',
       quantity: 1,
-      type: 'scrap',
+      type: 'Curto na placa',
       reason: 'Curto antigo',
       computerId: 5,
       partId: 7,
@@ -215,11 +230,14 @@ describe('AzuosDisposalDialog', () => {
     await user.click(await screen.findByText(/Cadastrar “Monitor 75HZ FHD”/));
     expect(actions.onCreateCategory).toHaveBeenCalledWith('Monitor 75HZ FHD');
 
+    await user.click(screen.getByRole('combobox', { name: 'Motivo do descarte' }));
+    await user.click(await screen.findByText('Tela trincada'));
+
     await user.click(screen.getByRole('button', { name: 'Chamado vinculado' }));
     await user.click(await screen.findByRole('checkbox', { name: /CH-0012/ }));
     await user.click(screen.getByRole('button', { name: 'Aplicar' }));
 
-    await user.type(screen.getByLabelText('Motivo'), 'Sem imagem');
+    await user.type(screen.getByLabelText('Observação (opcional)'), 'Sem imagem');
     await user.click(screen.getByRole('button', { name: 'Cadastrar descarte' }));
 
     expect(actions.onConfirm).toHaveBeenCalledWith({
@@ -227,7 +245,7 @@ describe('AzuosDisposalDialog', () => {
       name: 'Monitor antigo',
       category: 'Monitor 75HZ FHD',
       quantity: 1,
-      type: 'defect',
+      type: 'Tela trincada',
       reason: 'Sem imagem',
       computerId: null,
       partId: null,
@@ -241,12 +259,13 @@ describe('AzuosDisposalDialog', () => {
       onConfirm: vi.fn(),
       onUpdateManual: vi.fn(),
       onCreateCategory: vi.fn(),
+      onCreateReason: vi.fn(async (name: string) => name),
       onCancel: vi.fn(),
     };
     const user = userEvent.setup();
     const { rerender } = render(DisposalDialog, {
       props: {
-        data: { computers: [], parts: [], tickets: [], categories: [] },
+        data: { computers: [], parts: [], tickets: [], categories: [], reasons: [] },
         state: { isOpen: true, isLoadingOptions: true, error: null },
         actions,
       },
@@ -254,8 +273,10 @@ describe('AzuosDisposalDialog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Item livre' }));
     await user.type(screen.getByLabelText('Item descartado'), 'Fonte ATX 500W');
-    await user.click(screen.getByRole('button', { name: 'Lixo' }));
-    await user.type(screen.getByLabelText('Motivo'), 'Queimada em pico de energia');
+    await user.click(screen.getByRole('combobox', { name: 'Motivo do descarte' }));
+    await user.type(screen.getByPlaceholderText('Buscar ou cadastrar motivo…'), 'Curto elétrico');
+    await user.click(await screen.findByText(/Cadastrar “Curto elétrico”/));
+    await user.type(screen.getByLabelText('Observação (opcional)'), 'Queimada em pico de energia');
 
     /* Simula o término das consultas e um refetch em foco de janela com novos objetos `data`/`state`. */
     await rerender({
@@ -279,32 +300,33 @@ describe('AzuosDisposalDialog', () => {
           },
         ],
         categories: [{ value: 'other', label: 'Outro' }],
+        reasons: [{ value: 'Curto elétrico', label: 'Curto elétrico' }],
       },
       state: { isOpen: true, isLoadingOptions: false, isCreatingCategory: false, error: 'Erro temporário' },
       actions,
     });
 
     expect(screen.getByLabelText('Item descartado')).toHaveValue('Fonte ATX 500W');
-    expect(screen.getByLabelText('Motivo')).toHaveValue('Queimada em pico de energia');
+    expect(screen.getByLabelText('Observação (opcional)')).toHaveValue('Queimada em pico de energia');
 
     await user.click(screen.getByRole('button', { name: 'Cadastrar descarte' }));
     expect(actions.onConfirm).toHaveBeenCalledWith(
       expect.objectContaining({
         origin: 'manual',
         name: 'Fonte ATX 500W',
-        type: 'scrap',
+        type: 'Curto elétrico',
         reason: 'Queimada em pico de energia',
       }),
     );
 
     /* Fechar e abrir novamente limpa o rascunho para um novo cadastro. */
     await rerender({
-      data: { computers: [], parts: [], tickets: [], categories: [] },
+      data: { computers: [], parts: [], tickets: [], categories: [], reasons: [] },
       state: { isOpen: false },
       actions,
     });
     await rerender({
-      data: { computers: [], parts: [], tickets: [], categories: [] },
+      data: { computers: [], parts: [], tickets: [], categories: [], reasons: [] },
       state: { isOpen: true },
       actions,
     });
