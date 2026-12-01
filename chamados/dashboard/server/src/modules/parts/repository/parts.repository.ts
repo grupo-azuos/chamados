@@ -4,7 +4,7 @@ import {
   type PartListQuery,
 } from '@template/shared/schemas/part.schema';
 import { type TicketStockLink } from '@template/shared/schemas/ticket-stock-item.schema';
-import { and, asc, count, desc, eq, gt, ilike, isNull, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
 
 import { archivedCondition, archiveValues } from '../../../lib/db/archive.util';
 import { runMaybe, runQuery } from '../../../lib/db/db-error.util';
@@ -12,6 +12,8 @@ import { DB } from '../../../lib/db/db.token';
 import { ticketStockLinksOf } from '../../../lib/db/ticket-stock-link.util';
 import { type Database, type DatabaseExecutor } from '../../../lib/db/db.type';
 import { computers } from '../../../lib/db/schema/computers.schema';
+import { disposalItems } from '../../../lib/db/schema/disposal-items.schema';
+import { partCategories } from '../../../lib/db/schema/part-categories.schema';
 import {
   partMovements,
   type PartMovementInsert,
@@ -60,6 +62,32 @@ function computerColumns() {
 @Injectable()
 export class PartsRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
+
+  /**
+   * Une categorias cadastradas, categorias já usadas em peças/descartes e os nomes dos próprios
+   * itens do depósito (assim um item como "Monitor 75HZ FHD" vira opção de categoria).
+   */
+  async listCategoryNames(): Promise<string[]> {
+    const rows = await runQuery(
+      this.db
+        .select({ name: partCategories.name })
+        .from(partCategories)
+        .union(this.db.select({ name: parts.category }).from(parts))
+        .union(this.db.select({ name: parts.name }).from(parts))
+        .union(this.db.select({ name: disposalItems.category }).from(disposalItems))
+        .orderBy(sql`1`),
+      'listar categorias do depósito',
+    );
+
+    return rows.map((row) => row.name);
+  }
+
+  async insertCategory(name: string, createdBy: string): Promise<void> {
+    await runQuery(
+      this.db.insert(partCategories).values({ name, createdBy }).onConflictDoNothing(),
+      'cadastrar categoria do depósito',
+    );
+  }
 
   async list(query: PartListQuery): Promise<PartPage> {
     const where = buildPartWhere(query);

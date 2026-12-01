@@ -26,9 +26,11 @@ import { CurrentUser } from '../../../lib/auth/current-user.decorator';
 import { type RequestUser } from '../../../lib/auth/request-user.type';
 import {
   CreateMovementDto,
+  CreatePartCategoryDto,
   CreatePartDto,
   MovementListQueryDto,
   MovementListResponseDto,
+  PartCategoryOptionDto,
   PartDto,
   PartListQueryDto,
   PartListResponseDto,
@@ -65,6 +67,29 @@ export class PartsController {
     @Query() query: PartListQueryDto,
   ): Promise<PartListResponseDto> {
     return this.service.list(user, query);
+  }
+
+  @Get('categories')
+  @ApiOperation({
+    summary: 'Lista as categorias disponíveis para o Depósito e o Descarte',
+    description:
+      'Une categorias padrão, categorias cadastradas pelo combobox e os nomes dos itens do depósito.',
+  })
+  @ApiOkResponse({ type: PartCategoryOptionDto, isArray: true })
+  async categoryOptions(@CurrentUser() user: RequestUser): Promise<PartCategoryOptionDto[]> {
+    return this.service.categoryOptions(user);
+  }
+
+  @Post('categories')
+  @ApiOperation({
+    summary: 'Cadastra uma categoria pela busca do campo, sem duplicar nomes',
+  })
+  @ApiCreatedResponse({ type: PartCategoryOptionDto })
+  async registerCategory(
+    @CurrentUser() user: RequestUser,
+    @Body() body: CreatePartCategoryDto,
+  ): Promise<PartCategoryOptionDto> {
+    return this.service.registerCategory(user, body.name);
   }
 
   @Get('movements')
