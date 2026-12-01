@@ -13,7 +13,7 @@ import { DISPOSAL_REASONS } from '../domain/inventory-stock.util';
  * mesmas peças.
  */
 export const ticketStockSourceSchema = z.enum(TICKET_STOCK_SOURCES, {
-  error: () => ({ message: 'Escolha de qual depósito é o item' }),
+  error: () => ({ message: 'Escolha de qual estoque é o item' }),
 });
 
 export const ticketStockDirectionSchema = z.enum(TICKET_STOCK_DIRECTIONS, {

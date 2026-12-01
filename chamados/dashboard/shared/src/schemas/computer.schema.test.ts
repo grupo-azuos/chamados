@@ -370,10 +370,10 @@ describe('computerCreateFormSchema', () => {
 
 describe('computer messages', () => {
   // triste
-  it('explains the disposal type and the health status in Portuguese', () => {
-    const disposal = disposalTypeSchema.safeParse('doacao');
+  it('explains the disposal reason and the health status in Portuguese', () => {
+    const disposal = disposalTypeSchema.safeParse('   ');
     expect(disposal.success ? '' : disposal.error.issues[0]?.message).toBe(
-      'Diga se a máquina tem defeito ou virou lixo',
+      'Escolha ou cadastre um motivo',
     );
     const health = healthStatusSchema.safeParse('otima');
     expect(health.success ? '' : health.error.issues[0]?.message).toBe(

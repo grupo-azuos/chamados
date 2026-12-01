@@ -24,9 +24,15 @@ describe('disposal catalog', () => {
       expect(disposalOriginLabel(origin)).toBeTruthy();
       expect(disposalOriginTone(origin)).toBeTruthy();
     }
+    expect(disposalOriginLabel('computer')).toBe('Máquinas');
+    expect(disposalOriginLabel('part')).toBe('Estoque');
+    expect(disposalTypeLabel('Placa queimada')).toBe('Placa queimada');
+    expect(disposalTypeHint('Placa queimada')).toBe('');
     expect(disposalTypeTone('defect')).toBe('warning');
+    expect(disposalTypeTone('Placa queimada')).toBe('warning');
     expect(disposalTypeTone('scrap')).toBe('neutral');
     expect(disposalReasonFromType('defect')).toBe('broken');
+    expect(disposalReasonFromType('Placa queimada')).toBe('broken');
     expect(disposalReasonFromType('scrap')).toBe('obsolete');
     expect(disposalTypeFromReason('broken')).toBe('defect');
   });
