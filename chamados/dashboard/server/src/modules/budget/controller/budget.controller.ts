@@ -22,9 +22,9 @@ export class BudgetController {
 
   @Get()
   @ApiOperation({
-    summary: 'O que falta comprar, já descontando o depósito',
+    summary: 'O que falta comprar, já descontando o estoque',
     description:
-      'Para cada necessidade (memória, disco e máquina para substituir): quantas máquinas precisam, quanto o depósito tem e quantas comprar. As réguas são as mesmas da Inteligência. Preço não vem daqui — a faixa de valores é uma referência datada, do lado da tela.',
+      'Para cada necessidade (memória, disco e máquina para substituir): quantas máquinas precisam, quanto o estoque tem e quantas comprar. As réguas são as mesmas da Inteligência. Preço não vem daqui — a faixa de valores é uma referência datada, do lado da tela.',
   })
   @ApiOkResponse({ type: BudgetDto })
   async summary(@CurrentUser() user: RequestUser): Promise<BudgetDto> {

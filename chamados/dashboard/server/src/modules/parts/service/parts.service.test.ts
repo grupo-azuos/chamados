@@ -271,7 +271,7 @@ describe('PartsService.createMovement', () => {
     });
 
     await expect(service.createMovement(owner, 1, { type: 'out', quantity: 1 })).rejects.toThrow(
-      /Não há SSD 240 GB Kingston no depósito/,
+      /Não há SSD 240 GB Kingston no estoque/,
     );
   });
 

@@ -49,7 +49,7 @@ import { ModuleContext } from '../../../lib/auth/module-context.decorator';
  * As movimentações ficam em `/parts/movements` e `/parts/:id/movements`, e não num controller
  * próprio, porque não existem sem a peça: é o extrato dela.
  */
-@ApiTags('Depósito')
+@ApiTags('Estoque')
 @ModuleContext('infra')
 @Controller('parts')
 export class PartsController {
@@ -57,9 +57,9 @@ export class PartsController {
 
   @Get()
   @ApiOperation({
-    summary: 'Lista as peças do depósito',
+    summary: 'Lista as peças do estoque',
     description:
-      'Por categoria e depois por nome — quem abre o depósito procura "os SSDs", não a peça cadastrada mais recentemente. O saldo vem junto de cada peça.',
+      'Por categoria e depois por nome — quem abre o estoque procura "os SSDs", não a peça cadastrada mais recentemente. O saldo vem junto de cada peça.',
   })
   @ApiOkResponse({ type: PartListResponseDto })
   async list(
@@ -71,9 +71,9 @@ export class PartsController {
 
   @Get('categories')
   @ApiOperation({
-    summary: 'Lista as categorias disponíveis para o Depósito e o Descarte',
+    summary: 'Lista as categorias disponíveis para o Estoque e o Descarte',
     description:
-      'Une categorias padrão, categorias cadastradas pelo combobox e os nomes dos itens do depósito.',
+      'Une categorias padrão, categorias cadastradas pelo combobox e os nomes dos itens do estoque.',
   })
   @ApiOkResponse({ type: PartCategoryOptionDto, isArray: true })
   async categoryOptions(@CurrentUser() user: RequestUser): Promise<PartCategoryOptionDto[]> {
