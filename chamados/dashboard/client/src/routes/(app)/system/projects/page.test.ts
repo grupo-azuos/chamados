@@ -66,6 +66,7 @@ describe('the system/projects route with systems', () => {
     vi.mocked(apiRequest).mockImplementation(async (path: string) => {
       if (path === '/software-projects')
         return { items: [project], total: 1, page: 1, pageSize: 25 };
+      if (path === '/software-projects/statuses') return [];
       if (path === '/integrations/github/status') return { isLinked: false };
       if (path.includes('assignee-options')) return [];
       return { items: [], total: 0, page: 1, pageSize: 25 };
