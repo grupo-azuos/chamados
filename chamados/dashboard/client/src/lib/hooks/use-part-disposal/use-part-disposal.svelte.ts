@@ -1,0 +1,95 @@
+import { type CreateDisposalInput } from '@template/shared/schemas/disposal.schema';
+import { type Part } from '@template/shared/schemas/part.schema';
+import { createMutation, useQueryClient } from '@tanstack/svelte-query';
+import { writable } from 'svelte/store';
+
+import { disposalsApi } from '$lib/api/disposals.api';
+import { readError } from '$lib/api/http-client';
+import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
+import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
+import { type AzuosDisposalDialogDefaults } from '$lib/components/azuos-disposal-dialog/azuos-disposal-dialog.svelte';
+import { DASHBOARD_QUERY_KEY } from '$lib/hooks/use-dashboard/use-dashboard.svelte';
+import {
+  DISPOSALS_QUERY_KEY,
+  type DisposalPartOption,
+} from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
+import {
+  toDisposalPartOptions,
+  useDisposalOptions,
+} from '$lib/hooks/use-disposal-list/disposal-options.svelte';
+import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
+import { PARTS_QUERY_KEY } from '$lib/hooks/use-part-list/use-part-list.svelte';
+
+export type PartDisposalModel = {
+  data: {
+    computers: AzuosComputerSearchOption[];
+    parts: DisposalPartOption[];
+    tickets: AzuosComboboxFieldOption[];
+    defaults: AzuosDisposalDialogDefaults;
+  };
+  state: {
+    isConfirming: boolean;
+    isLoadingOptions: boolean;
+    error: string | null;
+  };
+  actions: {
+    onConfirm: (input: CreateDisposalInput) => void;
+  };
+};
+
+/**
+ * Baixa direta de descarte a partir de uma peça do Depósito: pré-seleciona a peça,
+ * permite vincular chamado e/ou máquina, grava no Descarte unificado e atualiza saldos.
+ */
+export function usePartDisposalModel(params: {
+  part: Part;
+  onSaved: () => void;
+}): PartDisposalModel {
+  const queryClient = useQueryClient();
+  const options = useDisposalOptions(writable(true));
+  const fallbackParts = toDisposalPartOptions([params.part]);
+
+  const mutation = mirrorStore(
+    createMutation({
+      mutationFn: (input: CreateDisposalInput) => disposalsApi.create(input),
+      onSuccess: async () => {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: PARTS_QUERY_KEY }),
+          queryClient.invalidateQueries({ queryKey: DISPOSALS_QUERY_KEY }),
+          queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY }),
+        ]);
+        params.onSaved();
+      },
+    }),
+  );
+
+  return {
+    get data() {
+      const loadedParts = options.partOptions;
+      const parts = loadedParts.length > 0 ? loadedParts : fallbackParts;
+
+      return {
+        computers: options.computerOptions,
+        parts,
+        tickets: options.ticketOptions,
+        defaults: {
+          origin: 'part' as const,
+          partId: params.part.id,
+          lockOrigin: true,
+        },
+      };
+    },
+    get state() {
+      return {
+        isConfirming: mutation.current.isPending,
+        isLoadingOptions: options.isLoading,
+        error: readError(mutation.current.error) ?? options.error,
+      };
+    },
+    actions: {
+      onConfirm: (input) => {
+        if (!mutation.current.isPending) mutation.current.mutate(input);
+      },
+    },
+  };
+}

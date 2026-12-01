@@ -7,6 +7,7 @@ import {
   HttpCode,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -27,6 +28,7 @@ import {
   CreateDisposalDto,
   DisposalEntryDto,
   DisposalListQueryDto,
+  UpdateManualDisposalDto,
 } from '../dto/disposals.dto';
 import { DisposalsService } from '../service/disposals.service';
 
@@ -64,6 +66,43 @@ export class DisposalsController {
     @Body() body: CreateDisposalDto,
   ): Promise<DisposalEntryDto> {
     return this.service.create(user, body);
+  }
+
+  @Patch('manual/:id')
+  @ApiOperation({
+    summary: 'Edita um item livre do Descarte',
+    description: 'Atualiza nome, categoria, quantidade, tipo, motivo e vínculos de um item livre.',
+  })
+  @ApiOkResponse({ type: DisposalEntryDto })
+  @ApiNotFoundResponse({ description: 'Descarte não encontrado.' })
+  async updateManual(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: UpdateManualDisposalDto,
+  ): Promise<DisposalEntryDto> {
+    return this.service.updateManual(user, id, body);
+  }
+
+  @Post(':origin/:id/restore')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Desfaz o estorno de um descarte arquivado',
+    description:
+      'Restaura um item livre ou um descarte de peça do depósito arquivado, recalculando o saldo quando se trata de peça.',
+  })
+  @ApiOkResponse({ type: DisposalEntryDto })
+  @ApiNotFoundResponse({ description: 'Descarte estornado não encontrado.' })
+  async unarchive(
+    @CurrentUser() user: RequestUser,
+    @Param('origin') rawOrigin: string,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<DisposalEntryDto> {
+    const parsed = disposalOriginSchema.safeParse(rawOrigin);
+    if (!parsed.success) {
+      throw new BadRequestException('Origem de descarte inválida.');
+    }
+
+    return this.service.unarchive(user, parsed.data, id);
   }
 
   @Delete(':origin/:id')

@@ -8,6 +8,7 @@ import { partCategoryLabel, type PartCategory } from '@template/shared/domain/pa
 import { formatTicketProtocol } from '@template/shared/domain/ticket-protocol.util';
 import { type DisposalEntry, type DisposalListQuery } from '@template/shared/schemas/disposal.schema';
 
+import { toArchive } from '../../../lib/db/archive.util';
 import { type ComputerRow } from '../../../lib/db/schema/computers.schema';
 import { type DisposalItemRow } from '../../../lib/db/schema/disposal-items.schema';
 import { type PartMovementRow } from '../../../lib/db/schema/part-movements.schema';
@@ -110,6 +111,7 @@ export function computerToDisposalEntry(row: ComputerRow): DisposalEntry {
     canRevert: true,
     disposedAt: disposedAt.toISOString(),
     createdBy: row.updatedBy ?? row.createdBy,
+    archive: null,
   };
 }
 
@@ -139,6 +141,7 @@ export function partMovementToDisposalEntry(
     canRevert: !isSettledByTicket,
     disposedAt: movement.createdAt.toISOString(),
     createdBy: movement.createdBy,
+    archive: toArchive(movement),
   };
 }
 
@@ -165,13 +168,18 @@ export function manualItemToDisposalEntry(row: ManualDisposalRow): DisposalEntry
     canRevert: true,
     disposedAt: item.createdAt.toISOString(),
     createdBy: item.createdBy,
+    archive: toArchive(item),
   };
 }
 
-/** Filtra as entradas pelos critérios opcionais de query (`origin`, `type`, `search`). */
-export function matchesDisposalQuery(entry: DisposalEntry, query: DisposalListQuery): boolean {
+/** Filtra as entradas pelos critérios opcionais de query (`origin`, `type`, `ticketId`, `search`). */
+export function matchesDisposalQuery(
+  entry: DisposalEntry,
+  query: Partial<DisposalListQuery>,
+): boolean {
   if (query.origin && entry.origin !== query.origin) return false;
   if (query.type && entry.type !== query.type) return false;
+  if (query.ticketId && entry.ticketId !== query.ticketId) return false;
 
   const term = query.search?.trim().toLocaleLowerCase('pt-BR');
   if (!term) return true;

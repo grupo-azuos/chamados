@@ -63,6 +63,7 @@ function actionsOf() {
     onRegister: vi.fn(),
     onEdit: vi.fn(),
     onMove: vi.fn(),
+    onDispose: vi.fn(),
     onOpenLedger: vi.fn(),
   };
 }
@@ -148,8 +149,13 @@ describe('AzuosPartListView — the data screen', () => {
     await userEvent.click(entry!);
     expect(actions.onMove).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 'in');
 
-    /* Sem saldo, não há saída. */
+    /* Sem saldo, não há saída nem descarte. */
     expect(screen.getAllByRole('button', { name: 'Saída' })[1]).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: 'Descartar' })[1]).toBeDisabled();
+
+    const [dispose] = screen.getAllByRole('button', { name: 'Descartar' });
+    await userEvent.click(dispose!);
+    expect(actions.onDispose).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
   });
 
   // feliz
@@ -158,6 +164,10 @@ describe('AzuosPartListView — the data screen', () => {
 
     await userEvent.click(screen.getByRole('row', { name: /Ver o histórico de SSD/ }));
     expect(actions.onOpenLedger).toHaveBeenCalledOnce();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de SSD 240 GB Kingston' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Descartar' }));
+    expect(actions.onDispose).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
 
     await userEvent.click(screen.getByRole('button', { name: 'Ações de SSD 240 GB Kingston' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Corrigir' }));

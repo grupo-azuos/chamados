@@ -27,6 +27,18 @@ describe('disposalsApi', () => {
     vi.mocked(apiRequest).mockResolvedValueOnce(undefined);
     await disposalsApi.revert('part', 12);
     expect(apiRequest).toHaveBeenLastCalledWith('/disposals/part/12', { method: 'DELETE' });
+
+    const patch = { name: 'Fonte 600W', reason: 'Revisada' };
+    vi.mocked(apiRequest).mockResolvedValueOnce({});
+    await disposalsApi.updateManual(31, patch);
+    expect(apiRequest).toHaveBeenLastCalledWith('/disposals/manual/31', {
+      method: 'PATCH',
+      body: patch,
+    });
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({});
+    await disposalsApi.unarchive('manual', 31);
+    expect(apiRequest).toHaveBeenLastCalledWith('/disposals/manual/31/restore', { method: 'POST' });
   });
 
   // triste

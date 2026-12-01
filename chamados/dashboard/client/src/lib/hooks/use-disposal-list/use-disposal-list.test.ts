@@ -9,7 +9,7 @@ import { type DisposalListModel } from './use-disposal-list.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/disposals.api', () => ({
-  disposalsApi: { list: vi.fn(), create: vi.fn(), revert: vi.fn() },
+  disposalsApi: { list: vi.fn(), create: vi.fn(), updateManual: vi.fn(), revert: vi.fn() },
 }));
 vi.mock('$lib/api/computers.api', () => ({ computersApi: { list: vi.fn() } }));
 vi.mock('$lib/api/parts.api', () => ({ partsApi: { list: vi.fn() } }));
@@ -69,6 +69,7 @@ describe('useDisposalListModel', () => {
     routePage.data = { user: { role: 'superadmin' } };
     vi.mocked(disposalsApi.list).mockResolvedValue([entry()]);
     vi.mocked(disposalsApi.create).mockReset().mockResolvedValue(entry());
+    vi.mocked(disposalsApi.updateManual).mockReset().mockResolvedValue(entry());
     vi.mocked(disposalsApi.revert).mockReset().mockResolvedValue(undefined);
     vi.mocked(computersApi.list).mockResolvedValue({
       items: [{ id: 9, name: 'FIN-09', displayName: 'Micro 09', disposedAt: null, isArchived: false } as never],
@@ -150,6 +151,24 @@ describe('useDisposalListModel', () => {
 
     model.actions.onConfirmRestore();
     await waitFor(() => expect(disposalsApi.revert).toHaveBeenCalledWith('manual', 11));
+  });
+
+  // feliz
+  it('opens editing for manual items and submits changes via updateManual', async () => {
+    const manual = entry({ key: 'manual:11', origin: 'manual', recordId: 11, name: 'Fonte ATX' });
+    const model = await mountLoadedModel();
+
+    model.actions.onEdit(manual);
+    expect(model.data.editing).toEqual(manual);
+
+    model.actions.onUpdateManual(11, { name: 'Fonte 600W', reason: 'Revisada' });
+    await waitFor(() =>
+      expect(disposalsApi.updateManual).toHaveBeenCalledWith(11, {
+        name: 'Fonte 600W',
+        reason: 'Revisada',
+      }),
+    );
+    await waitFor(() => expect(model.data.editing).toBeNull());
   });
 
   // triste
