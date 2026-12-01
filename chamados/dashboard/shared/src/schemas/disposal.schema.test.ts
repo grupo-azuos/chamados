@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDisposalSchema, disposalListQuerySchema } from './disposal.schema';
+import {
+  createDisposalSchema,
+  disposalListQuerySchema,
+  updateManualDisposalSchema,
+} from './disposal.schema';
 
 describe('disposal schemas', () => {
   // feliz
@@ -39,14 +43,30 @@ describe('disposal schemas', () => {
       }),
     ).toMatchObject({ origin: 'manual', name: 'Fonte ATX 500W queimada', partId: 9, ticketId: 18 });
 
-    expect(disposalListQuerySchema.parse({ origin: 'part', type: 'defect' })).toEqual({
+    expect(
+      disposalListQuerySchema.parse({ origin: 'part', type: 'defect', ticketId: 15, archived: 'only' }),
+    ).toEqual({
       origin: 'part',
       type: 'defect',
+      ticketId: 15,
+      archived: 'only',
     });
+
+    expect(
+      updateManualDisposalSchema.parse({
+        name: 'Fonte ATX 600W',
+        quantity: 2,
+        type: 'defect',
+        reason: 'Ruído no cooler',
+        ticketId: null,
+      }),
+    ).toMatchObject({ name: 'Fonte ATX 600W', quantity: 2, ticketId: null });
   });
 
   // triste
   it('rejects empty reasons, invalid quantities and missing required identifiers', () => {
+    expect(updateManualDisposalSchema.safeParse({ name: '   ' }).success).toBe(false);
+    expect(updateManualDisposalSchema.safeParse({ quantity: 0 }).success).toBe(false);
     expect(
       createDisposalSchema.safeParse({
         origin: 'computer',

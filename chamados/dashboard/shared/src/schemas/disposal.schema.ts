@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { COMPUTER_KINDS } from '../domain/computer-kind.util';
 import { DISPOSAL_ORIGINS, DISPOSAL_TYPES } from '../domain/disposal.util';
 import { PART_CATEGORIES } from '../domain/part-catalog.util';
+import { archivedFilterSchema, archiveSchema } from './archive.schema';
 
 /**
  * O CONTRATO do Descarte da Infraestrutura.
@@ -79,6 +80,8 @@ export const disposalEntrySchema = z.object({
   canRevert: z.boolean(),
   disposedAt: z.iso.datetime(),
   createdBy: z.string().nullable(),
+  /** Nulo em uso; preenchido quando estornado (peça do depósito ou item livre), para o "Desfazer". */
+  archive: archiveSchema.optional(),
 });
 
 export type DisposalEntry = z.infer<typeof disposalEntrySchema>;
@@ -123,10 +126,35 @@ export const createDisposalSchema = z
 export type CreateDisposalInput = z.input<typeof createDisposalSchema>;
 export type ParsedCreateDisposalInput = z.output<typeof createDisposalSchema>;
 
+/** Corrigir um item livre do Descarte (nome, categoria, quantidade, tipo, motivo e vínculos). */
+export const updateManualDisposalSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Informe o nome do item descartado')
+    .max(
+      DISPOSAL_ITEM_NAME_MAX_LENGTH,
+      `O nome pode ter até ${DISPOSAL_ITEM_NAME_MAX_LENGTH} caracteres`,
+    )
+    .optional(),
+  category: disposalCategorySchema.optional(),
+  quantity: disposalQuantitySchema.optional(),
+  type: disposalTypeSchema.optional(),
+  reason: disposalReasonSchema.optional(),
+  computerId: optionalPositiveId,
+  partId: optionalPositiveId,
+  ticketId: optionalPositiveId,
+});
+
+export type UpdateManualDisposalInput = z.input<typeof updateManualDisposalSchema>;
+export type ParsedUpdateManualDisposalInput = z.output<typeof updateManualDisposalSchema>;
+
 export const disposalListQuerySchema = z.object({
   search: z.string().trim().optional(),
   origin: disposalOriginSchema.optional(),
   type: disposalTypeSchema.optional(),
+  ticketId: optionalPositiveId,
+  archived: archivedFilterSchema,
 });
 
 export type DisposalListQuery = z.infer<typeof disposalListQuerySchema>;
