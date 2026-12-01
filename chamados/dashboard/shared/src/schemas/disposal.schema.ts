@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 import { COMPUTER_KINDS } from '../domain/computer-kind.util';
 import { DISPOSAL_ORIGINS, DISPOSAL_TYPES } from '../domain/disposal.util';
-import { PART_CATEGORIES } from '../domain/part-catalog.util';
 import { archivedFilterSchema, archiveSchema } from './archive.schema';
+import { partCategorySchema } from './part.schema';
 
 /**
  * O CONTRATO do Descarte da Infraestrutura.
@@ -23,9 +23,7 @@ export const disposalTypeSchema = z.enum(DISPOSAL_TYPES, {
   error: 'Escolha se o item está com defeito ou virou lixo',
 });
 
-const disposalCategorySchema = z.enum(PART_CATEGORIES, {
-  error: 'Escolha uma categoria da lista',
-});
+const disposalCategorySchema = partCategorySchema;
 
 const disposalReasonSchema = z
   .string({ error: 'Diga por que o item saiu de uso' })

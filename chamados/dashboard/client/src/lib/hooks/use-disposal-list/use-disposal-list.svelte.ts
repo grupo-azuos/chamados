@@ -18,6 +18,8 @@ import { disposalsApi } from '$lib/api/disposals.api';
 import { readError } from '$lib/api/http-client';
 import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
 import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
+import { type AzuosPartSearchOption } from '$lib/components/azuos-part-search-field/azuos-part-search-field.svelte';
+import { type AzuosTicketSearchOption } from '$lib/components/azuos-ticket-search-field/azuos-ticket-search-field.svelte';
 import { COMPUTERS_QUERY_KEY } from '$lib/hooks/use-computer-list/use-computer-list.svelte';
 import {
   dataViewListStateOf,
@@ -30,7 +32,7 @@ import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte
 import { distinctPeople, distinctValues } from '$lib/utils/data-view-filter.util';
 
 import { disposalDataViewConfig } from './disposal-data-view.util';
-import { type DisposalPartOption, useDisposalOptions } from './disposal-options.svelte';
+import { useDisposalOptions } from './disposal-options.svelte';
 
 export { type DisposalPartOption } from './disposal-options.svelte';
 
@@ -50,8 +52,9 @@ export type DisposalListModel = {
     restoring: DisposalEntry | null;
     editing: DisposalEntry | null;
     computerOptions: AzuosComputerSearchOption[];
-    partOptions: DisposalPartOption[];
-    ticketOptions: AzuosComboboxFieldOption[];
+    partOptions: AzuosPartSearchOption[];
+    ticketOptions: AzuosTicketSearchOption[];
+    categoryOptions: AzuosComboboxFieldOption[];
   };
   state: DataViewListState & {
     isRestoring: boolean;
@@ -61,7 +64,9 @@ export type DisposalListModel = {
     isRegistering: boolean;
     isSavingDisposal: boolean;
     isLoadingOptions: boolean;
+    isCreatingCategory: boolean;
     disposalError: string | null;
+    categoryError: string | null;
   };
   actions: DataViewActions & {
     onRetry: () => void;
@@ -71,6 +76,7 @@ export type DisposalListModel = {
     onOpenParts: () => void;
     onEdit: (entry: DisposalEntry) => void;
     onUpdateManual: (id: number, input: UpdateManualDisposalInput) => void;
+    onCreateCategory: (name: string) => Promise<string | undefined>;
     onAskRestore: (entry: DisposalEntry) => void;
     onCancelRestore: () => void;
     onConfirmRestore: () => void;
@@ -171,6 +177,7 @@ export function useDisposalListModel(): DisposalListModel {
         computerOptions: options.computerOptions,
         partOptions: options.partOptions,
         ticketOptions: options.ticketOptions,
+        categoryOptions: options.categoryOptions,
       };
     },
     get state() {
@@ -194,15 +201,18 @@ export function useDisposalListModel(): DisposalListModel {
         isRegistering: registering.current,
         isSavingDisposal: disposal.current.isPending || updateManual.current.isPending,
         isLoadingOptions: options.isLoading,
+        isCreatingCategory: options.isCreatingCategory,
         disposalError:
           readError(disposal.current.error) ??
           readError(updateManual.current.error) ??
           options.error,
+        categoryError: options.categoryError,
       };
     },
     actions: {
       ...dataView.actions,
       onRetry: () => void list.current.refetch(),
+      onCreateCategory: (name) => options.createCategory(name),
       onRegister: () => {
         if (!canWriteModule(page.data.user, 'infra')) return;
         disposal.current.reset();

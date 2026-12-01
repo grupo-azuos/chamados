@@ -365,6 +365,13 @@
       "when": 1796097400000,
       "tag": "0051_infra_disposal_items",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796130000000,
+      "tag": "0052_part_category_catalog",
+      "breakpoints": true
     }
   ]
 }

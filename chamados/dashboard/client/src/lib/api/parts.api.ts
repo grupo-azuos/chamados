@@ -4,6 +4,7 @@ import {
   type CreatePartInput,
   type MovementListQuery,
   type Part,
+  type PartCategoryOption,
   type PartListQuery,
   type PartMovement,
   type UpdateMovementInput,
@@ -25,6 +26,11 @@ export const partsApi = {
       /* O filtro INTEIRO vai para o servidor, que filtra no SQL. */
       query: { ...query },
     }),
+
+  categories: () => apiRequest<PartCategoryOption[]>('/parts/categories'),
+
+  createCategory: (name: string) =>
+    apiRequest<PartCategoryOption>('/parts/categories', { method: 'POST', body: { name } }),
 
   findById: (id: number) => apiRequest<Part>(`/parts/${id}`),
 

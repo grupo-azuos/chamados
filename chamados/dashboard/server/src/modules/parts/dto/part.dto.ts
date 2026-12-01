@@ -1,7 +1,9 @@
 import {
   createMovementSchema,
+  createPartCategorySchema,
   createPartSchema,
   movementListQuerySchema,
+  partCategoryOptionSchema,
   partListQuerySchema,
   partMovementSchema,
   partSchema,
@@ -19,6 +21,8 @@ export class PartListQueryDto extends createZodDto(partListQuerySchema) {}
 export class CreatePartDto extends createZodDto(createPartSchema) {}
 export class UpdatePartDto extends createZodDto(updatePartSchema) {}
 export class PartDto extends createZodDto(partSchema) {}
+export class PartCategoryOptionDto extends createZodDto(partCategoryOptionSchema) {}
+export class CreatePartCategoryDto extends createZodDto(createPartCategorySchema) {}
 
 export class MovementListQueryDto extends createZodDto(movementListQuerySchema) {}
 export class CreateMovementDto extends createZodDto(createMovementSchema) {}

@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-import { PART_CATEGORIES } from '../domain/part-catalog.util';
 import { PERIPHERAL_DESTINIES } from '../domain/transfer.util';
 import { departmentSchema } from './computer.schema';
 import { departmentIdSchema } from './department.schema';
+import { partCategorySchema } from './part.schema';
 
 /**
  * O CONTRATO DA TRANSFERÊNCIA: para onde a máquina foi, quem levou e o que ficou para trás.
@@ -19,7 +19,7 @@ import { departmentIdSchema } from './department.schema';
 export const installedPartSchema = z.object({
   partId: z.number().int(),
   name: z.string(),
-  category: z.enum(PART_CATEGORIES),
+  category: partCategorySchema,
   /** Quantas unidades desta peça saíram do depósito para esta máquina e não voltaram. */
   quantity: z.number().int(),
 });
