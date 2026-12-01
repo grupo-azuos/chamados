@@ -23,6 +23,7 @@ import { WhatsappIntakeModule } from './modules/whatsapp-intake/whatsapp-intake.
 import { BudgetModule } from './modules/budget/budget.module';
 import { ComputersModule } from './modules/computers/computers.module';
 import { DepartmentsModule } from './modules/departments/departments.module';
+import { DisposalsModule } from './modules/disposals/disposals.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DashboardBoardsModule } from './modules/dashboard-boards/dashboard-boards.module';
 import { HistoryModule } from './modules/history/history.module';
@@ -97,6 +98,7 @@ const CLIENT_DIST = join(__dirname, '..', '..', 'client', 'dist');
     DepartmentsModule,
     TicketsModule,
     ComputersModule,
+    DisposalsModule,
     MaintenancesModule,
     PartsModule,
     InventoryItemsModule,
