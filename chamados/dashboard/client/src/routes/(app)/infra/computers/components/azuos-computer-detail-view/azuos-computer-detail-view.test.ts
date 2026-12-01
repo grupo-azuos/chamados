@@ -716,7 +716,7 @@ describe('AzuosComputerDetailView: the histories of the machine', () => {
 
     expect(screen.getByText(/Nenhum chamado aponta para esta máquina/)).toBeInTheDocument();
     expect(screen.getByText(/Nenhuma transferência registrada/)).toBeInTheDocument();
-    expect(screen.getByText(/Nenhuma peça do depósito/)).toBeInTheDocument();
+    expect(screen.getByText(/Nenhuma peça do estoque/)).toBeInTheDocument();
   });
 });
 
@@ -760,7 +760,7 @@ describe('AzuosComputerDetailView: the questions behind each action', () => {
   // feliz
   it('goes back to the inventory', async () => {
     renderDetail();
-    await userEvent.click(screen.getByRole('button', { name: /Voltar para o inventário/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Voltar para Máquinas/ }));
     expect(actions.onBack).toHaveBeenCalled();
   });
 
@@ -828,15 +828,18 @@ describe('AzuosComputerDetailView: the questions behind each action', () => {
   });
 
   // feliz
-  it('disposes of the machine with a type and a reason', async () => {
+  it('disposes of the machine with a dynamic motivo and optional observacao', async () => {
     const user = userEvent.setup();
     renderDetail();
     const dialog = await openMenu(user, 'Descartar');
-    await user.type(within(dialog).getByRole('textbox', { name: 'Motivo' }), 'Placa-mãe queimada');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Motivo do descarte' }));
+    await user.type(screen.getByPlaceholderText('Buscar ou cadastrar motivo…'), 'Placa-mãe queimada');
+    await user.click(await screen.findByText(/Cadastrar “Placa-mãe queimada”/));
+    await user.type(within(dialog).getByLabelText('Observação (opcional)'), 'Sem vídeo');
     await user.click(within(dialog).getByRole('button', { name: 'Descartar máquina' }));
     expect(actions.onDispose).toHaveBeenCalledWith({
-      type: 'defect',
-      reason: 'Placa-mãe queimada',
+      type: 'Placa-mãe queimada',
+      reason: 'Sem vídeo',
     });
   });
 
@@ -859,13 +862,13 @@ describe('AzuosComputerDetailView: the questions behind each action', () => {
       disposalReason: 'Sem conserto.',
     });
     expect(screen.getByText(/Fora de uso \(Com defeito\)/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Voltar ao inventário' }));
+    await user.click(screen.getByRole('button', { name: 'Devolver para Máquinas' }));
     let dialog = screen.getByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     expect(actions.onRestore).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Voltar ao inventário' }));
+    await user.click(screen.getByRole('button', { name: 'Devolver para Máquinas' }));
     dialog = screen.getByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Voltar ao inventário' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Devolver para Máquinas' }));
     expect(actions.onRestore).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Registrar manutenção' })).not.toBeInTheDocument();
   });

@@ -3,15 +3,21 @@ import {
   type CreateDisposalInput,
   type DisposalEntry,
   type DisposalListQuery,
+  type DisposalReasonOption,
   type UpdateManualDisposalInput,
 } from '@template/shared/schemas/disposal.schema';
 
 import { apiRequest } from './http-client';
 
-/** Chamadas da API unificada do Descarte de Infraestrutura (PCs, peças do depósito e itens livres). */
+/** Chamadas da API unificada do Descarte de Infraestrutura (máquinas, peças do estoque e itens livres). */
 export const disposalsApi = {
   list: (query: Partial<DisposalListQuery> = {}) =>
     apiRequest<DisposalEntry[]>('/disposals', { query: { ...query } }),
+
+  reasons: () => apiRequest<DisposalReasonOption[]>('/disposals/reasons'),
+
+  createReason: (name: string) =>
+    apiRequest<DisposalReasonOption>('/disposals/reasons', { method: 'POST', body: { name } }),
 
   create: (body: CreateDisposalInput) =>
     apiRequest<DisposalEntry>('/disposals', { method: 'POST', body }),

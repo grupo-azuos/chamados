@@ -34,8 +34,8 @@
 <Story
   name="Default"
   args={{
-    data: { value: '', options, extraOption: { value: '', label: '(Sem vínculo com o depósito)' } },
-    ui: { ariaLabel: 'Peça do depósito' },
+    data: { value: '', options, extraOption: { value: '', label: '(Sem vínculo com o estoque)' } },
+    ui: { ariaLabel: 'Peça do estoque' },
     actions,
   }}
 />
@@ -43,7 +43,7 @@
   name="Selecionada"
   args={{
     data: { value: '7', options },
-    ui: { ariaLabel: 'Peça do depósito' },
+    ui: { ariaLabel: 'Peça do estoque' },
     actions,
   }}
 />

@@ -9,7 +9,14 @@ import { type DisposalListModel } from './use-disposal-list.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/disposals.api', () => ({
-  disposalsApi: { list: vi.fn(), create: vi.fn(), updateManual: vi.fn(), revert: vi.fn() },
+  disposalsApi: {
+    list: vi.fn(),
+    reasons: vi.fn(),
+    createReason: vi.fn(),
+    create: vi.fn(),
+    updateManual: vi.fn(),
+    revert: vi.fn(),
+  },
 }));
 vi.mock('$lib/api/computers.api', () => ({ computersApi: { list: vi.fn() } }));
 vi.mock('$lib/api/parts.api', () => ({
@@ -70,6 +77,13 @@ describe('useDisposalListModel', () => {
   beforeEach(() => {
     routePage.data = { user: { role: 'superadmin' } };
     vi.mocked(disposalsApi.list).mockResolvedValue([entry()]);
+    vi.mocked(disposalsApi.reasons).mockResolvedValue([
+      { value: 'Placa queimada', label: 'Placa queimada' },
+    ]);
+    vi.mocked(disposalsApi.createReason).mockResolvedValue({
+      value: 'Obsolescência',
+      label: 'Obsolescência',
+    });
     vi.mocked(disposalsApi.create).mockReset().mockResolvedValue(entry());
     vi.mocked(disposalsApi.updateManual).mockReset().mockResolvedValue(entry());
     vi.mocked(disposalsApi.revert).mockReset().mockResolvedValue(undefined);
@@ -103,21 +117,34 @@ describe('useDisposalListModel', () => {
   });
 
   // feliz
-  it('loads unified entries, filters by card and opens the right target per origin', async () => {
-    vi.mocked(disposalsApi.list).mockResolvedValue([
-      entry(),
-      entry({ key: 'part:4', origin: 'part', recordId: 4, type: 'scrap', ticketId: 12, ticketProtocol: 'CH-0012' }),
-    ]);
+  it('loads unified entries, filters by card and opens detail dialog on click', async () => {
+    const partEntry = entry({
+      key: 'part:4',
+      origin: 'part',
+      recordId: 4,
+      type: 'Tela trincada',
+      ticketId: 12,
+      ticketProtocol: 'CH-0012',
+    });
+    vi.mocked(disposalsApi.list).mockResolvedValue([entry(), partEntry]);
     const model = await mountLoadedModel();
 
-    model.actions.onCardToggle('scrap');
+    model.actions.onCardToggle('origin-part');
     flushSync();
     expect(model.data.entries.map((row) => row.key)).toEqual(['part:4']);
 
-    model.actions.onOpenEntry(entry({ recordId: 42 }));
+    model.actions.onOpenEntry(partEntry);
+    flushSync();
+    expect(model.data.inspecting?.key).toBe('part:4');
+
+    model.actions.onCloseDetail();
+    flushSync();
+    expect(model.data.inspecting).toBeNull();
+
+    model.actions.onOpenComputer(42);
     expect(goto).toHaveBeenCalledWith('/infra/computers/42');
 
-    model.actions.onOpenEntry(entry({ origin: 'part', recordId: 4, ticketId: 12 }));
+    model.actions.onOpenTicket(12);
     expect(goto).toHaveBeenCalledWith('/infra/tickets/12');
   });
 

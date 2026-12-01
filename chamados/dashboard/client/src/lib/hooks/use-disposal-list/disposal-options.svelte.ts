@@ -6,6 +6,7 @@ import {
 import { ticketDepartmentLabel } from '@template/shared/domain/ticket-catalog.util';
 import { formatTicketProtocol } from '@template/shared/domain/ticket-protocol.util';
 import { type Computer } from '@template/shared/schemas/computer.schema';
+import { type DisposalReasonOption } from '@template/shared/schemas/disposal.schema';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
 import { type Part, type PartCategoryOption } from '@template/shared/schemas/part.schema';
 import { type Ticket } from '@template/shared/schemas/ticket.schema';
@@ -13,6 +14,7 @@ import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-qu
 import { derived, type Readable } from 'svelte/store';
 
 import { computersApi } from '$lib/api/computers.api';
+import { disposalsApi } from '$lib/api/disposals.api';
 import { readError } from '$lib/api/http-client';
 import { partsApi } from '$lib/api/parts.api';
 import { ticketsApi } from '$lib/api/tickets.api';
@@ -26,6 +28,7 @@ import { computerDepartmentLabel } from '$lib/utils/computer-place.util';
 
 const PARTS_QUERY_KEY = ['parts'] as const;
 export const PART_CATEGORIES_QUERY_KEY = ['parts', 'categories'] as const;
+export const DISPOSAL_REASONS_QUERY_KEY = ['disposals', 'reasons'] as const;
 
 export type DisposalPartOption = AzuosPartSearchOption;
 
@@ -34,11 +37,15 @@ export type DisposalOptionsModel = {
   readonly partOptions: AzuosPartSearchOption[];
   readonly ticketOptions: AzuosTicketSearchOption[];
   readonly categoryOptions: AzuosComboboxFieldOption[];
+  readonly reasonOptions: AzuosComboboxFieldOption[];
   readonly isLoading: boolean;
   readonly isCreatingCategory: boolean;
+  readonly isCreatingReason: boolean;
   readonly error: string | null;
   readonly categoryError: string | null;
+  readonly reasonError: string | null;
   readonly createCategory: (name: string) => Promise<string | undefined>;
+  readonly createReason: (name: string) => Promise<string | undefined>;
 };
 
 const DEFAULT_CATEGORIES: AzuosComboboxFieldOption[] = PART_CATEGORIES.map((value) => ({
@@ -47,8 +54,8 @@ const DEFAULT_CATEGORIES: AzuosComboboxFieldOption[] = PART_CATEGORIES.map((valu
 }));
 
 /**
- * Carrega sob demanda as listas de máquinas ativas, peças do depósito, chamados da Infra e
- * categorias cadastráveis usadas pelos diálogos de descarte.
+ * Carrega sob demanda as listas de máquinas ativas, peças do estoque, chamados da Infra,
+ * categorias e motivos cadastráveis usados pelos diálogos de descarte.
  */
 export function useDisposalOptions(enabledStore: Readable<boolean>): DisposalOptionsModel {
   const queryClient = useQueryClient();
@@ -97,11 +104,31 @@ export function useDisposalOptions(enabledStore: Readable<boolean>): DisposalOpt
     ),
   );
 
+  const reasons = mirrorStore(
+    createQuery(
+      derived(enabledStore, (isOpen) => ({
+        queryKey: [...DISPOSAL_REASONS_QUERY_KEY],
+        queryFn: () => disposalsApi.reasons(),
+        enabled: isOpen,
+        notifyOnChangeProps: 'all' as const,
+      })),
+    ),
+  );
+
   const createCategoryMutation = mirrorStore(
     createMutation({
       mutationFn: (name: string) => partsApi.createCategory(name),
       onSuccess: async () => {
         await queryClient.invalidateQueries({ queryKey: PART_CATEGORIES_QUERY_KEY });
+      },
+    }),
+  );
+
+  const createReasonMutation = mirrorStore(
+    createMutation({
+      mutationFn: (name: string) => disposalsApi.createReason(name),
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: DISPOSAL_REASONS_QUERY_KEY });
       },
     }),
   );
@@ -119,17 +146,26 @@ export function useDisposalOptions(enabledStore: Readable<boolean>): DisposalOpt
     get categoryOptions() {
       return toDisposalCategoryOptions(categories.current.data, parts.current.data?.items);
     },
+    get reasonOptions() {
+      return toDisposalReasonOptions(reasons.current.data);
+    },
     get isLoading() {
       return computers.current.isPending || parts.current.isPending;
     },
     get isCreatingCategory() {
       return createCategoryMutation.current.isPending;
     },
+    get isCreatingReason() {
+      return createReasonMutation.current.isPending;
+    },
     get error() {
       return readError(computers.current.error) ?? readError(parts.current.error);
     },
     get categoryError() {
       return readError(createCategoryMutation.current.error);
+    },
+    get reasonError() {
+      return readError(createReasonMutation.current.error);
     },
     createCategory: async (name: string) => {
       try {
@@ -139,7 +175,21 @@ export function useDisposalOptions(enabledStore: Readable<boolean>): DisposalOpt
         return undefined;
       }
     },
+    createReason: async (name: string) => {
+      try {
+        const created = await createReasonMutation.current.mutateAsync(name);
+        return created.value;
+      } catch {
+        return undefined;
+      }
+    },
   };
+}
+
+export function toDisposalReasonOptions(
+  catalog: DisposalReasonOption[] | undefined,
+): AzuosComboboxFieldOption[] {
+  return (catalog ?? []).map((option) => ({ value: option.value, label: option.label }));
 }
 
 export function toDisposalComputerOptions(

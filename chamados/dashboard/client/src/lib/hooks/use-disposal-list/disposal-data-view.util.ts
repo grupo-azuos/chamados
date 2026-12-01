@@ -6,37 +6,42 @@ import { isWithinPeriod, personKeyOf } from '$lib/utils/data-view-filter.util';
 
 /**
  * A DEFINIÇÃO DA TELA DE DADOS DO DESCARTE (Infraestrutura) — busca avançada, quatro cards
- * principais, indicadores por origem (Inventário, Depósito, Item livre), filtro de origem em
- * destaque e filtros no painel (departamento, responsável, data).
+ * principais, indicadores extras, filtro de origem em destaque e filtros no painel (motivo
+ * dinâmico, departamento, responsável, data).
  */
 export function disposalSearchFields(entry: DisposalEntry): string[] {
-  return [
+  const fields: (string | null | undefined)[] = [
     entry.name,
-    entry.code ?? '',
-    entry.department ?? '',
-    entry.responsibleName ?? '',
-    entry.computerLabel ?? '',
-    entry.partName ?? '',
-    entry.ticketProtocol ?? '',
+    entry.code,
+    entry.department,
+    entry.responsibleName,
+    entry.computerLabel,
+    entry.computerMeta?.os,
+    entry.computerMeta?.localIp,
+    entry.partName,
+    entry.ticketProtocol,
+    entry.ticketMeta?.requesterName,
     disposalOriginLabel(entry.origin),
     disposalTypeLabel(entry.type),
-    entry.reason ?? '',
+    entry.reason,
   ];
+
+  return fields.filter((value): value is string => Boolean(value));
 }
 
 export function disposalDataViewConfig(now: number): DataViewConfig<DisposalEntry> {
   return {
     searchFieldsOf: disposalSearchFields,
     cards: [
-      { key: 'defect', matches: (entry) => entry.type === 'defect' },
-      { key: 'scrap', matches: (entry) => entry.type === 'scrap' },
+      { key: 'origin-computer', matches: (entry) => entry.origin === 'computer' },
+      { key: 'origin-part', matches: (entry) => entry.origin === 'part' },
       { key: 'month', matches: (entry) => isWithinPeriod(entry.disposedAt, '30d', now) },
       { key: 'with-ticket', matches: (entry) => entry.ticketId !== null },
     ],
     indicators: [
-      { key: 'origin-computer', matches: (entry) => entry.origin === 'computer' },
-      { key: 'origin-part', matches: (entry) => entry.origin === 'part' },
       { key: 'origin-manual', matches: (entry) => entry.origin === 'manual' },
+      { key: 'with-notes', matches: (entry) => Boolean(entry.reason?.trim()) },
+      { key: 'without-ticket', matches: (entry) => entry.ticketId === null },
     ],
     featuredFilter: {
       key: 'origin',
@@ -44,6 +49,11 @@ export function disposalDataViewConfig(now: number): DataViewConfig<DisposalEntr
       matches: (entry, value) => entry.origin === value,
     },
     panelFilters: [
+      {
+        key: 'reasonType',
+        defaultValue: '',
+        matches: (entry, value) => disposalTypeLabel(entry.type) === value,
+      },
       {
         key: 'department',
         defaultValue: '',

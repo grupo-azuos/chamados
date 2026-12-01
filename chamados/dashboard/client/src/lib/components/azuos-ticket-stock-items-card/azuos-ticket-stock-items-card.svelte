@@ -65,7 +65,7 @@
         <p class="text-ink-700 text-sm font-medium">Itens do estoque</p>
       {/if}
       <p class="text-muted-foreground text-xs">
-        O que sai ou volta para o {ui?.shelfLabel ?? 'depósito'}, por máquina. O saldo só muda quando
+        O que sai ou volta para o {ui?.shelfLabel ?? 'estoque'}, por máquina. O saldo só muda quando
         o chamado for encerrado.
       </p>
     </div>

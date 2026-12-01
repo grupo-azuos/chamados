@@ -42,7 +42,7 @@ export async function ticketStockLinksOf(
         ),
       )
       .orderBy(asc(ticketStockItems.ticketId), asc(ticketStockItems.id)),
-    'listar os chamados que prendem os itens do depósito',
+    'listar os chamados que prendem os itens do estoque',
   );
 
   for (const row of rows) {

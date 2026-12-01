@@ -1,7 +1,7 @@
 <!--
   @component
-  O DESCARTE (Infraestrutura): computadores do inventário, peças baixadas do depósito (direto ou
-  via chamado) e itens livres que saíram de uso, na TELA DE DADOS do grupo (`AzuosDataView`).
+  O DESCARTE (Infraestrutura): máquinas, peças baixadas do estoque (direto ou via chamado) e itens
+  livres que saíram de uso, na TELA DE DADOS do grupo (`AzuosDataView`).
 
   Função pura de props: não busca nada e não navega.
 -->
@@ -24,6 +24,7 @@
     data: {
       entries: DisposalEntry[];
       visibleEntries: DisposalEntry[];
+      reasons?: string[];
       departments: string[];
       responsibles: { id: string; name: string; photo: null }[];
       view: DisposalListView;
@@ -49,7 +50,7 @@
     };
   };
 
-  /** A origem em destaque ao lado da busca: Inventário, Depósito ou Item livre. */
+  /** A origem em destaque ao lado da busca: Máquinas, Estoque ou Item livre. */
   export function disposalOriginField(value: string): FilterPanelField {
     return {
       key: 'origin',
@@ -62,13 +63,24 @@
     };
   }
 
-  /** O painel "Filtros": departamento, responsável e data do descarte. */
+  /** O painel "Filtros": motivo dinâmico, departamento, responsável e data do descarte. */
   export function disposalPanelFields(
     values: Record<string, string>,
     departments: string[],
     responsibles: { id: string; name: string; photo: null }[],
+    reasons: string[] = [],
   ): FilterPanelField[] {
     return [
+      {
+        key: 'reasonType',
+        label: 'Motivo',
+        control: 'select',
+        ariaLabel: 'Filtrar por motivo',
+        allLabel: 'Todos os motivos',
+        value: values.reasonType ?? '',
+        options: reasons.map((reason) => ({ value: reason, label: reason })),
+        searchPlaceholder: 'Buscar motivo…',
+      },
       {
         key: 'department',
         label: 'Departamento',
@@ -102,8 +114,8 @@
   }
 
   function revertLabelOf(entry: DisposalEntry): string {
-    if (entry.origin === 'computer') return 'Voltar ao inventário';
-    if (entry.origin === 'part') return 'Estornar para o depósito';
+    if (entry.origin === 'computer') return 'Voltar para Máquinas';
+    if (entry.origin === 'part') return 'Estornar para o estoque';
 
     return 'Remover do descarte';
   }
@@ -119,17 +131,17 @@
     }
     if (entry.origin === 'computer') {
       return {
-        title: 'Devolver esta máquina ao inventário?',
+        title: 'Devolver esta máquina para Máquinas?',
         description: `${entry.name} volta para as listas do dia a dia, e o motivo do descarte é apagado. O histórico dela continua inteiro.`,
-        confirmLabel: 'Voltar ao inventário',
+        confirmLabel: 'Voltar para Máquinas',
         confirmingLabel: 'Devolvendo…',
       };
     }
     if (entry.origin === 'part') {
       return {
-        title: 'Estornar esta peça para o depósito?',
-        description: `${entry.quantity} un. de ${entry.name} voltam para o saldo do depósito e o extrato é recalculado.`,
-        confirmLabel: 'Estornar para o depósito',
+        title: 'Estornar esta peça para o estoque?',
+        description: `${entry.quantity} un. de ${entry.name} voltam para o saldo do estoque e o extrato é recalculado.`,
+        confirmLabel: 'Estornar para o estoque',
         confirmingLabel: 'Estornando…',
       };
     }
@@ -148,16 +160,15 @@
   import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import Clock from '@lucide/svelte/icons/clock';
   import Eye from '@lucide/svelte/icons/eye';
+  import FileText from '@lucide/svelte/icons/file-text';
   import Link2 from '@lucide/svelte/icons/link-2';
   import MonitorOff from '@lucide/svelte/icons/monitor-off';
   import Package from '@lucide/svelte/icons/package';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
-  import Recycle from '@lucide/svelte/icons/recycle';
   import Ticket from '@lucide/svelte/icons/ticket';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
-  import Wrench from '@lucide/svelte/icons/wrench';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ActionMenu, { type AzuosActionMenuProps } from '$lib/components/azuos-action-menu/azuos-action-menu.svelte';
@@ -185,16 +196,16 @@
   const revertCopy = $derived(revertDialogCopyOf(data.restoring));
 
   const summaryCards = $derived([
-    { key: 'defect', label: 'Com defeito', value: view.cardCounts.defect ?? 0, hint: 'ainda rendem peça ou conserto', icon: Wrench, tone: 'warning' as const },
-    { key: 'scrap', label: 'Lixo', value: view.cardCounts.scrap ?? 0, hint: 'não servem mais', icon: Recycle, tone: 'neutral' as const },
-    { key: 'month', label: 'Saíram no mês', value: view.cardCounts.month ?? 0, icon: CalendarClock, tone: 'brand' as const },
+    { key: 'origin-computer', label: 'De Máquinas', value: view.cardCounts['origin-computer'] ?? 0, icon: MonitorOff, tone: 'brand' as const },
+    { key: 'origin-part', label: 'Do Estoque', value: view.cardCounts['origin-part'] ?? 0, icon: Package, tone: 'warning' as const },
+    { key: 'month', label: 'Saíram no mês', value: view.cardCounts.month ?? 0, icon: CalendarClock, tone: 'info' as const },
     { key: 'with-ticket', label: 'Com chamado', value: view.cardCounts['with-ticket'] ?? 0, icon: Ticket, tone: 'brand' as const },
   ]);
 
   const indicators = $derived([
-    { key: 'origin-computer', label: 'Inventário', count: view.indicatorCounts['origin-computer'] ?? 0, tone: 'blue' as const, icon: MonitorOff },
-    { key: 'origin-part', label: 'Depósito', count: view.indicatorCounts['origin-part'] ?? 0, tone: 'warning' as const, icon: Package },
     { key: 'origin-manual', label: 'Item livre', count: view.indicatorCounts['origin-manual'] ?? 0, tone: 'slate' as const, icon: Box },
+    { key: 'with-notes', label: 'Com observação', count: view.indicatorCounts['with-notes'] ?? 0, tone: 'blue' as const, icon: FileText },
+    { key: 'without-ticket', label: 'Sem chamado', count: view.indicatorCounts['without-ticket'] ?? 0, tone: 'slate' as const, icon: Ticket },
   ]);
 
   function iconOf(entry: DisposalEntry) {
@@ -204,19 +215,11 @@
     return Box;
   }
 
-  function openLabelOf(entry: DisposalEntry): string | undefined {
-    if (entry.origin === 'computer') return 'Ver ficha';
-    if (entry.ticketId) return `Ver ${entry.ticketProtocol}`;
-    if (entry.origin === 'part') return 'Ver depósito';
-
-    return entry.computerId ? 'Ver máquina' : undefined;
-  }
-
   function metaOf(entry: DisposalEntry): string | null {
     const parts = [
       entry.department,
       entry.origin !== 'computer' && entry.computerLabel ? `Máquina: ${entry.computerLabel}` : null,
-      entry.origin === 'manual' && entry.partName ? `Depósito: ${entry.partName}` : null,
+      entry.origin === 'manual' && entry.partName ? `Estoque: ${entry.partName}` : null,
     ].filter(Boolean);
 
     return parts.length > 0 ? parts.join(' · ') : null;
@@ -241,25 +244,27 @@
   }
 
   function menuItemsOf(entry: DisposalEntry): AzuosActionMenuProps['data']['items'] {
-    const items: AzuosActionMenuProps['data']['items'] = [];
+    const items: AzuosActionMenuProps['data']['items'] = [
+      { id: 'details', label: 'Ver detalhes', icon: Eye },
+    ];
     if (entry.origin === 'computer' || entry.computerId) {
-      items.push({ id: 'computer', label: 'Ver ficha da máquina', icon: Eye });
+      items.push({ id: 'computer', label: 'Ver ficha da máquina', icon: MonitorOff });
     }
     if (entry.origin === 'part' || entry.partId) {
-      items.push({ id: 'parts', label: 'Ver no depósito', icon: Package });
+      items.push({ id: 'parts', label: 'Ver no estoque', icon: Package });
     }
     if (entry.ticketId) {
       items.push({ id: 'ticket', label: `Abrir ${entry.ticketProtocol}`, icon: Link2 });
     }
     if (canEditManual(entry)) {
-      items.push({ id: 'edit', label: 'Editar', icon: Pencil, separatorBefore: items.length > 0 });
+      items.push({ id: 'edit', label: 'Editar', icon: Pencil, separatorBefore: true });
     }
     if (canRevertEntry(entry)) {
       items.push({
         id: 'revert',
         label: revertLabelOf(entry),
         icon: Undo2,
-        separatorBefore: items.length > 0 && !canEditManual(entry),
+        separatorBefore: !canEditManual(entry),
       });
     }
 
@@ -279,22 +284,27 @@
 <DataView
   data={{
     title: 'Descarte',
-    description: 'Computadores, peças do depósito e itens avulsos que saíram de uso, e o motivo de cada um.',
+    description: 'Máquinas, peças do estoque e itens avulsos que saíram de uso, com o motivo e metadados de cada um.',
     noun: ['item', 'itens'],
     gender: 'masculine',
     cards: summaryCards,
     selectedCardKey: view.cardKey,
     indicators,
     selectedIndicatorKeys: view.indicatorKeys,
-    search: { value: view.search, placeholder: 'Nome, origem, chamado, máquina, responsável ou motivo' },
+    search: { value: view.search, placeholder: 'Nome, origem, chamado, máquina, responsável, motivo ou observação' },
     featured: disposalOriginField(view.featuredValue),
-    panelFields: disposalPanelFields(view.panelValues, data.departments, data.responsibles),
+    panelFields: disposalPanelFields(
+      view.panelValues,
+      data.departments,
+      data.responsibles,
+      data.reasons ?? [],
+    ),
     panelActiveCount: view.panelActiveCount,
     paging: view.paging,
     empty: {
       title: 'Nenhum item descartado',
       description:
-        'Cadastre um descarte vindo do inventário, do depósito ou como item livre — ou baixe um item como descarte em um chamado.',
+        'Cadastre um descarte vindo de Máquinas, do Estoque ou como item livre — ou baixe um item como descarte em um chamado.',
     },
   }}
   ui={{ emptyIcon: Trash2 }}
@@ -336,7 +346,7 @@
           tags: tagsOf(entry),
           status: { label: disposalTypeLabel(entry.type), tone: disposalTypeTone(entry.type) },
           footer: { title: `Saiu em ${formatDate(entry.disposedAt)}` },
-          openLabel: openLabelOf(entry),
+          openLabel: 'Ver detalhes',
           menu: menuItems.length > 0 ? { label: `Ações de ${entry.name}`, items: menuItems } : undefined,
         }}
         ui={{
@@ -346,14 +356,14 @@
           slot: 'disposal-card',
         }}
         actions={{
-          onOpen: openLabelOf(entry) ? () => actions.onOpenEntry(entry) : undefined,
+          onOpen: () => actions.onOpenEntry(entry),
           onMenuSelect: (id) => handleMenu(entry, id),
         }}
       >
         {#snippet notes()}
-          <span class="text-muted-foreground text-xs">Motivo</span>
+          <span class="text-muted-foreground text-xs">Observação</span>
           <p class="text-ink-700 line-clamp-3 text-xs break-words" title={entry.reason ?? undefined}>
-            {entry.reason ?? '—'}
+            {entry.reason?.trim() || '—'}
           </p>
         {/snippet}
       </ContentCard>
@@ -367,8 +377,8 @@
           <TableRow>
             <TableHead>Item</TableHead>
             <TableHead>Origem</TableHead>
-            <TableHead>Tipo</TableHead>
             <TableHead>Motivo</TableHead>
+            <TableHead>Observação</TableHead>
             <TableHead>Vínculos</TableHead>
             <TableHead>Saiu em</TableHead>
             <TableActionsHead />
@@ -380,7 +390,7 @@
             <TableRow
               class="align-top"
               aria-label={`Ver detalhes de ${entry.name}`}
-              onOpen={openLabelOf(entry) ? () => actions.onOpenEntry(entry) : undefined}
+              onOpen={() => actions.onOpenEntry(entry)}
             >
               <TableCell>
                 <span class="text-ink-900 block font-medium">

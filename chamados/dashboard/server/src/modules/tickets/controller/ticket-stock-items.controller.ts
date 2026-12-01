@@ -43,7 +43,7 @@ export class TicketStockItemsController {
   @ApiOperation({
     summary: 'Os itens de estoque do chamado',
     description:
-      'Das duas prateleiras (peças da TI e produtos da Manutenção). `settledAt` nulo é o item ainda reservado; preenchido, o item já virou movimento no depósito, no encerramento do chamado.',
+      'Das duas prateleiras (peças da TI e produtos da Manutenção). `settledAt` nulo é o item ainda reservado; preenchido, o item já virou movimento no estoque, no encerramento do chamado.',
   })
   @ApiOkResponse({ type: [TicketStockItemDto] })
   @ApiNotFoundResponse({ description: 'Chamado não encontrado.' })
@@ -56,13 +56,13 @@ export class TicketStockItemsController {
 
   @Post()
   @ApiOperation({
-    summary: 'Vincula um item do depósito ao chamado',
+    summary: 'Vincula um item do estoque ao chamado',
     description:
-      'Saída (`out`) ou entrada (`in`), com a quantidade. O saldo NÃO anda agora: o item fica reservado até o chamado ser encerrado. A saída só cabe no que sobra depois das reservas dos outros chamados abertos. Exige administrar a área dona do depósito, e o chamado ser dessa área.',
+      'Saída (`out`) ou entrada (`in`), com a quantidade. O saldo NÃO anda agora: o item fica reservado até o chamado ser encerrado. A saída só cabe no que sobra depois das reservas dos outros chamados abertos. Exige administrar a área dona do estoque, e o chamado ser dessa área.',
   })
   @ApiBody({ type: CreateTicketStockItemDto })
   @ApiCreatedResponse({ type: TicketStockItemDto })
-  @ApiForbiddenResponse({ description: 'Quem pede não administra a área do depósito.' })
+  @ApiForbiddenResponse({ description: 'Quem pede não administra a área do estoque.' })
   @ApiUnprocessableEntityResponse({
     description: 'Chamado encerrado, item fora da área do chamado ou saída maior que o disponível.',
   })
@@ -79,7 +79,7 @@ export class TicketStockItemsController {
   @ApiOperation({
     summary: 'Tira um item do chamado',
     description:
-      'Só com o chamado aberto. Item que já virou movimento (chamado encerrado e reaberto) desfaz o movimento no depósito.',
+      'Só com o chamado aberto. Item que já virou movimento (chamado encerrado e reaberto) desfaz o movimento no estoque.',
   })
   @ApiNoContentResponse({ description: 'Item tirado.' })
   @ApiNotFoundResponse({ description: 'O item não é deste chamado.' })

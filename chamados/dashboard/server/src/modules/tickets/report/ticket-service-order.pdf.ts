@@ -145,7 +145,7 @@ function stockBlocksOf(items: readonly TicketStockItem[]): DocumentBlock[] {
     { kind: 'heading', text: 'Itens do estoque' },
     {
       kind: 'table',
-      headers: ['Item', 'Depósito', 'Movimento', 'Quantidade', 'Situação'],
+      headers: ['Item', 'Estoque', 'Movimento', 'Quantidade', 'Situação'],
       rows: items.map((item) => [
         { text: item.name },
         { text: STOCK_SOURCE_LABELS[item.source] },
@@ -163,8 +163,8 @@ function stockBlocksOf(items: readonly TicketStockItem[]): DocumentBlock[] {
 }
 
 const STOCK_SOURCE_LABELS: Record<TicketStockSource, string> = {
-  parts: 'Depósito da TI',
-  inventory: 'Depósito da Manutenção',
+  parts: 'Estoque da TI',
+  inventory: 'Estoque da Manutenção',
 };
 
 /** Reservado enquanto o chamado está aberto; baixado quando o encerramento o moveu. */

@@ -25,18 +25,22 @@ export type PartDisposalModel = {
     parts: AzuosPartSearchOption[];
     tickets: AzuosTicketSearchOption[];
     categories: AzuosComboboxFieldOption[];
+    reasons: AzuosComboboxFieldOption[];
     defaults: AzuosDisposalDialogDefaults;
   };
   state: {
     isConfirming: boolean;
     isLoadingOptions: boolean;
     isCreatingCategory: boolean;
+    isCreatingReason: boolean;
     error: string | null;
     categoryError: string | null;
+    reasonError: string | null;
   };
   actions: {
     onConfirm: (input: CreateDisposalInput) => void;
     onCreateCategory: (name: string) => Promise<string | undefined>;
+    onCreateReason: (name: string) => Promise<string | undefined>;
   };
 };
 
@@ -76,6 +80,7 @@ export function usePartDisposalModel(params: {
         parts,
         tickets: options.ticketOptions,
         categories: options.categoryOptions,
+        reasons: options.reasonOptions,
         defaults: {
           origin: 'part' as const,
           partId: params.part.id,
@@ -88,8 +93,10 @@ export function usePartDisposalModel(params: {
         isConfirming: mutation.current.isPending,
         isLoadingOptions: options.isLoading,
         isCreatingCategory: options.isCreatingCategory,
+        isCreatingReason: options.isCreatingReason,
         error: readError(mutation.current.error) ?? options.error,
         categoryError: options.categoryError,
+        reasonError: options.reasonError,
       };
     },
     actions: {
@@ -97,6 +104,7 @@ export function usePartDisposalModel(params: {
         if (!mutation.current.isPending) mutation.current.mutate(input);
       },
       onCreateCategory: (name) => options.createCategory(name),
+      onCreateReason: (name) => options.createReason(name),
     },
   };
 }

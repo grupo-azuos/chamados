@@ -240,5 +240,5 @@ function destinationMissing(peripheral: TransferPeripheralInput): string {
 }
 
 function partMissing(peripheral: TransferPeripheralInput): string {
-  return `A peça ${peripheral.partId} não existe mais no depósito. Recarregue a tela e tente de novo.`;
+  return `A peça ${peripheral.partId} não existe mais no estoque. Recarregue a tela e tente de novo.`;
 }

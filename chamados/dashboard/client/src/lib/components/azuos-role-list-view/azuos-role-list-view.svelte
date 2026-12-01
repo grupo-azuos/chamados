@@ -117,7 +117,7 @@
 
   export function contextDescription(context: RoleContext): string {
     if (context === 'sistema') return 'Acesso administrativo geral, equipe e parâmetros';
-    if (context === 'infra') return 'Acesso ao inventário de máquinas e telemetria de rede';
+    if (context === 'infra') return 'Acesso às máquinas e telemetria de rede';
     return 'Abertura, acompanhamento e atendimento de chamados';
   }
 

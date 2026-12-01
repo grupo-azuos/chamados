@@ -360,7 +360,7 @@ export const DATA_SOURCES = {
     module: 'infra',
     label: 'Movimentações de peças',
     noun: 'movimentações',
-    description: 'As entradas e saídas do depósito da TI — as estornadas ficam de fora.',
+    description: 'As entradas e saídas do estoque da TI — as estornadas ficam de fora.',
     fields: {
       type: { label: 'Entrada ou saída', type: 'enum', options: MOVEMENT_TYPES },
       part: { label: 'Peça', type: 'text' },
@@ -481,9 +481,9 @@ export const DATA_SOURCES = {
   },
   inventoryItems: {
     module: 'manutencao',
-    label: 'Inventário',
+    label: 'Máquinas',
     noun: 'produtos',
-    description: 'Os produtos do inventário da Manutenção — os excluídos ficam de fora.',
+    description: 'Os produtos de Máquinas da Manutenção — os excluídos ficam de fora.',
     fields: {
       category: { label: 'Categoria', type: 'enum', options: INVENTORY_CATEGORIES },
       department: { label: 'Departamento', type: 'text' },
@@ -501,9 +501,9 @@ export const DATA_SOURCES = {
   },
   inventoryMovements: {
     module: 'manutencao',
-    label: 'Movimentos do depósito',
+    label: 'Movimentos do estoque',
     noun: 'movimentos',
-    description: 'As entradas, saídas e descartes do depósito da Manutenção.',
+    description: 'As entradas, saídas e descartes do estoque da Manutenção.',
     fields: {
       type: { label: 'Movimento', type: 'enum', options: STOCK_MOVEMENT_TYPES },
       reason: { label: 'Motivo do descarte', type: 'enum', options: DISPOSAL_REASONS },

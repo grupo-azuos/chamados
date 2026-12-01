@@ -146,7 +146,7 @@ describe('AzuosMaintenanceFormDialog', () => {
       },
     });
 
-    expect(screen.getByText('Carregando as máquinas do inventário…')).toBeInTheDocument();
+    expect(screen.getByText('Carregando as máquinas…')).toBeInTheDocument();
   });
 });
 /** Escolhe uma opção num seletor do projeto: pastilhas quando há poucas opções, lista com busca quando há muitas, diálogo de busca para o equipamento. */

@@ -24,7 +24,7 @@ describe('recordNavigation', () => {
     recordNavigation(at('/infra/computers/3'), { url: at('/infra/computers') }, 1);
     recordNavigation(at('/infra/tickets/7'), { url: at('/infra/computers/3') }, 2);
 
-    expect(currentStack().map((item) => item.label)).toEqual(['o inventário', 'a máquina']);
+    expect(currentStack().map((item) => item.label)).toEqual(['Máquinas', 'a máquina']);
 
     /* F5 na mesma entrada: a pilha volta do armazenamento, mesmo vindo "do nada". */
     resetNavigationStackKeepingStorage();

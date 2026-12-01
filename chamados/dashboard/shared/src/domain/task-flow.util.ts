@@ -58,7 +58,7 @@ export const TASK_LINK_KIND_LABELS: Record<TaskLinkKind, string> = {
   ticket: 'Chamado',
   computer: 'Computador',
   part: 'Peça',
-  inventory_item: 'Item do inventário',
+  inventory_item: 'Item de Máquinas',
 };
 
 /** As etapas que a tarefa de manutenção já traz — o roteiro de uma preventiva. */

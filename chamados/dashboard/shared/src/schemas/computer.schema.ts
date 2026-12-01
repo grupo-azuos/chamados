@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { ALERT_METRICS } from '../domain/computer-alert.util';
 import { COMPUTER_KINDS } from '../domain/computer-kind.util';
-import { DISPOSAL_TYPES } from '../domain/disposal.util';
+import { DISPOSAL_TYPE_MAX_LENGTH } from '../domain/disposal.util';
 import { HEALTH_STATUSES } from '../domain/computer-health.util';
 import { RESOURCE_CONDITIONS } from '../domain/computer-resource.util';
 import { COMPUTER_UPGRADE_FILTERS } from '../domain/computer-upgrade.util';
@@ -25,9 +25,15 @@ export const COMPUTER_NOTES_MAX_LENGTH = 2000;
 export const BLOCK_REASON_MAX_LENGTH = 300;
 export const DISPOSAL_REASON_MAX_LENGTH = 300;
 
-export const disposalTypeSchema = z.enum(DISPOSAL_TYPES, {
-  error: 'Diga se a máquina tem defeito ou virou lixo',
-});
+/** Motivo cadastrável do descarte (dinâmico — sem lista fixa). */
+export const disposalTypeSchema = z
+  .string({ error: 'Escolha ou cadastre um motivo' })
+  .trim()
+  .min(1, 'Escolha ou cadastre um motivo')
+  .max(
+    DISPOSAL_TYPE_MAX_LENGTH,
+    `O motivo pode ter até ${DISPOSAL_TYPE_MAX_LENGTH} caracteres`,
+  );
 
 export const healthStatusSchema = z.enum(HEALTH_STATUSES, {
   error: 'Escolha uma situação de saúde da lista',
@@ -354,7 +360,7 @@ export const computerListQuerySchema = paginationQuerySchema.extend({
 });
 
 /**
- * Descartar uma máquina: dizer o tipo e o porquê.
+ * Descartar uma máquina: escolher ou cadastrar o motivo e, se quiser, deixar uma observação.
  *
  * A data não entra no corpo — ela é o instante em que a decisão foi registrada, carimbado
  * pelo servidor. Deixar digitar faria o histórico aceitar uma saída "de ontem" lançada por
@@ -362,14 +368,10 @@ export const computerListQuerySchema = paginationQuerySchema.extend({
  */
 export const disposeComputerSchema = z.object({
   type: disposalTypeSchema,
-  reason: z
-    .string({ error: 'Diga por que a máquina saiu de uso' })
-    .trim()
-    .min(1, 'Diga por que a máquina saiu de uso')
-    .max(
-      DISPOSAL_REASON_MAX_LENGTH,
-      `O motivo pode ter até ${DISPOSAL_REASON_MAX_LENGTH} caracteres`,
-    ),
+  reason: optionalText(
+    DISPOSAL_REASON_MAX_LENGTH,
+    `A observação pode ter até ${DISPOSAL_REASON_MAX_LENGTH} caracteres`,
+  ).optional(),
 });
 
 export type DisposeComputerInput = z.input<typeof disposeComputerSchema>;
@@ -380,8 +382,8 @@ export const disposalFormSchema = z.object({
   reason: z
     .string()
     .trim()
-    .min(1, 'Diga por que a máquina saiu de uso')
-    .max(DISPOSAL_REASON_MAX_LENGTH, `Até ${DISPOSAL_REASON_MAX_LENGTH} caracteres`),
+    .max(DISPOSAL_REASON_MAX_LENGTH, `Até ${DISPOSAL_REASON_MAX_LENGTH} caracteres`)
+    .optional(),
 });
 
 export type DisposalFormValues = z.input<typeof disposalFormSchema>;

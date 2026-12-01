@@ -25,7 +25,7 @@ describe('a rota maintenance/stock', () => {
     const { container } = renderPage(Page as never);
 
     expect(container).toBeTruthy();
-    await vi.waitFor(() => expect(document.title).toContain('Depósito'), { timeout: 4_000 });
+    await vi.waitFor(() => expect(document.title).toContain('Estoque'), { timeout: 4_000 });
   });
 
   // triste
@@ -92,7 +92,7 @@ describe('the maintenance/stock route with products', () => {
     visiting({});
     renderPage(Page as never);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Abrir o inventário' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Máquinas' }));
     expect(goto).toHaveBeenCalledWith('/maintenance/inventory');
   });
 });

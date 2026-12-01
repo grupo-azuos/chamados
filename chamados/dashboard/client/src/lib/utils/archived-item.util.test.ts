@@ -102,7 +102,7 @@ describe('archived items', () => {
     expect(archivedDisposalItem(disposal)).toEqual({
       key: 'part:14',
       label: '2 × Monitor 24P',
-      kind: 'Depósito',
+      kind: 'Estoque',
       archivedAt: ARCHIVED.archivedAt,
       canRestore: true,
     });

@@ -42,8 +42,19 @@
       { value: 'monitor', label: 'Monitor' },
       { value: 'other', label: 'Outro' },
     ],
+    reasons: [
+      { value: 'Placa queimada', label: 'Placa queimada' },
+      { value: 'Tela trincada', label: 'Tela trincada' },
+      { value: 'Obsolescência', label: 'Obsolescência' },
+    ],
   };
-  const actions = { onConfirm: fn(), onUpdateManual: fn(), onCreateCategory: fn(), onCancel: fn() };
+  const actions = {
+    onConfirm: fn(),
+    onUpdateManual: fn(),
+    onCreateCategory: fn(),
+    onCreateReason: fn(),
+    onCancel: fn(),
+  };
 
   const { Story } = defineMeta({
     title: 'Components/AzuosDisposalDialog',
@@ -54,7 +65,7 @@
 
 <Story name="Default" args={{ data, state: { isOpen: true }, actions }} />
 <Story
-  name="Descartar peça do depósito"
+  name="Descartar peça do estoque"
   args={{
     data: { ...data, defaults: { origin: 'part', partId: 7, lockOrigin: true } },
     state: { isOpen: true },

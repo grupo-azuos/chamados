@@ -62,7 +62,7 @@ export class ComputersController {
   @ApiOperation({
     summary: 'Lista os computadores',
     description:
-      'Da pior saúde para a melhor — quem abre o inventário está procurando problema. As máquinas arquivadas ficam de fora, a não ser que `includeArchived` peça por elas.',
+      'Da pior saúde para a melhor — quem abre Máquinas está procurando problema. As máquinas arquivadas ficam de fora, a não ser que `includeArchived` peça por elas.',
   })
   @ApiOkResponse({ type: ComputerListResponseDto })
   async list(
@@ -75,7 +75,7 @@ export class ComputersController {
   /* Vem ANTES de `:id`: declarada depois, o Nest leria "export" como se fosse um número. */
   @Get('export')
   @ApiOperation({
-    summary: 'Baixa o relatório do inventário',
+    summary: 'Baixa o relatório de Máquinas',
     description:
       'Os MESMOS filtros da lista, sem página — o arquivo leva todo o parque que casou, no formato escolhido (Excel, Word ou PDF).',
   })
@@ -211,7 +211,7 @@ export class ComputersController {
 
   @Delete(':id/disposal')
   @ApiOperation({
-    summary: 'Devolve um computador descartado ao inventário',
+    summary: 'Devolve um computador descartado para Máquinas',
     description: 'Limpa o descarte inteiro — tipo, motivo e data — e a máquina volta às listas.',
   })
   @ApiOkResponse({ type: ComputerDto })

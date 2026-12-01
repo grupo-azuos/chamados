@@ -252,9 +252,9 @@ export class ComputersService {
 
     return buildReport({
       format: query.format,
-      title: 'Inventário',
+      title: 'Máquinas',
       subtitle: reportSubtitle(rows.length, 'computador', 'computadores', isTruncated),
-      fileName: 'inventario',
+      fileName: 'maquinas',
       columns: COMPUTER_REPORT_COLUMNS,
       rows,
     });
@@ -429,8 +429,8 @@ export class ComputersService {
 
     const row = await this.repository.update(id, {
       disposedAt: current.disposedAt ?? new Date(),
-      disposalType: input.type,
-      disposalReason: input.reason.trim(),
+      disposalType: input.type.trim(),
+      disposalReason: input.reason?.trim() || null,
       updatedAt: new Date(),
       updatedBy: user.email,
     });

@@ -15,63 +15,143 @@ import { archiveValues, archivedCondition } from '../../../lib/db/archive.util';
 import { runQuery } from '../../../lib/db/db-error.util';
 import { DB } from '../../../lib/db/db.token';
 import { type Database, type DatabaseExecutor } from '../../../lib/db/db.type';
-import { type ComputerRow, computers } from '../../../lib/db/schema/computers.schema';
+import { computers } from '../../../lib/db/schema/computers.schema';
 import { type DisposalItemInsert, disposalItems } from '../../../lib/db/schema/disposal-items.schema';
+import { disposalReasons } from '../../../lib/db/schema/disposal-reasons.schema';
 import { partMovements } from '../../../lib/db/schema/part-movements.schema';
 import { type PartRow, parts } from '../../../lib/db/schema/parts.schema';
 import { ticketStockItems } from '../../../lib/db/schema/ticket-stock-items.schema';
 import { tickets } from '../../../lib/db/schema/tickets.schema';
-import { type ManualDisposalRow, type PartDisposalRow } from '../mapper/disposals.mapper';
+import {
+  type DisposedComputerRow,
+  type ManualDisposalRow,
+  type PartDisposalRow,
+} from '../mapper/disposals.mapper';
 
-const PART_NOT_FOUND = 'Peça não encontrada no depósito. Recarregue a lista.';
+const PART_NOT_FOUND = 'Peça não encontrada no estoque. Recarregue a lista.';
 const NEGATIVE_AFTER_REVERT =
-  'Estornar este descarte deixaria o saldo da peça inconsistente. Confira o extrato do depósito.';
+  'Estornar este descarte deixaria o saldo da peça inconsistente. Confira o extrato do estoque.';
 
 const computerLinkColumns = {
   id: computers.id,
   name: computers.name,
   displayName: computers.displayName,
+  kind: computers.kind,
   departmentId: computers.departmentId,
+  responsibleId: computers.responsibleId,
+  os: computers.os,
+  platform: computers.platform,
+  cpuModel: computers.cpuModel,
+  totalMemoryBytes: computers.totalMemoryBytes,
+  totalDiskBytes: computers.totalDiskBytes,
+  localIp: computers.localIp,
+  macAddress: computers.macAddress,
+  agentVersion: computers.agentVersion,
+  lastSeenAt: computers.lastSeenAt,
+  notes: computers.notes,
 };
 
 const partLinkColumns = {
   id: parts.id,
   name: parts.name,
   category: parts.category,
+  condition: parts.condition,
+  balance: parts.balance,
+};
+
+const ticketLinkColumns = {
+  id: tickets.id,
+  status: tickets.status,
+  priority: tickets.priority,
+  problemType: tickets.problemType,
+  requesterName: tickets.requesterName,
+  assignee: tickets.assignee,
+  department: tickets.department,
+  description: tickets.description,
+  createdAt: tickets.createdAt,
 };
 
 export type CreatePartDisposalValues = {
   partId: number;
   quantity: number;
   type: DisposalType;
-  reason: string;
+  reason: string | null;
   computerId: number | null;
   ticketId: number | null;
   createdBy: string;
 };
 
 /**
- * Acesso ao banco da tela unificada de Descarte da Infraestrutura: lê computadores descartados,
- * descartes do depósito (`part_movements`) e itens livres (`disposal_items`).
+ * Acesso ao banco da tela unificada de Descarte da Infraestrutura: lê máquinas descartadas,
+ * descartes do estoque (`part_movements`), itens livres (`disposal_items`) e catálogo de motivos.
  */
 @Injectable()
 export class DisposalsRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  async listDisposedComputers(): Promise<ComputerRow[]> {
+  async listReasonNames(): Promise<string[]> {
+    const [catalog, manual, movement, computer] = await Promise.all([
+      runQuery(
+        this.db.select({ name: disposalReasons.name }).from(disposalReasons),
+        'listar motivos de descarte cadastrados',
+      ),
+      runQuery(
+        this.db.selectDistinct({ name: disposalItems.type }).from(disposalItems),
+        'listar motivos usados em itens livres',
+      ),
+      runQuery(
+        this.db
+          .selectDistinct({ name: partMovements.disposalType })
+          .from(partMovements)
+          .where(isNotNull(partMovements.disposalType)),
+        'listar motivos usados em descartes de estoque',
+      ),
+      runQuery(
+        this.db
+          .selectDistinct({ name: computers.disposalType })
+          .from(computers)
+          .where(isNotNull(computers.disposalType)),
+        'listar motivos usados em máquinas descartadas',
+      ),
+    ]);
+
+    return [...catalog, ...manual, ...movement, ...computer]
+      .map((row) => row.name?.trim() ?? '')
+      .filter(Boolean);
+  }
+
+  async insertReason(name: string, createdBy: string): Promise<void> {
+    await runQuery(
+      this.db.insert(disposalReasons).values({ name, createdBy }).onConflictDoNothing(),
+      'cadastrar motivo de descarte',
+    );
+  }
+
+  async listDisposedComputers(): Promise<DisposedComputerRow[]> {
     return runQuery(
       this.db
-        .select()
+        .select({
+          computer: computers,
+          ticket: ticketLinkColumns,
+        })
         .from(computers)
+        .leftJoin(tickets, eq(computers.disposalTicketId, tickets.id))
         .where(and(eq(computers.isArchived, false), isNotNull(computers.disposedAt)))
         .orderBy(desc(computers.disposedAt), desc(computers.id)),
       'computadores descartados',
     );
   }
 
-  async findDisposedComputerById(id: number): Promise<ComputerRow | null> {
+  async findDisposedComputerById(id: number): Promise<DisposedComputerRow | null> {
     const [row] = await runQuery(
-      this.db.select().from(computers).where(eq(computers.id, id)),
+      this.db
+        .select({
+          computer: computers,
+          ticket: ticketLinkColumns,
+        })
+        .from(computers)
+        .leftJoin(tickets, eq(computers.disposalTicketId, tickets.id))
+        .where(eq(computers.id, id)),
       'computador descartado',
     );
 
@@ -93,13 +173,15 @@ export class DisposalsRepository {
           movement: partMovements,
           part: partLinkColumns,
           computer: computerLinkColumns,
+          ticket: ticketLinkColumns,
         })
         .from(partMovements)
         .leftJoin(parts, eq(partMovements.partId, parts.id))
         .leftJoin(computers, eq(partMovements.computerId, computers.id))
+        .leftJoin(tickets, eq(partMovements.ticketId, tickets.id))
         .where(and(eq(partMovements.type, 'disposal'), condition))
         .orderBy(desc(partMovements.createdAt), desc(partMovements.id)),
-      'descartes de peças do depósito',
+      'descartes de peças do estoque',
     );
   }
 
@@ -114,12 +196,14 @@ export class DisposalsRepository {
           movement: partMovements,
           part: partLinkColumns,
           computer: computerLinkColumns,
+          ticket: ticketLinkColumns,
         })
         .from(partMovements)
         .leftJoin(parts, eq(partMovements.partId, parts.id))
         .leftJoin(computers, eq(partMovements.computerId, computers.id))
+        .leftJoin(tickets, eq(partMovements.ticketId, tickets.id))
         .where(and(eq(partMovements.id, id), eq(partMovements.type, 'disposal'), condition)),
-      'descarte de peça do depósito',
+      'descarte de peça do estoque',
     );
 
     return row ?? null;
@@ -192,7 +276,7 @@ export class DisposalsRepository {
             createdBy: values.createdBy,
           })
           .returning({ id: partMovements.id }),
-        'registro de descarte de peça do depósito',
+        'registro de descarte de peça do estoque',
       );
       await runQuery(
         tx.update(parts).set({ balance }).where(eq(parts.id, values.partId)),
@@ -240,10 +324,12 @@ export class DisposalsRepository {
           item: disposalItems,
           computer: computerLinkColumns,
           part: partLinkColumns,
+          ticket: ticketLinkColumns,
         })
         .from(disposalItems)
         .leftJoin(computers, eq(disposalItems.computerId, computers.id))
         .leftJoin(parts, eq(disposalItems.partId, parts.id))
+        .leftJoin(tickets, eq(disposalItems.ticketId, tickets.id))
         .where(condition)
         .orderBy(desc(disposalItems.createdAt), desc(disposalItems.id)),
       'itens livres descartados',
@@ -261,10 +347,12 @@ export class DisposalsRepository {
           item: disposalItems,
           computer: computerLinkColumns,
           part: partLinkColumns,
+          ticket: ticketLinkColumns,
         })
         .from(disposalItems)
         .leftJoin(computers, eq(disposalItems.computerId, computers.id))
         .leftJoin(parts, eq(disposalItems.partId, parts.id))
+        .leftJoin(tickets, eq(disposalItems.ticketId, tickets.id))
         .where(and(eq(disposalItems.id, id), condition)),
       'item livre descartado',
     );
@@ -349,7 +437,7 @@ export class DisposalsRepository {
   private async lockPart(id: number, tx: DatabaseExecutor): Promise<PartRow | null> {
     const [row] = await runQuery(
       tx.select().from(parts).where(eq(parts.id, id)).for('update'),
-      'trava da peça no depósito',
+      'trava da peça no estoque',
     );
 
     return row ?? null;
@@ -386,8 +474,8 @@ export class DisposalsRepository {
 
 function insufficientStockMessage(part: PartRow, quantity: number): string {
   if (part.balance === 0) {
-    return `Não há ${part.name} na prateleira do depósito para descartar.`;
+    return `Não há ${part.name} na prateleira do estoque para descartar.`;
   }
 
-  return `Só há ${part.balance} de ${part.name} no depósito, e o descarte pede ${quantity}.`;
+  return `Só há ${part.balance} de ${part.name} no estoque, e o descarte pede ${quantity}.`;
 }

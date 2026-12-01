@@ -372,6 +372,13 @@
       "when": 1796130000000,
       "tag": "0052_part_category_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796134000000,
+      "tag": "0053_disposal_reasons_catalog",
+      "breakpoints": true
     }
   ]
 }

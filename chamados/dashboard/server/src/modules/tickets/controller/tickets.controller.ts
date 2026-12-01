@@ -191,7 +191,7 @@ export class TicketsController {
 
   @Get('stock-options')
   @ApiOperation({
-    summary: 'Lista os itens de um depósito que podem entrar num chamado',
+    summary: 'Lista os itens de um estoque que podem entrar num chamado',
     description:
       'Peças da TI (`parts`) ou produtos da Manutenção (`inventory`), com quanto ainda sobra para sair — o saldo menos o que outros chamados abertos já reservaram.',
   })
@@ -470,7 +470,7 @@ export class TicketsController {
   @ApiBody({ type: UpdateTicketComputersDto })
   @ApiOkResponse({ type: TicketDto })
   @ApiNotFoundResponse({ description: 'Chamado não encontrado.' })
-  @ApiUnprocessableEntityResponse({ description: 'Alguma máquina não existe no inventário.' })
+  @ApiUnprocessableEntityResponse({ description: 'Alguma máquina não existe em Máquinas.' })
   async updateComputers(
     @CurrentUser() user: RequestUser,
     @Param('id', ParseIntPipe) id: number,
