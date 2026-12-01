@@ -1,19 +1,41 @@
+import { type DisposalReason } from './inventory-stock.util';
+
 /**
- * O DESCARTE de um computador: a máquina que saiu de uso, e por quê.
+ * O DESCARTE da Infraestrutura: o que saiu de uso (computador do inventário, peça do depósito ou
+ * item livre), e por quê.
  *
- * Dois tipos, e a diferença é prática, não burocrática: uma máquina **com defeito** ainda
- * rende peça e pode voltar depois de um conserto; uma que virou **lixo** não liga mais e só
- * ocupa espaço. Quem decide a compra do mês precisa saber qual é qual — foi por isso que o
- * sistema antigo separou as duas, e a separação vem junto.
+ * Dois tipos, e a diferença é prática, não burocrática: um item **com defeito** ainda rende peça
+ * ou pode voltar depois de um conserto; um que virou **lixo** não serve mais e só ocupa espaço.
  *
- * **Descartar não apaga nada.** A máquina sai das listas do dia a dia e continua no banco,
- * com o histórico inteiro: manutenções, alertas e peças que ela recebeu. É esse histórico que
- * sustenta "trocar saiu mais barato do que consertar" na conversa do ano que vem.
+ * **Descartar não apaga nada.** O computador continua com histórico inteiro; a peça do depósito
+ * vira linha de extrato (`disposal`) com baixa no saldo; o item livre fica registrado e pode ser
+ * estornado sem sumir do banco.
  */
 
 export const DISPOSAL_TYPES = ['defect', 'scrap'] as const;
 
 export type DisposalType = (typeof DISPOSAL_TYPES)[number];
+
+/** De onde veio o item descartado: inventário (PC), depósito (peça) ou cadastro livre. */
+export const DISPOSAL_ORIGINS = ['computer', 'part', 'manual'] as const;
+
+export type DisposalOrigin = (typeof DISPOSAL_ORIGINS)[number];
+
+export const DISPOSAL_ORIGIN_LABELS: Record<DisposalOrigin, string> = {
+  computer: 'Inventário',
+  part: 'Depósito',
+  manual: 'Item livre',
+};
+
+export function disposalOriginLabel(origin: DisposalOrigin): string {
+  return DISPOSAL_ORIGIN_LABELS[origin];
+}
+
+export function disposalOriginTone(origin: DisposalOrigin): 'brand' | 'warning' | 'neutral' {
+  if (origin === 'computer') return 'brand';
+
+  return origin === 'part' ? 'warning' : 'neutral';
+}
 
 /** A chave é inglês (o usuário não vê); o rótulo é português (vê). */
 export const DISPOSAL_TYPE_LABELS: Record<DisposalType, string> = {
@@ -28,7 +50,7 @@ export function disposalTypeLabel(type: DisposalType): string {
 /** A frase que explica o tipo, para quem nunca viu a tela antes. */
 export const DISPOSAL_TYPE_HINTS: Record<DisposalType, string> = {
   defect: 'Ainda rende peça, ou volta depois de um conserto.',
-  scrap: 'Não liga mais e não rende peça.',
+  scrap: 'Não funciona mais e não rende peça.',
 };
 
 export function disposalTypeHint(type: DisposalType): string {
@@ -37,6 +59,16 @@ export function disposalTypeHint(type: DisposalType): string {
 
 export function disposalTypeTone(type: DisposalType): 'warning' | 'neutral' {
   return type === 'defect' ? 'warning' : 'neutral';
+}
+
+/** Converte o tipo do descarte da Infra para o motivo exigido pela tabela de movimentos do depósito. */
+export function disposalReasonFromType(type: DisposalType): DisposalReason {
+  return type === 'defect' ? 'broken' : 'obsolete';
+}
+
+/** Quando um descarte nasceu num chamado (só com motivo de estoque), deduz se é defeito ou lixo. */
+export function disposalTypeFromReason(reason: DisposalReason | null | undefined): DisposalType {
+  return reason === 'broken' ? 'defect' : 'scrap';
 }
 
 /**
