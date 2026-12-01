@@ -1,9 +1,15 @@
-import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { type DisposalOrigin } from '@template/shared/domain/disposal.util';
 import {
   type DisposalEntry,
   type DisposalListQuery,
   type ParsedCreateDisposalInput,
+  type ParsedUpdateManualDisposalInput,
 } from '@template/shared/schemas/disposal.schema';
 
 import { type RequestUser } from '../../../lib/auth/request-user.type';
@@ -38,14 +44,15 @@ export class DisposalsService {
     private readonly computers: ComputersService,
   ) {}
 
-  async list(user: RequestUser, query: DisposalListQuery = {}): Promise<DisposalEntry[]> {
+  async list(user: RequestUser, query: Partial<DisposalListQuery> = {}): Promise<DisposalEntry[]> {
     assertCanRead(user.role, 'o descarte');
+    const archived = query.archived ?? 'hide';
 
     const [disposedComputers, partRows, settledKeys, manualRows] = await Promise.all([
-      this.repository.listDisposedComputers(),
-      this.repository.listPartDisposals(),
+      archived === 'only' ? Promise.resolve([]) : this.repository.listDisposedComputers(),
+      this.repository.listPartDisposals(archived),
       this.repository.settledTicketPartKeys(),
-      this.repository.listManualDisposals(),
+      this.repository.listManualDisposals(archived),
     ]);
 
     const entries: DisposalEntry[] = [
@@ -76,6 +83,33 @@ export class DisposalsService {
     return this.createManualDisposal(user, input);
   }
 
+  async updateManual(
+    user: RequestUser,
+    id: number,
+    input: ParsedUpdateManualDisposalInput,
+  ): Promise<DisposalEntry> {
+    assertCanRead(user.role, 'o descarte');
+    const current = await this.repository.findManualDisposalById(id);
+    if (!current) throw new NotFoundException(DISPOSAL_NOT_FOUND);
+    assertCanModifyRecord(user.role, user.email, current.item.createdBy, 'Este descarte');
+
+    await this.assertLinksExist({
+      computerId: input.computerId ?? null,
+      partId: input.partId ?? null,
+      ticketId: input.ticketId ?? null,
+    });
+    await this.repository.updateManualDisposal(id, {
+      ...buildManualPatch(input),
+      updatedAt: new Date(),
+      updatedBy: user.email,
+    });
+
+    const updated = await this.repository.findManualDisposalById(id);
+    if (!updated) throw new NotFoundException(DISPOSAL_NOT_FOUND);
+
+    return manualItemToDisposalEntry(updated);
+  }
+
   async revert(user: RequestUser, origin: DisposalOrigin, id: number): Promise<void> {
     assertCanRead(user.role, 'o descarte');
 
@@ -89,6 +123,19 @@ export class DisposalsService {
     }
 
     await this.revertManualDisposal(user, id);
+  }
+
+  async unarchive(user: RequestUser, origin: DisposalOrigin, id: number): Promise<DisposalEntry> {
+    assertCanRead(user.role, 'o descarte');
+
+    if (origin === 'computer') {
+      throw new BadRequestException(
+        'Máquinas devolvidas ao inventário podem ser descartadas novamente pelo cadastro.',
+      );
+    }
+    if (origin === 'part') return this.unarchivePartDisposal(user, id);
+
+    return this.unarchiveManualDisposal(user, id);
   }
 
   private async createComputerDisposal(
@@ -188,6 +235,30 @@ export class DisposalsService {
     await this.repository.archiveManualDisposal(id, user.id);
   }
 
+  private async unarchivePartDisposal(user: RequestUser, id: number): Promise<DisposalEntry> {
+    const current = await this.repository.findPartDisposalById(id, 'only');
+    if (!current) throw new NotFoundException(DISPOSAL_NOT_FOUND);
+    assertCanModifyRecord(user.role, user.email, current.movement.createdBy, 'Este descarte');
+
+    await this.repository.unarchivePartDisposal(id, current.movement.partId);
+    const restored = await this.repository.findPartDisposalById(id);
+    if (!restored) throw new NotFoundException(DISPOSAL_NOT_FOUND);
+
+    return partMovementToDisposalEntry(restored, false);
+  }
+
+  private async unarchiveManualDisposal(user: RequestUser, id: number): Promise<DisposalEntry> {
+    const current = await this.repository.findManualDisposalById(id, 'only');
+    if (!current) throw new NotFoundException(DISPOSAL_NOT_FOUND);
+    assertCanModifyRecord(user.role, user.email, current.item.createdBy, 'Este descarte');
+
+    await this.repository.unarchiveManualDisposal(id);
+    const restored = await this.repository.findManualDisposalById(id);
+    if (!restored) throw new NotFoundException(DISPOSAL_NOT_FOUND);
+
+    return manualItemToDisposalEntry(restored);
+  }
+
   private async assertLinksExist(links: {
     computerId?: number | null;
     partId?: number | null;
@@ -203,4 +274,17 @@ export class DisposalsService {
       throw new NotFoundException(PART_NOT_FOUND);
     }
   }
+}
+
+function buildManualPatch(input: ParsedUpdateManualDisposalInput) {
+  return {
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    ...(input.category !== undefined ? { category: input.category } : {}),
+    ...(input.quantity !== undefined ? { quantity: input.quantity } : {}),
+    ...(input.type !== undefined ? { type: input.type } : {}),
+    ...(input.reason !== undefined ? { reason: input.reason } : {}),
+    ...(input.computerId !== undefined ? { computerId: input.computerId } : {}),
+    ...(input.partId !== undefined ? { partId: input.partId } : {}),
+    ...(input.ticketId !== undefined ? { ticketId: input.ticketId } : {}),
+  };
 }
