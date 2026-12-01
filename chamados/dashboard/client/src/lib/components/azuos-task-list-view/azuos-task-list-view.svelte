@@ -141,19 +141,41 @@
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import DataView from '$lib/components/azuos-data-view/azuos-data-view.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
+  import type { AzuosViewMode } from '$lib/components/azuos-view-mode-toggle/azuos-view-mode-toggle.svelte';
   import TaskBoard from '$lib/components/azuos-task-board/azuos-task-board.svelte';
   import TaskCalendar from '$lib/components/azuos-task-calendar/azuos-task-calendar.svelte';
   import TaskCard from '$lib/components/azuos-task-card/azuos-task-card.svelte';
   import TaskMap from '$lib/components/azuos-task-map/azuos-task-map.svelte';
   import TaskTable from '$lib/components/azuos-task-table/azuos-task-table.svelte';
   import TaskTimeline from '$lib/components/azuos-task-timeline/azuos-task-timeline.svelte';
-  import { TASK_VIEW_LABELS, TASK_VIEWS, type TaskView } from '$lib/hooks/use-task-list/use-task-list.svelte';
+  import { useMediaQuery, XL_BREAKPOINT } from '$lib/hooks/use-media-query/use-media-query.svelte';
+  import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
+  import { type TaskView } from '$lib/hooks/use-task-list/use-task-list.svelte';
 
   let { data, ui, state: viewState, actions }: AzuosTaskListViewProps = $props();
 
+  const tableView = useTableViewModel();
+  const narrow = useMediaQuery(XL_BREAKPOINT);
+
   const view = $derived(data.listView);
   const isList = $derived(data.view === 'list');
+  const currentViewMode = $derived(
+    data.view === 'list'
+      ? (tableView.forceCards || narrow.current ? 'cards' : 'table')
+      : (data.view as AzuosViewMode),
+  );
+
+  function handleViewModeChange(mode: AzuosViewMode) {
+    if (mode === 'table') {
+      if (tableView.forceCards) tableView.actions.onToggle();
+      actions.onViewChange('list');
+    } else if (mode === 'cards') {
+      if (!tableView.forceCards) tableView.actions.onToggle();
+      actions.onViewChange('list');
+    } else {
+      actions.onViewChange(mode as TaskView);
+    }
+  }
   const cardActions = $derived({
     onOpen: actions.onOpen,
     onMove: actions.onMove,
@@ -193,7 +215,19 @@
     paging: view.paging,
     empty: { title: 'Nenhuma tarefa ainda', description: AREA_TEXT[data.area].empty },
   }}
-  ui={{ icon: ListChecks, emptyIcon: ListChecks }}
+  ui={{
+    icon: ListChecks,
+    emptyIcon: ListChecks,
+    viewToggle: {
+      data: {
+        modes: ['table', 'cards', 'board', 'calendar', 'timeline', 'map'],
+        value: currentViewMode,
+      },
+      actions: {
+        onChange: handleViewModeChange,
+      },
+    },
+  }}
   state={{
     /* O quadro, o calendário, a timeline e o mapa se desenham mesmo vazios: o calendário sem
        tarefa ainda navega pelos meses. Os estados de lista valem só na lista. */
@@ -220,15 +254,6 @@
   {/snippet}
 
   {#snippet notice()}
-    <!-- Os MODOS de ver as tarefas, logo acima do conteúdo. -->
-    <div class="flex flex-wrap items-center gap-3">
-      <span class="text-muted-foreground text-sm font-medium">Ver</span>
-      <SegmentedControl
-        data={{ value: data.view, options: TASK_VIEWS.map((mode) => ({ value: mode, label: TASK_VIEW_LABELS[mode] })) }}
-        ui={{ ariaLabel: 'Modo de ver as tarefas' }}
-        actions={{ onChange: (value: string) => actions.onViewChange(value as TaskView) }}
-      />
-    </div>
     {#if viewState.actionError}
       <ErrorState data={{ message: viewState.actionError }} ui={{ variant: 'inline' }} />
     {/if}

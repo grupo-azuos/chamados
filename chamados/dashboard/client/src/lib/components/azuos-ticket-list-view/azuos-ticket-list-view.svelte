@@ -213,6 +213,11 @@
   import ReportExportActions from '$lib/components/azuos-report-export-actions/azuos-report-export-actions.svelte';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import {
+    type AzuosViewMode,
+  } from '$lib/components/azuos-view-mode-toggle/azuos-view-mode-toggle.svelte';
+  import { useMediaQuery, XL_BREAKPOINT } from '$lib/hooks/use-media-query/use-media-query.svelte';
+  import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
+  import {
     Table,
     TableActionsCell,
     TableActionsHead,
@@ -227,12 +232,38 @@
 
   let { data, state: viewState, actions, board }: AzuosTicketListViewProps = $props();
 
+  const tableView = useTableViewModel();
+  const narrow = useMediaQuery(XL_BREAKPOINT);
+
   const view = $derived(data.view);
   const dashboard = $derived(data.dashboard);
 
   /* O quadro só existe quando a rota o entrega E sabe trocar de modo. */
   const hasBoard = $derived(Boolean(board && actions.onViewChange));
   const isBoard = $derived(hasBoard && data.queueView === 'kanban');
+  const availableViewModes = $derived<AzuosViewMode[]>(
+    hasBoard ? ['table', 'cards', 'board'] : ['table', 'cards'],
+  );
+  const currentViewMode = $derived<AzuosViewMode>(
+    isBoard ? 'board' : tableView.forceCards || narrow.current ? 'cards' : 'table',
+  );
+
+  function handleViewModeChange(mode: AzuosViewMode) {
+    if (mode === 'board') {
+      actions.onViewChange?.('kanban');
+      return;
+    }
+
+    if (isBoard) {
+      actions.onViewChange?.('list');
+    }
+
+    if (mode === 'cards' && !tableView.forceCards) {
+      tableView.actions.onToggle();
+    } else if (mode === 'table' && tableView.forceCards) {
+      tableView.actions.onToggle();
+    }
+  }
 
   const summaryCards = $derived([
     { key: 'open', label: 'Abertos', value: dashboard?.open ?? 0, icon: CircleAlert, tone: 'danger' as const },
@@ -302,10 +333,14 @@
   }}
   ui={{
     emptyIcon: Inbox,
-    toggle: {
-      ui: { hasKanban: hasBoard },
-      state: { isKanban: isBoard },
-      actions: { onKanbanChange: (isKanban: boolean) => actions.onViewChange?.(isKanban ? 'kanban' : 'list') },
+    viewToggle: {
+      data: {
+        modes: availableViewModes,
+        value: currentViewMode,
+      },
+      actions: {
+        onChange: handleViewModeChange,
+      },
     },
   }}
   state={{

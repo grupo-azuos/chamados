@@ -21,6 +21,7 @@
 -->
 <script lang="ts" module>
   import type { AzuosTableViewToggleProps } from '$lib/components/azuos-table-view-toggle/azuos-table-view-toggle.svelte';
+  import type { AzuosViewModeToggleProps } from '$lib/components/azuos-view-mode-toggle/azuos-view-mode-toggle.svelte';
 
   export type ListLayout = 'table' | 'card';
 
@@ -33,7 +34,12 @@
       /** O gênero do substantivo, para "Nenhuma peça" concordar. @default 'masculine' */
       gender?: 'masculine' | 'feminine';
     };
-    ui?: { position?: 'top' | 'bottom'; className?: string; toggle?: AzuosTableViewToggleProps };
+    ui?: {
+      position?: 'top' | 'bottom';
+      className?: string;
+      toggle?: AzuosTableViewToggleProps;
+      viewToggle?: AzuosViewModeToggleProps;
+    };
     state?: { isLoading?: boolean };
     actions: { onPageChange: (page: number) => void };
   };
@@ -55,6 +61,7 @@
 <script lang="ts">
   import PaginationBar from '$lib/components/azuos-pagination-bar/azuos-pagination-bar.svelte';
   import TableViewToggle from '$lib/components/azuos-table-view-toggle/azuos-table-view-toggle.svelte';
+  import ViewModeToggle from '$lib/components/azuos-view-mode-toggle/azuos-view-mode-toggle.svelte';
   import { useMediaQuery, XL_BREAKPOINT } from '$lib/hooks/use-media-query/use-media-query.svelte';
   import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
   import { cn } from '$lib/utils/cn';
@@ -80,7 +87,11 @@
     data-slot="list-toolbar"
     class={cn('flex flex-wrap items-center justify-between gap-3', ui?.className)}
   >
-    <TableViewToggle ui={ui?.toggle?.ui} state={ui?.toggle?.state} actions={ui?.toggle?.actions} />
+    {#if ui?.viewToggle}
+      <ViewModeToggle data={ui.viewToggle.data} ui={ui.viewToggle.ui} actions={ui.viewToggle.actions} />
+    {:else}
+      <TableViewToggle ui={ui?.toggle?.ui} state={ui?.toggle?.state} actions={ui?.toggle?.actions} />
+    {/if}
     <!-- `ml-auto`: abaixo de `xl` o toggle some, e a contagem continua encostada à direita. -->
     <div class="ml-auto">
       {@render position()}
