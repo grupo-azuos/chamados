@@ -2,6 +2,7 @@ import { quoteKindLabel, quoteStatusLabel } from '@template/shared/domain/mainte
 import { type MaintenanceQuote } from '@template/shared/schemas/maintenance-quote.schema';
 
 import { type DataViewConfig } from '$lib/hooks/use-data-view/use-data-view.svelte';
+import { personDisplayNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
 import { isWithinPeriod } from '$lib/utils/data-view-filter.util';
 
 /**
@@ -19,6 +20,7 @@ export function quoteAuthorOf(quote: MaintenanceQuote): string {
 
 /** Os campos da busca: empresa, o que foi orçado, tipo, situação, observação e quem mexeu. */
 export function quoteSearchFields(quote: MaintenanceQuote): string[] {
+  const author = quoteAuthorOf(quote);
   return [
     quote.supplier,
     quote.description,
@@ -26,7 +28,8 @@ export function quoteSearchFields(quote: MaintenanceQuote): string[] {
     quoteStatusLabel(quote.status),
     quote.note ?? '',
     quote.attachmentName ?? '',
-    quoteAuthorOf(quote),
+    author,
+    personDisplayNameOf({ email: author.includes('@') ? author : null, name: author }),
   ];
 }
 

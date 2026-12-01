@@ -152,9 +152,15 @@
     TableRow,
     TableText,
   } from '$lib/components/azuos-table/azuos-table';
+  import { personDisplayNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
   import { formatDate, formatDay } from '$lib/utils/format-date';
 
   let { data, state: listState, actions }: AzuosQuoteListViewProps = $props();
+
+  function authorDisplayNameOf(quote: MaintenanceQuote): string {
+    const raw = quoteAuthorOf(quote);
+    return personDisplayNameOf({ email: raw.includes('@') ? raw : null, name: raw });
+  }
 
   const view = $derived(data.view);
 
@@ -247,11 +253,14 @@
           status: { label: quoteStatusLabel(quote.status), tone: quoteStatusTone(quote.status) },
           tags: quote.attachmentUrl ? [] : [{ label: 'Sem documento' }],
           metrics: [{ key: 'amount', label: 'Valor', value: formatCents(quote.amountCents), tone: 'blue' }],
-          /* Quem mexeu por último, com o rosto (o diretório acha a foto pelo nome). */
+          /* Quem mexeu por último, com o rosto e nome resolvido no diretório. */
           footer: {
-            title: quoteAuthorOf(quote),
+            title: authorDisplayNameOf(quote),
             subtitle: `Atualizado em ${formatDate(quote.updatedAt ?? quote.createdAt)}`,
-            person: { name: quoteAuthorOf(quote) },
+            person: {
+              name: authorDisplayNameOf(quote),
+              email: quoteAuthorOf(quote).includes('@') ? quoteAuthorOf(quote) : null,
+            },
           },
           openLabel: 'Editar',
           menu: menuOf(quote),
@@ -340,10 +349,16 @@
                 {/if}
               </TableCell>
               <TableCell>
+                {@const authorRaw = quoteAuthorOf(quote)}
+                {@const authorName = authorDisplayNameOf(quote)}
                 <span class="flex items-center gap-2">
-                  <PersonAvatar name={quoteAuthorOf(quote)} ui={{ size: 'sm' }} />
+                  <PersonAvatar
+                    name={authorName}
+                    email={authorRaw.includes('@') ? authorRaw : null}
+                    ui={{ size: 'sm' }}
+                  />
                   <span class="flex min-w-0 flex-col">
-                    <TableText data={{ text: quoteAuthorOf(quote) }} ui={{ className: 'max-w-36' }} />
+                    <TableText data={{ text: authorName }} ui={{ className: 'max-w-36' }} />
                     <span class="text-muted-foreground text-xs">{formatDate(quote.updatedAt ?? quote.createdAt)}</span>
                   </span>
                 </span>

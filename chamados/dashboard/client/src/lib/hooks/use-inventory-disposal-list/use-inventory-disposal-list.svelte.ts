@@ -8,6 +8,7 @@ import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
 import { derived, writable } from 'svelte/store';
 
 import { readError } from '$lib/api/http-client';
+import { personDisplayNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
 import { inventoryItemsApi } from '$lib/api/inventory-items.api';
 import {
   dataViewListStateOf,
@@ -107,7 +108,15 @@ export function useInventoryDisposalListModel(): InventoryDisposalListModel {
         visibleDisposals: visibleRows,
         units: disposedUnitsOf(rows),
         items: distinctValues(loaded().map((disposal) => disposal.itemName)),
-        authors: distinctPeople(loaded().map((disposal) => ({ name: disposal.createdBy }))),
+        authors: distinctPeople(
+          loaded().map((disposal) => ({
+            id: disposal.createdBy,
+            name: personDisplayNameOf({
+              email: disposal.createdBy.includes('@') ? disposal.createdBy : null,
+              name: disposal.createdBy,
+            }),
+          })),
+        ),
         view,
       };
     },
