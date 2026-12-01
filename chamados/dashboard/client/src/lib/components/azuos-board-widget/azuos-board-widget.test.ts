@@ -115,15 +115,23 @@ describe('AzuosBoardWidget', () => {
   });
 
   // triste
-  it('asks before removing a block: the first click only arms the trash can', async () => {
+  it('asks before removing a block: collapses the edit tools to fit narrow cards and allows canceling', async () => {
     const actions = renderWidget(
-      { ...WIDGET, kind: 'column', groupBy: 'status' },
+      { ...WIDGET, kind: 'ringCard', groupBy: null },
       { data: DATA, isLoading: false, error: null },
       { isEditing: true },
     );
 
     await fireEvent.click(screen.getByRole('button', { name: 'Remover Chamados' }));
     expect(actions.onRemove).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Configurar Chamados' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remover?' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(actions.onRemove).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Configurar Chamados' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Remover Chamados' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Remover?' }));
     expect(actions.onRemove).toHaveBeenCalledWith('w1');
   });
