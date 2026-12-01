@@ -1,3 +1,4 @@
+import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import { type RequestUser } from '../../../lib/auth/request-user.type';
@@ -13,12 +14,36 @@ const ADMIN = {
   roles: { infra: 'admin' },
 } as unknown as RequestUser;
 
-/* Bruna responde pelo PC, mas não usa o Chamados: só está no diretório inteiro do escritório. */
-const BRUNA = { id: 'u-bruna', name: 'Bruna Duarte', email: 'bruna@empresa.com.br', image: null };
+const OUTSIDER = {
+  id: 'u-outsider',
+  email: 'sem-infra@empresa.com.br',
+  name: 'Sem Infra',
+  role: 'user',
+  roles: {},
+} as unknown as RequestUser;
 
-function setup(allUsers: unknown[]) {
+/* Bruna responde pelo PC, mas não usa o Chamados: só está no diretório inteiro do escritório. */
+const BRUNA = {
+  id: 'u-bruna',
+  name: 'Bruna Duarte',
+  email: 'bruna@empresa.com.br',
+  image: null,
+  role: null,
+  banned: false,
+  createdAt: null,
+};
+
+function setup(
+  allUsers: unknown[],
+  options: {
+    accessUsers?: unknown[];
+    counts?: Map<string, number>;
+    listAllUsersError?: Error;
+  } = {},
+) {
   const repository = {
     computerIdsOfPerson: vi.fn().mockResolvedValue([7]),
+    computersByResponsible: vi.fn().mockResolvedValue(options.counts ?? new Map()),
     facts: vi.fn().mockResolvedValue({
       computers: [{ id: 7, label: 'wud90wer', sublabel: null, departmentId: null }],
       responsibles: [{ computerId: 7, personId: BRUNA.id, isCurrent: true }],
@@ -28,8 +53,10 @@ function setup(allUsers: unknown[]) {
     }),
   } as unknown as TraceabilityRepository;
   const directory = {
-    listUsers: vi.fn().mockResolvedValue([]),
-    listAllUsers: vi.fn().mockResolvedValue(allUsers),
+    listUsers: vi.fn().mockResolvedValue(options.accessUsers ?? []),
+    listAllUsers: options.listAllUsersError
+      ? vi.fn().mockRejectedValue(options.listAllUsersError)
+      : vi.fn().mockResolvedValue(allUsers),
   } as unknown as UserDirectoryProvider;
 
   return new TraceabilityService(repository, undefined, directory);
@@ -50,5 +77,65 @@ describe('TraceabilityService.graph', () => {
     const graph = await setup([]).graph(ADMIN, { focus: 'person', id: 'u-ninguem-sabe' });
 
     expect(graph.nodes.find((node) => node.kind === 'person')?.label).toBe('Fora do diretório');
+  });
+});
+
+describe('TraceabilityService.people', () => {
+  // feliz
+  it('lists all active admin-console users with PC responsibles first and merges access avatars', async () => {
+    const carlos = {
+      id: 'u-carlos',
+      name: 'Carlos Silva',
+      email: 'carlos@empresa.com.br',
+      image: null,
+      role: null,
+      banned: false,
+      createdAt: null,
+    };
+    const ana = {
+      id: 'u-ana',
+      name: 'Ana Paula',
+      email: 'ana@empresa.com.br',
+      image: null,
+      role: null,
+      banned: false,
+      createdAt: null,
+    };
+    const banned = {
+      id: 'u-banned',
+      name: 'Ex Colaborador',
+      email: 'ex@empresa.com.br',
+      image: null,
+      role: null,
+      banned: true,
+      createdAt: null,
+    };
+    const service = setup([carlos, ana, BRUNA, banned], {
+      accessUsers: [{ ...BRUNA, image: 'https://cdn.example.com/bruna.png' }],
+      counts: new Map([[carlos.id, 2]]),
+    });
+
+    const result = await service.people(ADMIN);
+
+    expect(result).toEqual([
+      { id: carlos.id, name: 'Carlos Silva', avatarUrl: null, computers: 2 },
+      { id: ana.id, name: 'Ana Paula', avatarUrl: null, computers: 0 },
+      {
+        id: BRUNA.id,
+        name: 'Bruna Duarte',
+        avatarUrl: 'https://cdn.example.com/bruna.png',
+        computers: 0,
+      },
+    ]);
+  });
+
+  // triste
+  it('refuses users without infra access and surfaces directory failures instead of truncating', async () => {
+    await expect(setup([BRUNA]).people(OUTSIDER)).rejects.toThrow(ForbiddenException);
+
+    const unavailable = setup([], {
+      listAllUsersError: new ServiceUnavailableException('Diretório fora do ar'),
+    });
+    await expect(unavailable.people(ADMIN)).rejects.toThrow(ServiceUnavailableException);
   });
 });
