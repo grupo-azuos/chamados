@@ -6,6 +6,7 @@ import { computerTransfers } from './schema/computer-transfers.schema';
 import { computers } from './schema/computers.schema';
 import { computerResponsibleHistory } from './schema/computer-responsible-history.schema';
 import { dashboardBoards, savedFilters } from './schema/dashboard-boards.schema';
+import { disposalItems } from './schema/disposal-items.schema';
 import { history } from './schema/history.schema';
 import { notifications, notificationSettings } from './schema/notifications.schema';
 import { internalRoles } from './schema/internal-roles.schema';
@@ -97,6 +98,7 @@ export const drizzleSchema = {
   maintenanceSchedules,
   parts,
   partMovements,
+  disposalItems,
   inventoryItems,
   inventoryItemEvents,
   inventoryMovements,
