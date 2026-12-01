@@ -5,7 +5,6 @@ import {
   computerPicks,
   departmentPicks,
   filterPicks,
-  onlyResponsibles,
   personPicks,
 } from './traceability-pick.util';
 
@@ -58,7 +57,6 @@ describe('traceability picks', () => {
       detail: '2 máquinas',
       person: { name: 'Ana Souza' },
     });
-    expect(onlyResponsibles(people).map((pick) => pick.id)).toEqual(['u1']);
     expect(people[1]?.detail).toBe('Sem máquina');
   });
 

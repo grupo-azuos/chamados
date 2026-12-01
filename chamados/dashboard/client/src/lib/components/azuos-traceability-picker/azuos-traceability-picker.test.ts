@@ -63,13 +63,61 @@ describe('AzuosTraceabilityPicker', () => {
   });
 
   // feliz
-  it('for a person, switches between the PC responsibles and the whole office', async () => {
+  it('for a person, lists everyone from the directory without restricting to PC responsibles', async () => {
     const actions = {
       onSearch: vi.fn(),
       onDepartmentChange: vi.fn(),
       onPick: vi.fn(),
       onClose: vi.fn(),
-      onPersonScopeChange: vi.fn(),
+    };
+    render(Picker, {
+      props: {
+        data: {
+          focus: 'person',
+          picks: [
+            {
+              id: 'u-1',
+              title: 'Ana Souza',
+              subtitle: null,
+              detail: '1 máquina',
+              departmentKey: null,
+              person: { id: 'u-1', name: 'Ana Souza', photo: null },
+              computers: 1,
+            },
+            {
+              id: 'u-2',
+              title: 'Bia Lima',
+              subtitle: null,
+              detail: 'Sem máquina',
+              departmentKey: null,
+              person: { id: 'u-2', name: 'Bia Lima', photo: null },
+              computers: 0,
+            },
+          ],
+          selectedId: '',
+          search: '',
+          department: '',
+          departments: [],
+        },
+        state: { isOpen: true },
+        actions,
+      },
+    });
+
+    expect(screen.getByText('Ana Souza')).toBeInTheDocument();
+    expect(screen.getByText('Bia Lima')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Responsáveis por PC' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Bia Lima' }));
+    expect(actions.onPick).toHaveBeenCalledWith('u-2');
+  });
+
+  // triste
+  it('shows the inline error when the directory fails to load', () => {
+    const actions = {
+      onSearch: vi.fn(),
+      onDepartmentChange: vi.fn(),
+      onPick: vi.fn(),
+      onClose: vi.fn(),
     };
     render(Picker, {
       props: {
@@ -80,15 +128,13 @@ describe('AzuosTraceabilityPicker', () => {
           search: '',
           department: '',
           departments: [],
-          personScope: 'responsibles',
         },
-        state: { isOpen: true },
+        state: { isOpen: true, error: 'Não consegui ler as pessoas no admin-console.' },
         actions,
       },
     });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Todo o escritório' }));
-    expect(actions.onPersonScopeChange).toHaveBeenCalledWith('all');
+    expect(screen.getByText('Não consegui ler as pessoas no admin-console.')).toBeInTheDocument();
   });
 
   // feliz

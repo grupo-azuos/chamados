@@ -46,11 +46,10 @@
 {#if traceability.data.picker.isOpen}
   <TraceabilityPicker
     data={{ ...traceability.data.picker, focus: traceability.data.focus, selectedId: traceability.data.id }}
-    state={{ isOpen: true, isLoading: traceability.state.isPickerLoading }}
+    state={{ isOpen: true, isLoading: traceability.state.isPickerLoading, error: traceability.state.pickerError }}
     actions={{
       onSearch: traceability.actions.onSearch,
       onDepartmentChange: traceability.actions.onDepartmentChange,
-      onPersonScopeChange: traceability.actions.onPersonScopeChange,
       onPick: traceability.actions.onPick,
       onClose: traceability.actions.onClosePicker,
     }}
