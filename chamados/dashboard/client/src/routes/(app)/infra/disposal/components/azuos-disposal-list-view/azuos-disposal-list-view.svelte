@@ -41,6 +41,7 @@
       onOpenComputer: (computerId: number) => void;
       onOpenTicket: (ticketId: number) => void;
       onOpenParts: () => void;
+      onEdit?: (entry: DisposalEntry) => void;
       onAskRestore: (entry: DisposalEntry) => void;
       onCancelRestore: () => void;
       onConfirmRestore: () => void;
@@ -150,6 +151,7 @@
   import Link2 from '@lucide/svelte/icons/link-2';
   import MonitorOff from '@lucide/svelte/icons/monitor-off';
   import Package from '@lucide/svelte/icons/package';
+  import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Recycle from '@lucide/svelte/icons/recycle';
   import Ticket from '@lucide/svelte/icons/ticket';
@@ -230,6 +232,14 @@
     return tags;
   }
 
+  function canEditManual(entry: DisposalEntry): boolean {
+    return entry.origin === 'manual' && viewState.canRegister !== false && Boolean(actions.onEdit);
+  }
+
+  function canRevertEntry(entry: DisposalEntry): boolean {
+    return entry.canRevert && viewState.canRegister !== false;
+  }
+
   function menuItemsOf(entry: DisposalEntry): AzuosActionMenuProps['data']['items'] {
     const items: AzuosActionMenuProps['data']['items'] = [];
     if (entry.origin === 'computer' || entry.computerId) {
@@ -241,12 +251,15 @@
     if (entry.ticketId) {
       items.push({ id: 'ticket', label: `Abrir ${entry.ticketProtocol}`, icon: Link2 });
     }
-    if (entry.canRevert && viewState.canRegister !== false) {
+    if (canEditManual(entry)) {
+      items.push({ id: 'edit', label: 'Editar', icon: Pencil, separatorBefore: items.length > 0 });
+    }
+    if (canRevertEntry(entry)) {
       items.push({
         id: 'revert',
         label: revertLabelOf(entry),
         icon: Undo2,
-        separatorBefore: items.length > 0,
+        separatorBefore: items.length > 0 && !canEditManual(entry),
       });
     }
 
@@ -254,6 +267,7 @@
   }
 
   function handleMenu(entry: DisposalEntry, id: string): void {
+    if (id === 'edit') return actions.onEdit?.(entry);
     if (id === 'revert') return actions.onAskRestore(entry);
     if (id === 'ticket' && entry.ticketId) return actions.onOpenTicket(entry.ticketId);
     if (id === 'parts') return actions.onOpenParts();

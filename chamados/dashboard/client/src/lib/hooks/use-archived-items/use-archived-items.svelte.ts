@@ -1,6 +1,7 @@
 import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 import { writable } from 'svelte/store';
 
+import { disposalsApi } from '$lib/api/disposals.api';
 import { readError } from '$lib/api/http-client';
 import { inventoryItemsApi } from '$lib/api/inventory-items.api';
 import { maintenanceQuotesApi } from '$lib/api/maintenance-quotes.api';
@@ -12,6 +13,7 @@ import { softwareScheduleApi } from '$lib/api/software-schedule.api';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { type AzuosArchivedItem } from '$lib/components/azuos-archived-list/azuos-archived-list.svelte';
 import { DASHBOARD_QUERY_KEY } from '$lib/hooks/use-dashboard/use-dashboard.svelte';
+import { DISPOSALS_QUERY_KEY } from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
 import { INVENTORY_QUERY_KEY } from '$lib/hooks/use-inventory-list/use-inventory-list.svelte';
 import { MAINTENANCE_DASHBOARD_QUERY_KEY } from '$lib/hooks/use-inventory-movement-form/use-inventory-movement-form.svelte';
 import { MAINTENANCES_QUERY_KEY } from '$lib/hooks/use-maintenance-list/use-maintenance-list.svelte';
@@ -24,6 +26,7 @@ import { SOFTWARE_PROJECTS_QUERY_KEY } from '$lib/hooks/use-software-project-lis
 import { SOFTWARE_SCHEDULE_QUERY_KEY } from '$lib/hooks/use-software-schedule/use-software-schedule.svelte';
 import { TICKETS_QUERY_KEY } from '$lib/hooks/use-ticket-list/use-ticket-list.svelte';
 import {
+  archivedDisposalItem,
   archivedInventoryItem,
   archivedMaintenanceItem,
   archivedMovementItem,
@@ -32,6 +35,7 @@ import {
   archivedRoleItem,
   archivedScheduleEventItem,
   archivedScheduleItem,
+  parseDisposalArchivedKey,
   parseTicketRemovedKey,
   archivedScheduleWindow,
   ticketRemovedItem,
@@ -69,6 +73,7 @@ export function useArchivedItemsModel<TRow>(options: ArchivedItemsOptions<TRow>)
     queryKey: [...options.queryKey],
     queryFn: options.fetch,
     enabled: false,
+    notifyOnChangeProps: 'all' as const,
   });
 
   const archived = mirrorStore(createQuery(queryOptions));
@@ -163,7 +168,23 @@ export function useArchivedPartMovementsModel(): ArchivedItemsModel {
     fetch: async () => (await partsApi.movements(ARCHIVED_PAGE)).items,
     toItem: archivedMovementItem,
     restore: (key) => partsApi.restoreMovement(Number(key)),
-    invalidate: [PARTS_QUERY_KEY, DASHBOARD_QUERY_KEY],
+    invalidate: [PARTS_QUERY_KEY, DISPOSALS_QUERY_KEY, DASHBOARD_QUERY_KEY],
+  });
+}
+
+/** Os descartes estornados (peças do depósito e itens livres). Desfazer devolve o registro ao descarte. */
+export function useArchivedDisposalsModel(): ArchivedItemsModel {
+  return useArchivedItemsModel({
+    queryKey: [...DISPOSALS_QUERY_KEY, 'archived'],
+    fetch: () => disposalsApi.list({ archived: 'only' }),
+    toItem: archivedDisposalItem,
+    restore: async (key) => {
+      const parsed = parseDisposalArchivedKey(key);
+      if (!parsed) return;
+
+      await disposalsApi.unarchive(parsed.origin, parsed.recordId);
+    },
+    invalidate: [DISPOSALS_QUERY_KEY, PARTS_QUERY_KEY, DASHBOARD_QUERY_KEY],
   });
 }
 

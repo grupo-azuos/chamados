@@ -54,6 +54,7 @@
       onRegister: () => void;
       onEdit: (part: Part) => void;
       onMove: (part: Part, type: 'in' | 'out') => void;
+      onDispose?: (part: Part) => void;
       onOpenLedger: (part: Part) => void;
     };
   };
@@ -121,6 +122,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Sparkles from '@lucide/svelte/icons/sparkles';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import { partCategoryLabel, partConditionLabel } from '@template/shared/domain/part-catalog.util';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
@@ -184,12 +186,20 @@
     },
   ]);
 
-  /* O menu da linha da tabela: o histórico, a entrada, a saída (só com saldo) e a correção. */
+  /* O menu da linha da tabela: histórico, entrada, saída/descarte (só com saldo) e correção. */
   function rowMenuOf(part: Part) {
+    const withBalance =
+      part.balance > 0
+        ? [
+            { id: 'out', label: 'Saída', icon: ArrowUpFromLine },
+            ...(actions.onDispose ? [{ id: 'dispose', label: 'Descartar', icon: Trash2 }] : []),
+          ]
+        : [];
+
     return [
       { id: 'ledger', label: 'Ver o histórico', icon: History },
       { id: 'in', label: 'Entrada', icon: ArrowDownToLine },
-      ...(part.balance > 0 ? [{ id: 'out', label: 'Saída', icon: ArrowUpFromLine }] : []),
+      ...withBalance,
       { id: 'edit', label: 'Corrigir', icon: Pencil, separatorBefore: true },
     ];
   }
@@ -198,6 +208,7 @@
     ledger: (part) => actions.onOpenLedger(part),
     in: (part) => actions.onMove(part, 'in'),
     out: (part) => actions.onMove(part, 'out'),
+    dispose: (part) => actions.onDispose?.(part),
     edit: (part) => actions.onEdit(part),
   };
 </script>
@@ -293,6 +304,14 @@
             state={{ isDisabled: part.balance === 0 }}
             actions={{ onClick: () => actions.onMove(part, 'out') }}
           />
+          {#if actions.onDispose}
+            <ActionButton
+              data={{ label: 'Descartar' }}
+              ui={{ variant: 'secondary', size: 'sm' }}
+              state={{ isDisabled: part.balance === 0 }}
+              actions={{ onClick: () => actions.onDispose?.(part) }}
+            />
+          {/if}
         {/snippet}
       </ContentCard>
     {/each}

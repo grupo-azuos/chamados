@@ -1,3 +1,4 @@
+import { type DisposalEntry } from '@template/shared/schemas/disposal.schema';
 import {
   type Maintenance,
   type MaintenanceSchedule,
@@ -5,9 +6,11 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  archivedDisposalItem,
   archivedMaintenanceItem,
   archivedScheduleItem,
   archivedScheduleWindow,
+  parseDisposalArchivedKey,
   parseTicketRemovedKey,
   ticketRemovedItem,
   ticketRemovedKey,
@@ -83,6 +86,34 @@ describe('archived items', () => {
     expect(archivedMaintenanceItem({ ...maintenance, otherMachine: null }).label).toBe(
       '(Sem máquina)',
     );
+  });
+
+  // feliz
+  it('formats archived disposal entries with quantity and parses their composite key', () => {
+    const disposal = {
+      key: 'part:14',
+      origin: 'part',
+      recordId: 14,
+      name: 'Monitor 24P',
+      quantity: 2,
+      archive: ARCHIVED,
+    } as DisposalEntry;
+
+    expect(archivedDisposalItem(disposal)).toEqual({
+      key: 'part:14',
+      label: '2 × Monitor 24P',
+      kind: 'Depósito',
+      archivedAt: ARCHIVED.archivedAt,
+      canRestore: true,
+    });
+    expect(parseDisposalArchivedKey('manual:31')).toEqual({ origin: 'manual', recordId: 31 });
+  });
+
+  // triste
+  it('rejects malformed archived disposal keys', () => {
+    expect(parseDisposalArchivedKey('invalid:1')).toBeNull();
+    expect(parseDisposalArchivedKey('part:0')).toBeNull();
+    expect(parseDisposalArchivedKey('manual:abc')).toBeNull();
   });
 });
 
