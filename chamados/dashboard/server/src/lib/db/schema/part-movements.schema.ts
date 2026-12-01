@@ -1,3 +1,4 @@
+import { DISPOSAL_TYPES } from '@template/shared/domain/disposal.util';
 import { DISPOSAL_REASONS } from '@template/shared/domain/inventory-stock.util';
 import { PART_MOVEMENT_KINDS } from '@template/shared/domain/part-catalog.util';
 import { sql } from 'drizzle-orm';
@@ -39,6 +40,8 @@ export const partMovements = inventorySchema.table(
       .references(() => parts.id, { onDelete: 'restrict' }),
 
     type: text('type', { enum: PART_MOVEMENT_KINDS }).notNull(),
+    /* Classificação do descarte da Infraestrutura ("defect" ou "scrap"), quando lançado pelo Descarte. */
+    disposalType: text('disposal_type', { enum: DISPOSAL_TYPES }),
     /* Por que a peça foi para o descarte — só no descarte, e nele sempre. */
     reason: text('reason', { enum: DISPOSAL_REASONS }),
     quantity: integer('quantity').notNull(),
@@ -73,6 +76,10 @@ export const partMovements = inventorySchema.table(
     check(
       'part_movements_reason_matches_type',
       sql`(${table.type} = 'disposal') = (${table.reason} is not null)`,
+    ),
+    check(
+      'part_movements_disposal_type_valid',
+      sql`${table.disposalType} is null or ${table.disposalType} in (${valuesFor(DISPOSAL_TYPES)})`,
     ),
     /* Movimentação de zero não move nada, e negativa é a outra movimentação escrita ao
        contrário — as duas embaralhariam o extrato. */
