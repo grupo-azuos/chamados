@@ -124,7 +124,7 @@
     class={cn(
       DRAG_HANDLE,
       'rounded-box bg-primary-soft text-primary flex size-10 shrink-0 cursor-grab items-center justify-center active:cursor-grabbing',
-      'focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none',
+      'focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none',
     )}
   >
     <GripVertical class="size-5" aria-hidden="true" />
@@ -137,7 +137,7 @@
        de um quadro num editor de design. O bloco embaixo fica igual ao do painel — nada por cima do
        título, do número ou do gráfico. -->
   <div
-    class="rounded-box bg-card shadow-card ring-foreground/8 absolute bottom-full left-0 z-10 mb-4 flex max-w-full items-center gap-1 p-1 ring-1"
+    class="rounded-box bg-card shadow-card ring-foreground/8 absolute bottom-full left-0 z-10 mb-4 flex max-w-full min-w-0 items-center gap-1 overflow-hidden p-1 ring-1"
   >
     {@render dragHandle()}
     <WidgetEditTools data={{ widget }} {actions} />
