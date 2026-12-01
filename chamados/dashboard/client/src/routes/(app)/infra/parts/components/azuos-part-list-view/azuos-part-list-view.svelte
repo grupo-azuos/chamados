@@ -333,7 +333,7 @@
   {/snippet}
 
   {#snippet table()}
-    <div class="overflow-x-auto" data-slot="part-table-desktop">
+    <div class="min-w-0" data-slot="part-table-desktop">
       <Table class="min-w-[760px]">
         <TableHeader>
           <TableRow>

@@ -162,6 +162,12 @@ describe('AzuosPartListView — the data screen', () => {
   it('opens the ledger from the whole row of the table, and the row menu does its own action', async () => {
     const actions = renderView({ view: { paging: pagingOf('table', 1) } });
 
+    /* O contêiner externo não pode ter overflow-x-auto para não cortar o shadow-card da tabela. */
+    const wrapper = document.querySelector('[data-slot="part-table-desktop"]') as HTMLElement;
+    expect(wrapper).not.toHaveClass('overflow-x-auto');
+    expect(wrapper.querySelector('[data-slot="table-surface"]')).toHaveClass('shadow-card');
+    expect(wrapper.querySelector('[data-slot="table-container"]')).toHaveClass('overflow-x-auto');
+
     await userEvent.click(screen.getByRole('row', { name: /Ver o histórico de SSD/ }));
     expect(actions.onOpenLedger).toHaveBeenCalledOnce();
 

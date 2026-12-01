@@ -289,7 +289,7 @@
   {/snippet}
 
   {#snippet table()}
-    <div class="overflow-x-auto" data-slot="quote-table">
+    <div class="min-w-0" data-slot="quote-table">
       <Table class="min-w-[980px]">
         <TableHeader>
           <TableRow>

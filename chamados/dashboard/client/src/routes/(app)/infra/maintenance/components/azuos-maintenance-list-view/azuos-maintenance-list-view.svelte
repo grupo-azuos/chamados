@@ -369,7 +369,7 @@
   {/snippet}
 
   {#snippet table()}
-    <div class="overflow-x-auto" data-slot="maintenance-table-desktop">
+    <div class="min-w-0" data-slot="maintenance-table-desktop">
       <Table class="min-w-[840px]">
         <TableHeader>
           <TableRow>
