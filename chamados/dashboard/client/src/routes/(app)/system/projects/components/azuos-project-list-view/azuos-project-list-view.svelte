@@ -124,7 +124,11 @@
   import DataView from '$lib/components/azuos-data-view/azuos-data-view.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
-  import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
+  import ViewModeToggle, {
+    type AzuosViewMode,
+  } from '$lib/components/azuos-view-mode-toggle/azuos-view-mode-toggle.svelte';
+  import { useMediaQuery, XL_BREAKPOINT } from '$lib/hooks/use-media-query/use-media-query.svelte';
+  import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
   import ProjectTable, {
     projectStatusTone,
     repositoryHrefOf,
@@ -133,14 +137,35 @@
 
   let { data, state, actions, map }: AzuosProjectListViewProps = $props();
 
-  /* "Lista" é a tabela ou a grade de cards (a troca do sistema); "Mapa", o desenho. */
-  const VIEW_OPTIONS = [
-    { value: 'cards', label: 'Lista' },
-    { value: 'map', label: 'Mapa' },
-  ];
+  const tableView = useTableViewModel();
+  const narrow = useMediaQuery(XL_BREAKPOINT);
 
   const view = $derived(data.listView);
-  const isMap = $derived(data.view === 'map' && Boolean(map));
+  const hasMap = $derived(Boolean(map && actions.onViewChange));
+  const isMap = $derived(hasMap && data.view === 'map');
+  const availableViewModes = $derived<AzuosViewMode[]>(
+    hasMap ? ['table', 'cards', 'map'] : ['table', 'cards'],
+  );
+  const currentViewMode = $derived<AzuosViewMode>(
+    isMap ? 'map' : tableView.forceCards || narrow.current ? 'cards' : 'table',
+  );
+
+  function handleViewModeChange(mode: AzuosViewMode) {
+    if (mode === 'map') {
+      actions.onViewChange?.('map');
+      return;
+    }
+
+    if (isMap) {
+      actions.onViewChange?.('cards');
+    }
+
+    if (mode === 'cards' && !tableView.forceCards) {
+      tableView.actions.onToggle();
+    } else if (mode === 'table' && tableView.forceCards) {
+      tableView.actions.onToggle();
+    }
+  }
 
   /* O menu do card: sincronizar é de quem tem o GitHub vinculado; corrigir e excluir, de quem edita. */
   const menuItems = $derived<AzuosContentCardMenuItem[]>([
@@ -188,25 +213,6 @@
   {/if}
 {/snippet}
 
-{#snippet modeAndMessages()}
-  {#if actions.onViewChange && map}
-    <div class="flex flex-wrap items-center gap-3">
-      <span class="text-muted-foreground text-sm font-medium">Ver</span>
-      <SegmentedControl
-        data={{ value: data.view ?? 'cards', options: VIEW_OPTIONS }}
-        ui={{ ariaLabel: 'Modo de ver os sistemas' }}
-        actions={{ onChange: (value: string) => actions.onViewChange?.(value as 'cards' | 'map') }}
-      />
-    </div>
-  {/if}
-  {#if state.syncMessage}
-    <div role="status" class="rounded-box bg-success-soft text-success p-4 text-xs font-medium">{state.syncMessage}</div>
-  {/if}
-  {#if state.syncError}
-    <ErrorState data={{ message: state.syncError }} ui={{ variant: 'inline' }} />
-  {/if}
-{/snippet}
-
 {#if isMap}
   <!-- O MAPA: cada sistema numa ilha. A busca e os filtros da lista não se aplicam a ele. -->
   <div class="flex w-full flex-col gap-5">
@@ -218,7 +224,18 @@
     >
       {@render headerButtons()}
     </PageHeader>
-    {@render modeAndMessages()}
+    <div class="flex items-center justify-between">
+      <ViewModeToggle
+        data={{ modes: availableViewModes, value: 'map' }}
+        actions={{ onChange: handleViewModeChange }}
+      />
+    </div>
+    {#if state.syncMessage}
+      <div role="status" class="rounded-box bg-success-soft text-success p-4 text-xs font-medium">{state.syncMessage}</div>
+    {/if}
+    {#if state.syncError}
+      <ErrorState data={{ message: state.syncError }} ui={{ variant: 'inline' }} />
+    {/if}
     {@render map?.()}
   </div>
 {:else}
@@ -244,7 +261,18 @@
             : 'Cadastre seu primeiro sistema para acompanhar Pull Requests e chamados.',
       },
     }}
-    ui={{ emptyIcon: Code2 }}
+    ui={{
+      emptyIcon: Code2,
+      viewToggle: {
+        data: {
+          modes: availableViewModes,
+          value: currentViewMode,
+        },
+        actions: {
+          onChange: handleViewModeChange,
+        },
+      },
+    }}
     state={{
       isLoading: state.isLoading,
       isRefetching: state.isRefetching,
@@ -266,7 +294,12 @@
     {/snippet}
 
     {#snippet notice()}
-      {@render modeAndMessages()}
+      {#if state.syncMessage}
+        <div role="status" class="rounded-box bg-success-soft text-success p-4 text-xs font-medium">{state.syncMessage}</div>
+      {/if}
+      {#if state.syncError}
+        <ErrorState data={{ message: state.syncError }} ui={{ variant: 'inline' }} />
+      {/if}
       {#if state.isTruncated}
         <p class="text-muted-foreground text-xs">
           A lista mostra os primeiros sistemas. A busca também procura no servidor para achar o que falta.
