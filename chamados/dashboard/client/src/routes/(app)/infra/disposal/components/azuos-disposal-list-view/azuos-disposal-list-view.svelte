@@ -1,43 +1,33 @@
 <!--
   @component
-  O DESCARTE: as máquinas que saíram de uso, e o motivo de cada uma — na TELA DE DADOS do grupo
-  (`AzuosDataView`, skill `ui-standards`).
-
-  - Cards principais: Com defeito (ainda rendem peça), Lixo (não ligam mais), Saíram no mês e Sem
-    motivo escrito.
-  - Outros indicadores: Sem departamento e Com responsável.
-  - Barra: a busca avançada, o DEPARTAMENTO em destaque e o "Filtros" com o tipo de máquina, o
-    responsável (com a foto) e quando saiu.
-  - Lista: cards (padrão, paginados; o card inteiro abre a ficha; "Voltar ao inventário" no menu)
-    ou a tabela (rola; a linha inteira abre a ficha; ações no menu da coluna presa à direita).
-
-  Aqui não se descarta nada — isso acontece na FICHA da máquina, que é onde a pessoa está olhando
-  quando decide. Esta tela é o histórico, e a única escrita dela é desfazer, que pergunta antes e
-  apaga só o motivo do descarte, com o histórico inteiro.
+  O DESCARTE (Infraestrutura): computadores do inventário, peças baixadas do depósito (direto ou
+  via chamado) e itens livres que saíram de uso, na TELA DE DADOS do grupo (`AzuosDataView`).
 
   Função pura de props: não busca nada e não navega.
 -->
 <script lang="ts" module>
-  import { COMPUTER_KINDS, computerKindLabel } from '@template/shared/domain/computer-kind.util';
-  import { disposalTypeLabel, disposalTypeTone } from '@template/shared/domain/disposal.util';
-  import { type Computer } from '@template/shared/schemas/computer.schema';
+  import {
+    DISPOSAL_ORIGINS,
+    disposalOriginLabel,
+    disposalOriginTone,
+    disposalTypeLabel,
+    disposalTypeTone,
+  } from '@template/shared/domain/disposal.util';
+  import { type DisposalEntry } from '@template/shared/schemas/disposal.schema';
 
   import { type FilterPanelField } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
   import { type DataViewActions, type DataViewListState } from '$lib/hooks/use-data-view/use-data-view.svelte';
-  import { machineLabelOf } from '$lib/hooks/use-disposal-list/disposal-data-view.util';
   import { type DisposalListView } from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
-  import { computerDepartmentLabel } from '$lib/utils/computer-place.util';
   import { DATA_VIEW_PERIOD_OPTIONS } from '$lib/utils/data-view-filter.util';
-
 
   export type AzuosDisposalListViewProps = {
     data: {
-      computers: Computer[];
-      visibleComputers: Computer[];
+      entries: DisposalEntry[];
+      visibleEntries: DisposalEntry[];
       departments: string[];
       responsibles: { id: string; name: string; photo: null }[];
       view: DisposalListView;
-      restoring: Computer | null;
+      restoring: DisposalEntry | null;
     };
     state: DataViewListState & {
       isRestoring?: boolean;
@@ -47,42 +37,46 @@
     };
     actions: DataViewActions & {
       onRetry: () => void;
-      onOpenMachine: (computer: Computer) => void;
-      onAskRestore: (computer: Computer) => void;
+      onOpenEntry: (entry: DisposalEntry) => void;
+      onOpenComputer: (computerId: number) => void;
+      onOpenTicket: (ticketId: number) => void;
+      onOpenParts: () => void;
+      onAskRestore: (entry: DisposalEntry) => void;
       onCancelRestore: () => void;
       onConfirmRestore: () => void;
       onRegister?: () => void;
     };
   };
 
-  /** O departamento, à vista ao lado da busca: os nomes vêm do RH e crescem. */
-  export function disposalDepartmentField(value: string, departments: string[]): FilterPanelField {
+  /** A origem em destaque ao lado da busca: Inventário, Depósito ou Item livre. */
+  export function disposalOriginField(value: string): FilterPanelField {
     return {
-      key: 'department',
-      label: 'Departamento',
+      key: 'origin',
+      label: 'Origem',
       control: 'select',
-      ariaLabel: 'Filtrar por departamento',
-      allLabel: 'Todos os departamentos',
+      ariaLabel: 'Filtrar por origem',
+      allLabel: 'Todas as origens',
       value,
-      options: departments.map((department) => ({ value: department, label: department })),
-      searchPlaceholder: 'Buscar departamento…',
+      options: DISPOSAL_ORIGINS.map((origin) => ({ value: origin, label: disposalOriginLabel(origin) })),
     };
   }
 
-  /** O painel "Todos os filtros": o tipo de máquina, o responsável (com a foto) e quando saiu. */
+  /** O painel "Filtros": departamento, responsável e data do descarte. */
   export function disposalPanelFields(
     values: Record<string, string>,
+    departments: string[],
     responsibles: { id: string; name: string; photo: null }[],
   ): FilterPanelField[] {
     return [
       {
-        key: 'kind',
-        label: 'Tipo de máquina',
-        control: 'pills',
-        ariaLabel: 'Filtrar por tipo de máquina',
-        allLabel: 'Todas',
-        value: values.kind ?? '',
-        options: COMPUTER_KINDS.map((kind) => ({ value: kind, label: computerKindLabel(kind) })),
+        key: 'department',
+        label: 'Departamento',
+        control: 'select',
+        ariaLabel: 'Filtrar por departamento',
+        allLabel: 'Todos os departamentos',
+        value: values.department ?? '',
+        options: departments.map((department) => ({ value: department, label: department })),
+        searchPlaceholder: 'Buscar departamento…',
       },
       {
         key: 'responsible',
@@ -105,24 +99,66 @@
       },
     ];
   }
+
+  function revertLabelOf(entry: DisposalEntry): string {
+    if (entry.origin === 'computer') return 'Voltar ao inventário';
+    if (entry.origin === 'part') return 'Estornar para o depósito';
+
+    return 'Remover do descarte';
+  }
+
+  function revertDialogCopyOf(entry: DisposalEntry | null): {
+    title: string;
+    description: string;
+    confirmLabel: string;
+    confirmingLabel: string;
+  } {
+    if (!entry) {
+      return { title: '', description: '', confirmLabel: 'Confirmar', confirmingLabel: 'Aguarde…' };
+    }
+    if (entry.origin === 'computer') {
+      return {
+        title: 'Devolver esta máquina ao inventário?',
+        description: `${entry.name} volta para as listas do dia a dia, e o motivo do descarte é apagado. O histórico dela continua inteiro.`,
+        confirmLabel: 'Voltar ao inventário',
+        confirmingLabel: 'Devolvendo…',
+      };
+    }
+    if (entry.origin === 'part') {
+      return {
+        title: 'Estornar esta peça para o depósito?',
+        description: `${entry.quantity} un. de ${entry.name} voltam para o saldo do depósito e o extrato é recalculado.`,
+        confirmLabel: 'Estornar para o depósito',
+        confirmingLabel: 'Estornando…',
+      };
+    }
+
+    return {
+      title: 'Remover este item do descarte?',
+      description: `${entry.name} sai da lista de descarte, sem apagar o histórico de auditoria.`,
+      confirmLabel: 'Remover do descarte',
+      confirmingLabel: 'Removendo…',
+    };
+  }
 </script>
 
 <script lang="ts">
-  import Building2 from '@lucide/svelte/icons/building-2';
+  import Box from '@lucide/svelte/icons/box';
   import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import Clock from '@lucide/svelte/icons/clock';
   import Eye from '@lucide/svelte/icons/eye';
-  import FileQuestion from '@lucide/svelte/icons/file-question';
+  import Link2 from '@lucide/svelte/icons/link-2';
   import MonitorOff from '@lucide/svelte/icons/monitor-off';
+  import Package from '@lucide/svelte/icons/package';
+  import Plus from '@lucide/svelte/icons/plus';
   import Recycle from '@lucide/svelte/icons/recycle';
+  import Ticket from '@lucide/svelte/icons/ticket';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
-  import UserCheck from '@lucide/svelte/icons/user-check';
   import Wrench from '@lucide/svelte/icons/wrench';
-  import Plus from '@lucide/svelte/icons/plus';
-  import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
 
-  import ActionMenu from '$lib/components/azuos-action-menu/azuos-action-menu.svelte';
+  import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import ActionMenu, { type AzuosActionMenuProps } from '$lib/components/azuos-action-menu/azuos-action-menu.svelte';
   import ConfirmDialog from '$lib/components/azuos-confirm-dialog/azuos-confirm-dialog.svelte';
   import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
   import DataView from '$lib/components/azuos-data-view/azuos-data-view.svelte';
@@ -144,39 +180,107 @@
   let { data, state: viewState, actions }: AzuosDisposalListViewProps = $props();
 
   const view = $derived(data.view);
+  const revertCopy = $derived(revertDialogCopyOf(data.restoring));
 
   const summaryCards = $derived([
     { key: 'defect', label: 'Com defeito', value: view.cardCounts.defect ?? 0, hint: 'ainda rendem peça ou conserto', icon: Wrench, tone: 'warning' as const },
-    { key: 'scrap', label: 'Lixo', value: view.cardCounts.scrap ?? 0, hint: 'não ligam mais', icon: Recycle, tone: 'neutral' as const },
+    { key: 'scrap', label: 'Lixo', value: view.cardCounts.scrap ?? 0, hint: 'não servem mais', icon: Recycle, tone: 'neutral' as const },
     { key: 'month', label: 'Saíram no mês', value: view.cardCounts.month ?? 0, icon: CalendarClock, tone: 'brand' as const },
-    { key: 'without-reason', label: 'Sem motivo escrito', value: view.cardCounts['without-reason'] ?? 0, icon: FileQuestion, tone: 'danger' as const },
+    { key: 'with-ticket', label: 'Com chamado', value: view.cardCounts['with-ticket'] ?? 0, icon: Ticket, tone: 'brand' as const },
   ]);
 
   const indicators = $derived([
-    { key: 'without-department', label: 'Sem departamento', count: view.indicatorCounts['without-department'] ?? 0, tone: 'slate' as const, icon: Building2 },
-    { key: 'with-responsible', label: 'Com responsável', count: view.indicatorCounts['with-responsible'] ?? 0, tone: 'green' as const, icon: UserCheck },
+    { key: 'origin-computer', label: 'Inventário', count: view.indicatorCounts['origin-computer'] ?? 0, tone: 'blue' as const, icon: MonitorOff },
+    { key: 'origin-part', label: 'Depósito', count: view.indicatorCounts['origin-part'] ?? 0, tone: 'warning' as const, icon: Package },
+    { key: 'origin-manual', label: 'Item livre', count: view.indicatorCounts['origin-manual'] ?? 0, tone: 'slate' as const, icon: Box },
   ]);
+
+  function iconOf(entry: DisposalEntry) {
+    if (entry.origin === 'computer') return MonitorOff;
+    if (entry.origin === 'part') return Package;
+
+    return Box;
+  }
+
+  function openLabelOf(entry: DisposalEntry): string | undefined {
+    if (entry.origin === 'computer') return 'Ver ficha';
+    if (entry.ticketId) return `Ver ${entry.ticketProtocol}`;
+    if (entry.origin === 'part') return 'Ver depósito';
+
+    return entry.computerId ? 'Ver máquina' : undefined;
+  }
+
+  function metaOf(entry: DisposalEntry): string | null {
+    const parts = [
+      entry.department,
+      entry.origin !== 'computer' && entry.computerLabel ? `Máquina: ${entry.computerLabel}` : null,
+      entry.origin === 'manual' && entry.partName ? `Depósito: ${entry.partName}` : null,
+    ].filter(Boolean);
+
+    return parts.length > 0 ? parts.join(' · ') : null;
+  }
+
+  function tagsOf(entry: DisposalEntry) {
+    const tags: { label: string; tone?: 'brand' | 'warning' | 'neutral' }[] = [
+      { label: disposalOriginLabel(entry.origin), tone: disposalOriginTone(entry.origin) },
+    ];
+    if (entry.quantity > 1) tags.push({ label: `${entry.quantity} un.`, tone: 'neutral' });
+    if (entry.ticketProtocol) tags.push({ label: entry.ticketProtocol, tone: 'brand' });
+
+    return tags;
+  }
+
+  function menuItemsOf(entry: DisposalEntry): AzuosActionMenuProps['data']['items'] {
+    const items: AzuosActionMenuProps['data']['items'] = [];
+    if (entry.origin === 'computer' || entry.computerId) {
+      items.push({ id: 'computer', label: 'Ver ficha da máquina', icon: Eye });
+    }
+    if (entry.origin === 'part' || entry.partId) {
+      items.push({ id: 'parts', label: 'Ver no depósito', icon: Package });
+    }
+    if (entry.ticketId) {
+      items.push({ id: 'ticket', label: `Abrir ${entry.ticketProtocol}`, icon: Link2 });
+    }
+    if (entry.canRevert && viewState.canRegister !== false) {
+      items.push({
+        id: 'revert',
+        label: revertLabelOf(entry),
+        icon: Undo2,
+        separatorBefore: items.length > 0,
+      });
+    }
+
+    return items;
+  }
+
+  function handleMenu(entry: DisposalEntry, id: string): void {
+    if (id === 'revert') return actions.onAskRestore(entry);
+    if (id === 'ticket' && entry.ticketId) return actions.onOpenTicket(entry.ticketId);
+    if (id === 'parts') return actions.onOpenParts();
+    if (id === 'computer' && entry.computerId) return actions.onOpenComputer(entry.computerId);
+    actions.onOpenEntry(entry);
+  }
 </script>
 
 <DataView
   data={{
     title: 'Descarte',
-    description: 'As máquinas que saíram de uso, e o motivo de cada uma.',
-    noun: ['máquina', 'máquinas'],
-    gender: 'feminine',
+    description: 'Computadores, peças do depósito e itens avulsos que saíram de uso, e o motivo de cada um.',
+    noun: ['item', 'itens'],
+    gender: 'masculine',
     cards: summaryCards,
     selectedCardKey: view.cardKey,
     indicators,
     selectedIndicatorKeys: view.indicatorKeys,
-    search: { value: view.search, placeholder: 'Nome da máquina, apelido, responsável ou motivo' },
-    featured: disposalDepartmentField(view.featuredValue, data.departments),
-    panelFields: disposalPanelFields(view.panelValues, data.responsibles),
+    search: { value: view.search, placeholder: 'Nome, origem, chamado, máquina, responsável ou motivo' },
+    featured: disposalOriginField(view.featuredValue),
+    panelFields: disposalPanelFields(view.panelValues, data.departments, data.responsibles),
     panelActiveCount: view.panelActiveCount,
     paging: view.paging,
     empty: {
-      title: 'Nenhuma máquina descartada',
+      title: 'Nenhum item descartado',
       description:
-        'Quando um computador sair de uso, descarte ele pela ficha dele, no Inventário — com o motivo. Ele aparece aqui, sem perder o histórico.',
+        'Cadastre um descarte vindo do inventário, do depósito ou como item livre — ou baixe um item como descarte em um chamado.',
     },
   }}
   ui={{ emptyIcon: Trash2 }}
@@ -201,49 +305,41 @@
     {/if}
   {/snippet}
   {#snippet notice()}
-    <!-- A falha de uma AÇÃO fica na tela, em vermelho, até resolver (CONTRIBUTING §15). -->
     {#if viewState.actionError}
-      <ErrorState data={{ title: 'Não consegui devolver ao inventário', message: viewState.actionError }} />
-    {/if}
-    {#if viewState.isTruncated}
-      <p class="text-ink-500 text-xs">
-        A lista mostra as primeiras máquinas. A busca também procura no servidor para achar o que falta.
-      </p>
+      <ErrorState data={{ title: 'Não consegui estornar o descarte', message: viewState.actionError }} />
     {/if}
   {/snippet}
 
   {#snippet cards()}
-    {#each data.visibleComputers as computer (computer.id)}
-      <!-- O cartão de registro do sistema: o card inteiro abre a ficha; "Voltar ao inventário"
-           mora no menu, e pergunta antes. -->
+    {#each data.visibleEntries as entry (entry.key)}
+      {@const menuItems = menuItemsOf(entry)}
       <ContentCard
         data={{
-          label: `Ver ficha de ${machineLabelOf(computer)}`,
-          title: machineLabelOf(computer),
-          code: computer.hardware?.hostname || computer.name,
-          meta: computer.departmentId ? computerDepartmentLabel(computer) : null,
-          status: computer.disposalType
-            ? { label: disposalTypeLabel(computer.disposalType), tone: disposalTypeTone(computer.disposalType) }
-            : { label: 'Fora de uso', tone: 'neutral' },
-          footer: { title: `Saiu em ${formatDate(computer.disposedAt)}` },
-          openLabel: 'Ver ficha',
-          menu: {
-            label: `Ações de ${machineLabelOf(computer)}`,
-            items: [{ id: 'restore', label: 'Voltar ao inventário', icon: Undo2 }],
-          },
+          label: `Ver detalhes de ${entry.name}`,
+          title: entry.name,
+          code: entry.code,
+          meta: metaOf(entry),
+          tags: tagsOf(entry),
+          status: { label: disposalTypeLabel(entry.type), tone: disposalTypeTone(entry.type) },
+          footer: { title: `Saiu em ${formatDate(entry.disposedAt)}` },
+          openLabel: openLabelOf(entry),
+          menu: menuItems.length > 0 ? { label: `Ações de ${entry.name}`, items: menuItems } : undefined,
         }}
         ui={{
-          icon: MonitorOff,
-          iconTone: computer.disposalType ? disposalTypeTone(computer.disposalType) : 'slate',
+          icon: iconOf(entry),
+          iconTone: disposalTypeTone(entry.type),
           footerIcon: Clock,
           slot: 'disposal-card',
         }}
-        actions={{ onOpen: () => actions.onOpenMachine(computer), onMenuSelect: () => actions.onAskRestore(computer) }}
+        actions={{
+          onOpen: openLabelOf(entry) ? () => actions.onOpenEntry(entry) : undefined,
+          onMenuSelect: (id) => handleMenu(entry, id),
+        }}
       >
         {#snippet notes()}
           <span class="text-muted-foreground text-xs">Motivo</span>
-          <p class="text-ink-700 line-clamp-3 text-xs break-words" title={computer.disposalReason ?? undefined}>
-            {computer.disposalReason ?? '—'}
+          <p class="text-ink-700 line-clamp-3 text-xs break-words" title={entry.reason ?? undefined}>
+            {entry.reason ?? '—'}
           </p>
         {/snippet}
       </ContentCard>
@@ -252,69 +348,83 @@
 
   {#snippet table()}
     <div class="overflow-x-auto" data-slot="disposal-table-desktop">
-      <Table class="min-w-[760px]">
+      <Table class="min-w-[820px]">
         <TableHeader>
           <TableRow>
-            <TableHead>Máquina</TableHead>
+            <TableHead>Item</TableHead>
+            <TableHead>Origem</TableHead>
             <TableHead>Tipo</TableHead>
             <TableHead>Motivo</TableHead>
+            <TableHead>Vínculos</TableHead>
             <TableHead>Saiu em</TableHead>
             <TableActionsHead />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {#each data.visibleComputers as computer (computer.id)}
-            <!-- A linha inteira abre a máquina, como o card. -->
-            <TableRow class="align-top" aria-label={`Ver ficha de ${machineLabelOf(computer)}`} onOpen={() => actions.onOpenMachine(computer)}>
+          {#each data.visibleEntries as entry (entry.key)}
+            {@const menuItems = menuItemsOf(entry)}
+            <TableRow
+              class="align-top"
+              aria-label={`Ver detalhes de ${entry.name}`}
+              onOpen={openLabelOf(entry) ? () => actions.onOpenEntry(entry) : undefined}
+            >
               <TableCell>
                 <span class="text-ink-900 block font-medium">
-                  <TableText data={{ text: machineLabelOf(computer) }} ui={{ className: 'max-w-72' }} />
+                  <TableText data={{ text: entry.quantity > 1 ? `${entry.name} (${entry.quantity} un.)` : entry.name }} ui={{ className: 'max-w-72' }} />
                 </span>
                 <span class="text-ink-500 block text-xs">
                   <TableText
-                    data={{
-                      text: [computer.hardware?.hostname || computer.name, computer.departmentId ? computerDepartmentLabel(computer) : null]
-                        .filter(Boolean)
-                        .join(' · '),
-                    }}
+                    data={{ text: [entry.code, entry.department].filter(Boolean).join(' · ') || null, empty: '' }}
                     ui={{ className: 'max-w-72' }}
                   />
                 </span>
               </TableCell>
               <TableCell>
-                {#if computer.disposalType}
-                  <StatusBadge
-                    data={{ label: disposalTypeLabel(computer.disposalType) }}
-                    ui={{ tone: disposalTypeTone(computer.disposalType), size: 'sm' }}
-                  />
-                {/if}
+                <StatusBadge
+                  data={{ label: disposalOriginLabel(entry.origin) }}
+                  ui={{ tone: disposalOriginTone(entry.origin), size: 'sm' }}
+                />
+              </TableCell>
+              <TableCell>
+                <StatusBadge
+                  data={{ label: disposalTypeLabel(entry.type) }}
+                  ui={{ tone: disposalTypeTone(entry.type), size: 'sm' }}
+                />
               </TableCell>
               <TableCell class="text-ink-700">
-                <TableText data={{ text: computer.disposalReason, empty: '—' }} ui={{ className: 'max-w-72' }} />
+                <TableText data={{ text: entry.reason, empty: '—' }} ui={{ className: 'max-w-72' }} />
               </TableCell>
-              <TableCell class="text-ink-500 text-xs whitespace-nowrap">{formatDate(computer.disposedAt)}</TableCell>
-              <TableActionsCell>
-                <!-- As ações da linha moram no menu de três pontinhos, como no card. -->
-                <ActionMenu
+              <TableCell class="text-ink-700 text-xs">
+                <TableText
                   data={{
-                    label: `Ações de ${machineLabelOf(computer)}`,
-                    items: [
-                      { id: 'open', label: 'Ver ficha', icon: Eye },
-                      { id: 'restore', label: 'Voltar ao inventário', icon: Undo2, separatorBefore: true },
-                    ],
+                    text: [
+                      entry.ticketProtocol,
+                      entry.origin !== 'computer' ? entry.computerLabel : null,
+                      entry.origin === 'manual' ? entry.partName : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || null,
+                    empty: '—',
                   }}
-                  ui={{ isIconOnly: true }}
-                  actions={{
-                    onSelect: (id) => (id === 'restore' ? actions.onAskRestore(computer) : actions.onOpenMachine(computer)),
-                  }}
+                  ui={{ className: 'max-w-52' }}
                 />
+              </TableCell>
+              <TableCell class="text-ink-500 text-xs whitespace-nowrap">{formatDate(entry.disposedAt)}</TableCell>
+              <TableActionsCell>
+                {#if menuItems.length > 0}
+                  <ActionMenu
+                    data={{ label: `Ações de ${entry.name}`, items: menuItems }}
+                    ui={{ isIconOnly: true }}
+                    actions={{ onSelect: (id) => handleMenu(entry, id) }}
+                  />
+                {/if}
               </TableActionsCell>
             </TableRow>
           {/each}
         </TableBody>
         {#snippet footer()}
-          <span>Máquinas baixadas e arquivadas</span>
-          <span>{data.computers.length} registro(s)</span>
+          <span>Itens descartados da Infraestrutura</span>
+          <span>{data.entries.length} registro(s)</span>
         {/snippet}
       </Table>
     </div>
@@ -322,14 +432,7 @@
 </DataView>
 
 <ConfirmDialog
-  data={{
-    title: 'Devolver esta máquina ao inventário?',
-    description: data.restoring
-      ? `${machineLabelOf(data.restoring)} volta para as listas do dia a dia, e o motivo do descarte é apagado. O histórico dela continua inteiro.`
-      : '',
-    confirmLabel: 'Voltar ao inventário',
-    confirmingLabel: 'Devolvendo…',
-  }}
+  data={revertCopy}
   state={{ isOpen: data.restoring !== null, isConfirming: viewState.isRestoring, error: viewState.actionError }}
   actions={{ onConfirm: actions.onConfirmRestore, onCancel: actions.onCancelRestore }}
 />

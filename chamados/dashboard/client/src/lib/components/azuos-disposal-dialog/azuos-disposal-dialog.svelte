@@ -1,0 +1,458 @@
+<!--
+  @component
+  CADASTRAR DESCARTE (Infraestrutura) — permite descartar um computador do inventário, dar baixa
+  de descarte em uma peça do depósito ou registrar um item livre, com vínculo opcional a chamado,
+  máquina ou peça do depósito.
+
+  Função pura de props: valida os campos na tela e entrega o payload pronto em `actions.onConfirm`.
+
+  - `data`: listas `computers`, `parts` e `tickets` para escolha e vínculos.
+  - `state`: `isOpen`, `isConfirming`, `isLoadingOptions`, `error`.
+  - `actions`: `onConfirm(input)` e `onCancel`.
+-->
+<script lang="ts" module>
+  import {
+    DISPOSAL_ORIGINS,
+    DISPOSAL_ORIGIN_LABELS,
+    DISPOSAL_TYPES,
+    DISPOSAL_TYPE_LABELS,
+    disposalTypeHint,
+    disposalTypeTone,
+    type DisposalOrigin,
+    type DisposalType,
+  } from '@template/shared/domain/disposal.util';
+  import {
+    PART_CATEGORIES,
+    partCategoryLabel,
+    type PartCategory,
+  } from '@template/shared/domain/part-catalog.util';
+  import {
+    DISPOSAL_ITEM_REASON_MAX_LENGTH,
+    DISPOSAL_MAX_QUANTITY,
+    type CreateDisposalInput,
+  } from '@template/shared/schemas/disposal.schema';
+
+  import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
+  import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
+  import { type DisposalPartOption } from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
+
+  export type AzuosDisposalDialogProps = {
+    data: {
+      computers: AzuosComputerSearchOption[];
+      parts: DisposalPartOption[];
+      tickets: AzuosComboboxFieldOption[];
+    };
+    state?: {
+      isOpen?: boolean;
+      isConfirming?: boolean;
+      isLoadingOptions?: boolean;
+      error?: string | null;
+    };
+    actions: {
+      onConfirm: (input: CreateDisposalInput) => void;
+      onCancel: () => void;
+    };
+  };
+
+  type DisposalFormDraft = {
+    origin: DisposalOrigin;
+    computerId: string;
+    partId: string;
+    ticketId: string;
+    name: string;
+    category: PartCategory;
+    quantity: string;
+    type: DisposalType;
+    reason: string;
+  };
+
+  type DisposalFormErrors = {
+    computer?: string;
+    part?: string;
+    name?: string;
+    quantity?: string;
+    reason?: string;
+  };
+
+  const ORIGIN_OPTIONS = DISPOSAL_ORIGINS.map((origin) => ({
+    value: origin,
+    label: DISPOSAL_ORIGIN_LABELS[origin],
+  }));
+
+  const TYPE_OPTIONS = DISPOSAL_TYPES.map((type) => ({
+    value: type,
+    label: DISPOSAL_TYPE_LABELS[type],
+    tone: disposalTypeTone(type),
+  }));
+
+  const CATEGORY_OPTIONS = PART_CATEGORIES.map((category) => ({
+    value: category,
+    label: partCategoryLabel(category),
+  }));
+
+  function quantityErrorOf(raw: string, maxStock?: number): string | undefined {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) return 'Informe uma quantidade inteira';
+    const qty = Number(trimmed);
+    if (qty < 1) return 'A quantidade precisa ser pelo menos 1';
+    if (qty > DISPOSAL_MAX_QUANTITY) return `A quantidade pode ir até ${DISPOSAL_MAX_QUANTITY}`;
+    if (maxStock !== undefined && qty > maxStock) {
+      return maxStock === 0
+        ? 'Esta peça está sem saldo na prateleira'
+        : `Só há ${maxStock} disponível no depósito`;
+    }
+
+    return undefined;
+  }
+
+  function validateDraft(
+    draft: DisposalFormDraft,
+    parts: readonly DisposalPartOption[],
+  ): DisposalFormErrors {
+    const errors: DisposalFormErrors = {};
+    if (!draft.reason.trim()) errors.reason = 'Diga por que o item saiu de uso';
+
+    if (draft.origin === 'computer') {
+      if (!draft.computerId) errors.computer = 'Escolha a máquina para descartar';
+      return errors;
+    }
+    if (draft.origin === 'part') {
+      const chosen = parts.find((part) => part.value === draft.partId);
+      if (!chosen) errors.part = 'Escolha a peça do depósito';
+      const qtyError = quantityErrorOf(draft.quantity, chosen?.balance);
+      if (qtyError) errors.quantity = qtyError;
+      return errors;
+    }
+    if (!draft.name.trim()) errors.name = 'Informe o nome do item descartado';
+    const qtyError = quantityErrorOf(draft.quantity);
+    if (qtyError) errors.quantity = qtyError;
+
+    return errors;
+  }
+
+  function optionalNumber(raw: string): number | null {
+    return raw ? Number(raw) : null;
+  }
+
+  function toPayload(draft: DisposalFormDraft): CreateDisposalInput {
+    const common = {
+      type: draft.type,
+      reason: draft.reason.trim(),
+      ticketId: optionalNumber(draft.ticketId),
+    };
+    if (draft.origin === 'computer') {
+      return { origin: 'computer', computerId: Number(draft.computerId), ...common };
+    }
+    if (draft.origin === 'part') {
+      return {
+        origin: 'part',
+        partId: Number(draft.partId),
+        quantity: Number(draft.quantity),
+        computerId: optionalNumber(draft.computerId),
+        ...common,
+      };
+    }
+
+    return {
+      origin: 'manual',
+      name: draft.name.trim(),
+      category: draft.category,
+      quantity: Number(draft.quantity),
+      computerId: optionalNumber(draft.computerId),
+      partId: optionalNumber(draft.partId),
+      ...common,
+    };
+  }
+</script>
+
+<script lang="ts">
+  import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import ComboboxField from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
+  import ComputerSearchField from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
+  import {
+    Dialog,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+  } from '$lib/components/azuos-dialog/azuos-dialog';
+  import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
+  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
+  import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
+  import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
+  import SelectField from '$lib/components/azuos-select-field/azuos-select-field.svelte';
+  import TextAreaField from '$lib/components/azuos-text-area-field/azuos-text-area-field.svelte';
+  import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
+
+  let { data, state: dialogState, actions }: AzuosDisposalDialogProps = $props();
+
+  let origin = $state<DisposalOrigin>('computer');
+  let computerId = $state('');
+  let partId = $state('');
+  let ticketId = $state('');
+  let name = $state('');
+  let category = $state<PartCategory>('other');
+  let quantity = $state('1');
+  let type = $state<DisposalType>('defect');
+  let reason = $state('');
+  let hasTried = $state(false);
+
+  $effect(() => {
+    if (!dialogState?.isOpen) return;
+    origin = 'computer';
+    computerId = '';
+    partId = '';
+    ticketId = '';
+    name = '';
+    category = 'other';
+    quantity = '1';
+    type = 'defect';
+    reason = '';
+    hasTried = false;
+  });
+
+  const draft = $derived<DisposalFormDraft>({
+    origin,
+    computerId,
+    partId,
+    ticketId,
+    name,
+    category,
+    quantity,
+    type,
+    reason,
+  });
+
+  const errors = $derived<DisposalFormErrors>(hasTried ? validateDraft(draft, data.parts) : {});
+  const isDisabled = $derived(Boolean(dialogState?.isConfirming));
+
+  const partOptionsWithNone = $derived([
+    { value: '', label: '(Sem vínculo com o depósito)' },
+    ...data.parts.map((part) => ({ value: part.value, label: part.label })),
+  ]);
+
+  const ticketOptionsWithNone = $derived([
+    { value: '', label: '(Sem chamado vinculado)' },
+    ...data.tickets,
+  ]);
+
+  function changeOrigin(next: string): void {
+    origin = next as DisposalOrigin;
+    hasTried = false;
+  }
+
+  function confirm(): void {
+    hasTried = true;
+    const found = validateDraft(draft, data.parts);
+    if (Object.keys(found).length > 0) return;
+
+    actions.onConfirm(toPayload(draft));
+  }
+</script>
+
+<Dialog
+  open={dialogState?.isOpen ?? false}
+  onOpenChange={(isOpen: boolean) => (isOpen ? undefined : actions.onCancel())}
+>
+  <DialogContent showCloseButton={false} class="sm:max-w-xl">
+    <DialogHeader>
+      <DialogTitle>Cadastrar descarte</DialogTitle>
+      <DialogDescription>
+        Escolha se o item vem do inventário, do depósito ou é um item livre. Nada é apagado do histórico.
+      </DialogDescription>
+    </DialogHeader>
+
+    <fieldset class="flex flex-col gap-4 border-0 p-0">
+      <legend class="sr-only">O que vai para o descarte</legend>
+
+      <div class="flex flex-col gap-1.5">
+        <span class="text-ink-700 text-sm font-medium">Origem</span>
+        <SegmentedControl
+          data={{ value: origin, options: ORIGIN_OPTIONS }}
+          ui={{ ariaLabel: 'Origem do descarte' }}
+          state={{ isDisabled }}
+          actions={{ onChange: changeOrigin }}
+        />
+      </div>
+
+      {#if origin === 'computer'}
+        <div class="flex flex-col gap-1.5">
+          <span class="text-ink-700 text-sm font-medium">Máquina</span>
+          <ComputerSearchField
+            data={{ value: computerId, options: data.computers }}
+            ui={{
+              ariaLabel: 'Máquina para descarte',
+              placeholder: 'Escolha a máquina',
+              dialogTitle: 'Escolher a máquina para descarte',
+              searchPlaceholder: 'Buscar máquina…',
+            }}
+            state={{ isDisabled: isDisabled || dialogState?.isLoadingOptions }}
+            actions={{ onChange: (value: string) => (computerId = value) }}
+          />
+          {#if errors.computer}
+            <p class="text-destructive text-xs" role="alert">{errors.computer}</p>
+          {/if}
+        </div>
+      {:else if origin === 'part'}
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_7.5rem]">
+          <div class="flex flex-col gap-1.5">
+            <span class="text-ink-700 text-sm font-medium">Peça do depósito</span>
+            <ComboboxField
+              data={{
+                value: partId,
+                options: data.parts.map((part) => ({ value: part.value, label: part.label })),
+              }}
+              ui={{
+                ariaLabel: 'Peça do depósito',
+                placeholder: 'Escolha a peça',
+                searchPlaceholder: 'Buscar peça…',
+                emptyLabel: 'Nenhuma peça no depósito',
+              }}
+              state={{ isDisabled: isDisabled || dialogState?.isLoadingOptions, isInvalid: Boolean(errors.part) }}
+              actions={{ onChange: (value: string) => (partId = value) }}
+            />
+            {#if errors.part}
+              <p class="text-destructive text-xs" role="alert">{errors.part}</p>
+            {/if}
+          </div>
+
+          <TextField
+            data={{ label: 'Quantidade', name: 'disposalQuantity', value: quantity }}
+            ui={{ inputMode: 'numeric' }}
+            state={{ isDisabled, error: errors.quantity ?? null }}
+            actions={{ onChange: (value: string) => (quantity = value) }}
+          />
+        </div>
+      {:else}
+        <TextField
+          data={{
+            label: 'Item descartado',
+            name: 'disposalItemName',
+            value: name,
+            placeholder: 'Ex: Fonte ATX 500W, Cabo HDMI, Monitor antigo',
+          }}
+          state={{ isDisabled, error: errors.name ?? null }}
+          actions={{ onChange: (value: string) => (name = value) }}
+        />
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_7.5rem]">
+          <div class="flex flex-col gap-1.5">
+            <span class="text-ink-700 text-sm font-medium">Categoria</span>
+            <SelectField
+              data={{ value: category, options: CATEGORY_OPTIONS }}
+              ui={{ ariaLabel: 'Categoria do item', placeholder: 'Escolha a categoria' }}
+              state={{ isDisabled }}
+              actions={{ onChange: (value: string) => (category = value as PartCategory) }}
+            />
+          </div>
+
+          <TextField
+            data={{ label: 'Quantidade', name: 'disposalManualQuantity', value: quantity }}
+            ui={{ inputMode: 'numeric' }}
+            state={{ isDisabled, error: errors.quantity ?? null }}
+            actions={{ onChange: (value: string) => (quantity = value) }}
+          />
+        </div>
+      {/if}
+    </fieldset>
+
+    <fieldset class="flex flex-col gap-4 border-0 p-0">
+      <legend class="sr-only">Motivo e vínculos</legend>
+
+      <div class="flex flex-col gap-1.5">
+        <span class="text-ink-700 text-sm font-medium">Tipo de descarte</span>
+        <OptionPicker
+          data={{ value: type, options: TYPE_OPTIONS }}
+          ui={{ ariaLabel: 'Tipo de descarte', fullWidth: true }}
+          state={{ isDisabled }}
+          actions={{ onChange: (value: string) => (type = value as DisposalType) }}
+        />
+        <span class="text-muted-foreground text-xs">{disposalTypeHint(type)}</span>
+      </div>
+
+      <TextAreaField
+        data={{
+          label: 'Motivo',
+          name: 'disposalReason',
+          value: reason,
+          placeholder: 'Ex: placa queimada, tela trincada, sem conserto',
+          maxLength: DISPOSAL_ITEM_REASON_MAX_LENGTH,
+        }}
+        state={{ error: errors.reason ?? null, isDisabled }}
+        actions={{ onChange: (value: string) => (reason = value) }}
+      />
+
+      <div class="flex flex-col gap-1.5">
+        <span class="text-ink-700 text-sm font-medium">Chamado vinculado (opcional)</span>
+        <ComboboxField
+          data={{ value: ticketId, options: ticketOptionsWithNone }}
+          ui={{
+            ariaLabel: 'Chamado vinculado',
+            placeholder: '(Sem chamado vinculado)',
+            searchPlaceholder: 'Buscar por protocolo ou descrição…',
+            emptyLabel: 'Nenhum chamado encontrado',
+          }}
+          state={{ isDisabled }}
+          actions={{ onChange: (value: string) => (ticketId = value) }}
+        />
+      </div>
+
+      {#if origin !== 'computer'}
+        <div class="flex flex-col gap-1.5">
+          <span class="text-ink-700 text-sm font-medium">Máquina relacionada (opcional)</span>
+          <ComputerSearchField
+            data={{
+              value: computerId,
+              options: data.computers,
+              extraOption: { value: '', label: '(Sem máquina vinculada)' },
+            }}
+            ui={{
+              ariaLabel: 'Máquina relacionada',
+              placeholder: '(Sem máquina vinculada)',
+              dialogTitle: 'Vincular uma máquina ao descarte',
+              searchPlaceholder: 'Buscar máquina…',
+            }}
+            state={{ isDisabled: isDisabled || dialogState?.isLoadingOptions }}
+            actions={{ onChange: (value: string) => (computerId = value) }}
+          />
+        </div>
+      {/if}
+
+      {#if origin === 'manual'}
+        <div class="flex flex-col gap-1.5">
+          <span class="text-ink-700 text-sm font-medium">Peça do depósito relacionada (opcional)</span>
+          <ComboboxField
+            data={{ value: partId, options: partOptionsWithNone }}
+            ui={{
+              ariaLabel: 'Peça do depósito relacionada',
+              placeholder: '(Sem vínculo com o depósito)',
+              searchPlaceholder: 'Buscar peça…',
+              emptyLabel: 'Nenhuma peça encontrada',
+            }}
+            state={{ isDisabled: isDisabled || dialogState?.isLoadingOptions }}
+            actions={{ onChange: (value: string) => (partId = value) }}
+          />
+        </div>
+      {/if}
+    </fieldset>
+
+    {#if dialogState?.error}
+      <ErrorState data={{ message: dialogState.error }} ui={{ variant: 'inline' }} />
+    {/if}
+
+    <DialogFooter>
+      <ActionButton
+        data={{ label: 'Cancelar' }}
+        ui={{ variant: 'secondary' }}
+        state={{ isDisabled }}
+        actions={{ onClick: actions.onCancel }}
+      />
+      <ActionButton
+        data={{ label: 'Cadastrar descarte', loadingLabel: 'Salvando…' }}
+        ui={{ variant: 'danger', className: 'sm:w-auto' }}
+        state={{ isLoading: dialogState?.isConfirming }}
+        actions={{ onClick: confirm }}
+      />
+    </DialogFooter>
+  </DialogContent>
+</Dialog>
