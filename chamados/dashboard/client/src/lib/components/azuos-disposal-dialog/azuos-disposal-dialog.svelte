@@ -198,6 +198,26 @@
     return editing ? draftFromEditing(editing) : draftFromDefaults(defaults);
   }
 
+  /**
+   * Identidade estável da sessão aberta do diálogo: só muda ao abrir/fechar ou trocar o item
+   * editado, nunca quando listas assíncronas (`computers`, `parts`, `tickets`, `categories`)
+   * recarregam em segundo plano.
+   */
+  function sessionKeyOf(
+    editing: DisposalEntry | null | undefined,
+    defaults: AzuosDisposalDialogDefaults | undefined,
+  ): string {
+    if (editing) return `edit:${editing.key}`;
+
+    return [
+      'create',
+      defaults?.origin ?? '',
+      defaults?.computerId ?? '',
+      defaults?.partId ?? '',
+      defaults?.ticketId ?? '',
+    ].join(':');
+  }
+
   function toManualUpdatePayload(draft: DisposalFormDraft): UpdateManualDisposalInput {
     return {
       name: draft.name.trim(),
@@ -243,6 +263,8 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from 'svelte';
+
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ComboboxField from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
   import ComputerSearchField from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
@@ -275,9 +297,24 @@
   let reason = $state('');
   let hasTried = $state(false);
 
+  const openKey = $derived(
+    dialogState?.isOpen ? sessionKeyOf(data.editing, data.defaults) : null,
+  );
+  let lastOpenKey: string | null = null;
+
+  /* Só inicializa ao abrir uma nova sessão (ou trocar de item em edição). Ler `data.editing` e
+     `data.defaults` fora de `untrack` fazia qualquer refetch em segundo plano reiniciar a aba
+     para "Inventário" e apagar o que a pessoa digitou. */
   $effect(() => {
-    if (!dialogState?.isOpen) return;
-    const initial = initialDraftOf(data.editing, data.defaults);
+    const currentKey = openKey;
+    if (!currentKey) {
+      lastOpenKey = null;
+      return;
+    }
+    if (currentKey === lastOpenKey) return;
+    lastOpenKey = currentKey;
+
+    const initial = untrack(() => initialDraftOf(data.editing, data.defaults));
     origin = initial.origin;
     computerId = initial.computerId;
     partId = initial.partId;
