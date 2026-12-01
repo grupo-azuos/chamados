@@ -8,9 +8,10 @@ import {
   fitsInStock,
   type PartCategory,
 } from '@template/shared/domain/part-catalog.util';
+import { type ArchivedFilter } from '@template/shared/schemas/archive.schema';
 import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 
-import { archiveValues } from '../../../lib/db/archive.util';
+import { archiveValues, archivedCondition } from '../../../lib/db/archive.util';
 import { runQuery } from '../../../lib/db/db-error.util';
 import { DB } from '../../../lib/db/db.token';
 import { type Database, type DatabaseExecutor } from '../../../lib/db/db.type';
@@ -84,7 +85,8 @@ export class DisposalsRepository {
     );
   }
 
-  async listPartDisposals(): Promise<PartDisposalRow[]> {
+  async listPartDisposals(archived: ArchivedFilter = 'hide'): Promise<PartDisposalRow[]> {
+    const condition = archivedCondition(partMovements.archivedAt, archived);
     return runQuery(
       this.db
         .select({
@@ -95,13 +97,17 @@ export class DisposalsRepository {
         .from(partMovements)
         .leftJoin(parts, eq(partMovements.partId, parts.id))
         .leftJoin(computers, eq(partMovements.computerId, computers.id))
-        .where(and(eq(partMovements.type, 'disposal'), isNull(partMovements.archivedAt)))
+        .where(and(eq(partMovements.type, 'disposal'), condition))
         .orderBy(desc(partMovements.createdAt), desc(partMovements.id)),
       'descartes de peças do depósito',
     );
   }
 
-  async findPartDisposalById(id: number): Promise<PartDisposalRow | null> {
+  async findPartDisposalById(
+    id: number,
+    archived: ArchivedFilter = 'hide',
+  ): Promise<PartDisposalRow | null> {
+    const condition = archivedCondition(partMovements.archivedAt, archived);
     const [row] = await runQuery(
       this.db
         .select({
@@ -112,13 +118,7 @@ export class DisposalsRepository {
         .from(partMovements)
         .leftJoin(parts, eq(partMovements.partId, parts.id))
         .leftJoin(computers, eq(partMovements.computerId, computers.id))
-        .where(
-          and(
-            eq(partMovements.id, id),
-            eq(partMovements.type, 'disposal'),
-            isNull(partMovements.archivedAt),
-          ),
-        ),
+        .where(and(eq(partMovements.id, id), eq(partMovements.type, 'disposal'), condition)),
       'descarte de peça do depósito',
     );
 
@@ -218,7 +218,22 @@ export class DisposalsRepository {
     });
   }
 
-  async listManualDisposals(): Promise<ManualDisposalRow[]> {
+  async unarchivePartDisposal(movementId: number, partId: number): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await this.lockPart(partId, tx);
+      await runQuery(
+        tx
+          .update(partMovements)
+          .set(archiveValues(false, null))
+          .where(eq(partMovements.id, movementId)),
+        'restauração de descarte de peça',
+      );
+      await this.recalculatePartBalance(partId, tx);
+    });
+  }
+
+  async listManualDisposals(archived: ArchivedFilter = 'hide'): Promise<ManualDisposalRow[]> {
+    const condition = archivedCondition(disposalItems.archivedAt, archived);
     return runQuery(
       this.db
         .select({
@@ -229,13 +244,17 @@ export class DisposalsRepository {
         .from(disposalItems)
         .leftJoin(computers, eq(disposalItems.computerId, computers.id))
         .leftJoin(parts, eq(disposalItems.partId, parts.id))
-        .where(isNull(disposalItems.archivedAt))
+        .where(condition)
         .orderBy(desc(disposalItems.createdAt), desc(disposalItems.id)),
       'itens livres descartados',
     );
   }
 
-  async findManualDisposalById(id: number): Promise<ManualDisposalRow | null> {
+  async findManualDisposalById(
+    id: number,
+    archived: ArchivedFilter = 'hide',
+  ): Promise<ManualDisposalRow | null> {
+    const condition = archivedCondition(disposalItems.archivedAt, archived);
     const [row] = await runQuery(
       this.db
         .select({
@@ -246,7 +265,7 @@ export class DisposalsRepository {
         .from(disposalItems)
         .leftJoin(computers, eq(disposalItems.computerId, computers.id))
         .leftJoin(parts, eq(disposalItems.partId, parts.id))
-        .where(and(eq(disposalItems.id, id), isNull(disposalItems.archivedAt))),
+        .where(and(eq(disposalItems.id, id), condition)),
       'item livre descartado',
     );
 
@@ -265,6 +284,21 @@ export class DisposalsRepository {
     return inserted.id;
   }
 
+  async updateManualDisposal(
+    id: number,
+    values: Partial<
+      Pick<
+        DisposalItemInsert,
+        'name' | 'category' | 'quantity' | 'type' | 'reason' | 'computerId' | 'partId' | 'ticketId'
+      >
+    > & { updatedAt: Date; updatedBy: string },
+  ): Promise<void> {
+    await runQuery(
+      this.db.update(disposalItems).set(values).where(eq(disposalItems.id, id)),
+      'edição de item livre no descarte',
+    );
+  }
+
   async archiveManualDisposal(id: number, actorId: string): Promise<void> {
     await runQuery(
       this.db
@@ -272,6 +306,16 @@ export class DisposalsRepository {
         .set(archiveValues(true, actorId))
         .where(eq(disposalItems.id, id)),
       'remoção de item livre do descarte',
+    );
+  }
+
+  async unarchiveManualDisposal(id: number): Promise<void> {
+    await runQuery(
+      this.db
+        .update(disposalItems)
+        .set(archiveValues(false, null))
+        .where(eq(disposalItems.id, id)),
+      'restauração de item livre no descarte',
     );
   }
 
