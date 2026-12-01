@@ -34,14 +34,20 @@ describe('disposal schemas', () => {
       createDisposalSchema.parse({
         origin: 'manual',
         name: 'Fonte ATX 500W queimada',
-        category: 'other',
+        category: 'Monitor 75HZ FHD',
         quantity: 1,
         type: 'scrap',
         reason: 'Curto após queda de energia',
         partId: 9,
         ticketId: 18,
       }),
-    ).toMatchObject({ origin: 'manual', name: 'Fonte ATX 500W queimada', partId: 9, ticketId: 18 });
+    ).toMatchObject({
+      origin: 'manual',
+      name: 'Fonte ATX 500W queimada',
+      category: 'Monitor 75HZ FHD',
+      partId: 9,
+      ticketId: 18,
+    });
 
     expect(
       disposalListQuerySchema.parse({ origin: 'part', type: 'defect', ticketId: 15, archived: 'only' }),
