@@ -1,4 +1,4 @@
-import { PART_CATEGORIES, PART_CONDITIONS } from '@template/shared/domain/part-catalog.util';
+import { PART_CONDITIONS } from '@template/shared/domain/part-catalog.util';
 import { sql } from 'drizzle-orm';
 import { check, index, integer, serial, text, timestamp, unique } from 'drizzle-orm/pg-core';
 
@@ -28,7 +28,7 @@ export const parts = inventorySchema.table(
     id: serial('id').primaryKey(),
 
     name: text('name').notNull(),
-    category: text('category', { enum: PART_CATEGORIES }).notNull(),
+    category: text('category').notNull(),
     condition: text('condition', { enum: PART_CONDITIONS }).notNull().default('new'),
 
     balance: integer('balance').notNull().default(0),
@@ -44,7 +44,6 @@ export const parts = inventorySchema.table(
     /* A REGRA DE UNICIDADE MORA NO BANCO (CONTRIBUTING §15): duas linhas do mesmo SSD usado
        fariam o estoque aparecer dividido em dois lugares, e ninguém saberia qual mexer. */
     unique('parts_name_condition_unique').on(table.name, table.condition),
-    check('parts_category_valid', sql`${table.category} in (${valuesFor(PART_CATEGORIES)})`),
     check('parts_condition_valid', sql`${table.condition} in (${valuesFor(PART_CONDITIONS)})`),
     /* Saldo negativo é prateleira impossível. Se algum caminho de escrita errar a conta, o
        banco recusa aqui — antes de o número mentir para quem for buscar a peça. */

@@ -32,17 +32,21 @@
         computers: disposal.data.computerOptions,
         parts: disposal.data.partOptions,
         tickets: disposal.data.ticketOptions,
+        categories: disposal.data.categoryOptions,
         editing: disposal.data.editing,
       }}
       state={{
         isOpen: true,
         isConfirming: disposal.state.isSavingDisposal,
         isLoadingOptions: disposal.state.isLoadingOptions,
+        isCreatingCategory: disposal.state.isCreatingCategory,
         error: disposal.state.disposalError,
+        categoryError: disposal.state.categoryError,
       }}
       actions={{
         onConfirm: disposal.actions.onConfirmDisposal,
         onUpdateManual: disposal.actions.onUpdateManual,
+        onCreateCategory: disposal.actions.onCreateCategory,
         onCancel: disposal.actions.onCancelDisposal,
       }}
     />

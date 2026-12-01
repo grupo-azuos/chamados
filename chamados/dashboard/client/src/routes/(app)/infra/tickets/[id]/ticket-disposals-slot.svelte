@@ -73,16 +73,20 @@
       computers: model.data.computerOptions,
       parts: model.data.partOptions,
       tickets: model.data.ticketOptions,
+      categories: model.data.categoryOptions,
       defaults: model.data.defaults,
     }}
     state={{
       isOpen: true,
       isConfirming: model.state.isSavingDisposal,
       isLoadingOptions: model.state.isLoadingOptions,
+      isCreatingCategory: model.state.isCreatingCategory,
       error: model.state.disposalError,
+      categoryError: model.state.categoryError,
     }}
     actions={{
       onConfirm: model.actions.onConfirmDisposal,
+      onCreateCategory: model.actions.onCreateCategory,
       onCancel: model.actions.onCancelDisposal,
     }}
   />

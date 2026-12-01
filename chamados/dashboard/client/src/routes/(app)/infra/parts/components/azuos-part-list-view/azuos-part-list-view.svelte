@@ -30,6 +30,7 @@
     PART_CATEGORY_LABELS,
     PART_CONDITIONS,
     PART_CONDITION_LABELS,
+    partCategoryLabel,
     partConditionTone,
   } from '@template/shared/domain/part-catalog.util';
   import { type Part } from '@template/shared/schemas/part.schema';
@@ -61,8 +62,22 @@
 
   const CATEGORY_OPTIONS = PART_CATEGORIES.map((category) => ({
     value: category,
-    label: PART_CATEGORY_LABELS[category],
+    label: PART_CATEGORY_LABELS[category] ?? category,
   }));
+
+  function categoryOptionsOf(parts: readonly Part[]) {
+    const byValue: Record<string, string> = {};
+    for (const option of CATEGORY_OPTIONS) byValue[option.value] = option.label;
+    for (const part of parts) {
+      if (!(part.category in byValue)) {
+        byValue[part.category] = partCategoryLabel(part.category);
+      }
+    }
+
+    return Object.entries(byValue)
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
+  }
 
   const CONDITION_OPTIONS = PART_CONDITIONS.map((condition) => ({
     value: condition,
@@ -71,7 +86,7 @@
   }));
 
   /** A categoria, à vista ao lado da busca: são muitas, então é a lista com busca. */
-  export function partFeaturedField(value: string): FilterPanelField {
+  export function partFeaturedField(value: string, parts: readonly Part[] = []): FilterPanelField {
     return {
       key: 'category',
       label: 'Categoria',
@@ -79,7 +94,7 @@
       ariaLabel: 'Filtrar por categoria',
       allLabel: 'Todas as categorias',
       value,
-      options: CATEGORY_OPTIONS,
+      options: categoryOptionsOf(parts),
       searchPlaceholder: 'Buscar categoria…',
     };
   }
@@ -123,7 +138,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Trash2 from '@lucide/svelte/icons/trash-2';
-  import { partCategoryLabel, partConditionLabel } from '@template/shared/domain/part-catalog.util';
+  import { partConditionLabel } from '@template/shared/domain/part-catalog.util';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ActionMenu from '$lib/components/azuos-action-menu/azuos-action-menu.svelte';
@@ -224,7 +239,7 @@
     indicators,
     selectedIndicatorKeys: view.indicatorKeys,
     search: { value: view.search, placeholder: 'Nome, categoria, condição ou quem cadastrou' },
-    featured: partFeaturedField(view.featuredValue),
+    featured: partFeaturedField(view.featuredValue, data.parts),
     panelFields: partPanelFields(view.panelValues),
     panelActiveCount: view.panelActiveCount,
     paging: view.paging,

@@ -12,13 +12,40 @@ function setup(
     defaults?: AzuosDisposalDialogDefaults;
   } = {},
 ) {
-  const actions = { onConfirm: vi.fn(), onUpdateManual: vi.fn(), onCancel: vi.fn() };
+  const actions = {
+    onConfirm: vi.fn(),
+    onUpdateManual: vi.fn(),
+    onCreateCategory: vi.fn(async (name: string) => name),
+    onCancel: vi.fn(),
+  };
   render(DisposalDialog, {
     props: {
       data: {
         computers: [{ value: '5', label: 'Computador 05', code: 'FIN-05', department: 'Financeiro' }],
-        parts: [{ value: '7', label: 'Monitor 24P 75hz (3 na prateleira)', balance: 3 }],
-        tickets: [{ value: '12', label: 'CH-0012 — Trocar monitor queimado' }],
+        parts: [
+          {
+            value: '7',
+            name: 'Monitor 24P 75hz',
+            label: 'Monitor 24P 75hz (3 na prateleira)',
+            categoryLabel: 'Monitor',
+            conditionLabel: 'Nova',
+            balance: 3,
+          },
+        ],
+        tickets: [
+          {
+            value: '12',
+            protocol: 'CH-0012',
+            label: 'CH-0012 — Trocar monitor queimado',
+            requesterName: 'Ana Exemplo',
+            assignee: 'Carlos TI',
+            department: 'Financeiro',
+          },
+        ],
+        categories: [
+          { value: 'other', label: 'Outro' },
+          { value: 'Monitor 24P 75hz', label: 'Monitor 24P 75hz' },
+        ],
         editing: over.editing ?? null,
         defaults: over.defaults,
       },
@@ -56,13 +83,14 @@ describe('AzuosDisposalDialog', () => {
   });
 
   // feliz
-  it('switches to deposit part origin and validates quantity against stock', async () => {
+  it('switches to deposit part origin, picks the part via search dialog and validates stock', async () => {
     const actions = setup();
     const user = userEvent.setup();
 
     await user.click(screen.getByRole('button', { name: 'Depósito' }));
-    await user.click(screen.getByRole('combobox', { name: 'Peça do depósito' }));
-    await user.click(await screen.findByText('Monitor 24P 75hz (3 na prateleira)'));
+    await user.click(screen.getByRole('button', { name: 'Peça do depósito' }));
+    await user.click(await screen.findByRole('checkbox', { name: /Monitor 24P 75hz/ }));
+    await user.click(screen.getByRole('button', { name: 'Aplicar' }));
     const qty = screen.getByLabelText('Quantidade');
     await user.clear(qty);
     await user.type(qty, '2');
@@ -92,8 +120,9 @@ describe('AzuosDisposalDialog', () => {
     expect(screen.getByText('Diga por que o item saiu de uso')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Depósito' }));
-    await user.click(screen.getByRole('combobox', { name: 'Peça do depósito' }));
-    await user.click(await screen.findByText('Monitor 24P 75hz (3 na prateleira)'));
+    await user.click(screen.getByRole('button', { name: 'Peça do depósito' }));
+    await user.click(await screen.findByRole('checkbox', { name: /Monitor 24P 75hz/ }));
+    await user.click(screen.getByRole('button', { name: 'Aplicar' }));
     const qty = screen.getByLabelText('Quantidade');
     await user.clear(qty);
     await user.type(qty, '5');
@@ -169,6 +198,39 @@ describe('AzuosDisposalDialog', () => {
       reason: 'Curto antigo',
       computerId: 5,
       partId: 7,
+      ticketId: 12,
+    });
+  });
+
+  // feliz
+  it('registers a new category from the combobox and selects a ticket from the search dialog', async () => {
+    const actions = setup();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'Item livre' }));
+    await user.type(screen.getByLabelText('Item descartado'), 'Monitor antigo');
+
+    await user.click(screen.getByRole('combobox', { name: 'Categoria do item' }));
+    await user.type(screen.getByPlaceholderText('Buscar ou cadastrar categoria…'), 'Monitor 75HZ FHD');
+    await user.click(await screen.findByText(/Cadastrar “Monitor 75HZ FHD”/));
+    expect(actions.onCreateCategory).toHaveBeenCalledWith('Monitor 75HZ FHD');
+
+    await user.click(screen.getByRole('button', { name: 'Chamado vinculado' }));
+    await user.click(await screen.findByRole('checkbox', { name: /CH-0012/ }));
+    await user.click(screen.getByRole('button', { name: 'Aplicar' }));
+
+    await user.type(screen.getByLabelText('Motivo'), 'Sem imagem');
+    await user.click(screen.getByRole('button', { name: 'Cadastrar descarte' }));
+
+    expect(actions.onConfirm).toHaveBeenCalledWith({
+      origin: 'manual',
+      name: 'Monitor antigo',
+      category: 'Monitor 75HZ FHD',
+      quantity: 1,
+      type: 'defect',
+      reason: 'Sem imagem',
+      computerId: null,
+      partId: null,
       ticketId: 12,
     });
   });

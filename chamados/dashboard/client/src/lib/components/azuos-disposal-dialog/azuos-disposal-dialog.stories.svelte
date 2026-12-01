@@ -9,12 +9,41 @@
       { value: '5', label: 'Computador 05', code: 'FIN-05', department: 'Financeiro', isOnline: false },
     ],
     parts: [
-      { value: '7', label: 'Monitor 24P 75hz (8 na prateleira)', balance: 8 },
-      { value: '8', label: 'SSD 240 GB (2 na prateleira)', balance: 2 },
+      {
+        value: '7',
+        name: 'Monitor 24P 75hz',
+        label: 'Monitor 24P 75hz (8 na prateleira)',
+        categoryLabel: 'Monitor',
+        conditionLabel: 'Nova',
+        balance: 8,
+      },
+      {
+        value: '8',
+        name: 'SSD 240 GB',
+        label: 'SSD 240 GB (2 na prateleira)',
+        categoryLabel: 'SSD',
+        conditionLabel: 'Usada',
+        balance: 2,
+      },
     ],
-    tickets: [{ value: '12', label: 'CH-0012 — Monitor sem sinal no Financeiro' }],
+    tickets: [
+      {
+        value: '12',
+        protocol: 'CH-0012',
+        label: 'CH-0012 — Monitor sem sinal no Financeiro',
+        requesterName: 'Ana Exemplo',
+        assignee: 'Carlos TI',
+        department: 'Financeiro',
+        status: 'in_progress' as const,
+      },
+    ],
+    categories: [
+      { value: 'Monitor 24P 75hz', label: 'Monitor 24P 75hz' },
+      { value: 'monitor', label: 'Monitor' },
+      { value: 'other', label: 'Outro' },
+    ],
   };
-  const actions = { onConfirm: fn(), onUpdateManual: fn(), onCancel: fn() };
+  const actions = { onConfirm: fn(), onUpdateManual: fn(), onCreateCategory: fn(), onCancel: fn() };
 
   const { Story } = defineMeta({
     title: 'Components/AzuosDisposalDialog',

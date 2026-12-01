@@ -1,28 +1,47 @@
 import { createForm } from '@tanstack/svelte-form';
-import { createMutation, useQueryClient } from '@tanstack/svelte-query';
+import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+import {
+  PART_CATEGORIES,
+  partCategoryLabel,
+} from '@template/shared/domain/part-catalog.util';
 import {
   type Part,
   type PartFormValues,
   partFormSchema,
 } from '@template/shared/schemas/part.schema';
+import { writable } from 'svelte/store';
 
 import { readError } from '$lib/api/http-client';
 import { partsApi } from '$lib/api/parts.api';
+import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
 import { type PartFormField } from '$lib/components/azuos-part-form-dialog/azuos-part-form-dialog.svelte';
+import { PART_CATEGORIES_QUERY_KEY } from '$lib/hooks/use-disposal-list/disposal-options.svelte';
 import { toFieldState } from '$lib/hooks/use-form-projection/use-form-projection.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { PARTS_QUERY_KEY } from '$lib/hooks/use-part-list/use-part-list.svelte';
 import { type FormFieldState } from '$lib/types/form-field.type';
 
+const DEFAULT_CATEGORIES: AzuosComboboxFieldOption[] = PART_CATEGORIES.map((value) => ({
+  value,
+  label: partCategoryLabel(value),
+}));
+
 export type PartFormModel = {
   data: {
     mode: 'create' | 'edit';
     fields: Record<PartFormField, FormFieldState>;
+    categoryOptions: AzuosComboboxFieldOption[];
   };
-  state: { isSubmitting: boolean; error: string | null };
+  state: {
+    isSubmitting: boolean;
+    isCreatingCategory: boolean;
+    error: string | null;
+    categoryError: string | null;
+  };
   actions: {
     onChange: (field: PartFormField, value: string) => void;
     onBlur: (field: PartFormField) => void;
+    onCreateCategory: (name: string) => void;
     onSubmit: () => void;
   };
 };
@@ -46,6 +65,26 @@ export function usePartFormModel({
 }): PartFormModel {
   const queryClient = useQueryClient();
 
+  const categories = mirrorStore(
+    createQuery(
+      writable({
+        queryKey: [...PART_CATEGORIES_QUERY_KEY],
+        queryFn: () => partsApi.categories(),
+        notifyOnChangeProps: 'all' as const,
+      }),
+    ),
+  );
+
+  const createCategory = mirrorStore(
+    createMutation({
+      mutationFn: (name: string) => partsApi.createCategory(name),
+      onSuccess: async (created) => {
+        form.setFieldValue('category', created.value as never);
+        await queryClient.invalidateQueries({ queryKey: PART_CATEGORIES_QUERY_KEY });
+      },
+    }),
+  );
+
   const save = mirrorStore(
     createMutation({
       mutationFn: (values: PartFormValues) => {
@@ -66,7 +105,10 @@ export function usePartFormModel({
         });
       },
       onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: PARTS_QUERY_KEY });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: PARTS_QUERY_KEY }),
+          queryClient.invalidateQueries({ queryKey: PART_CATEGORIES_QUERY_KEY }),
+        ]);
         onSaved();
       },
     }),
@@ -103,10 +145,16 @@ export function usePartFormModel({
           condition: field('condition'),
           initialQuantity: field('initialQuantity'),
         },
+        categoryOptions: categories.current.data ?? DEFAULT_CATEGORIES,
       };
     },
     get state() {
-      return { isSubmitting: save.current.isPending, error: readError(save.current.error) };
+      return {
+        isSubmitting: save.current.isPending,
+        isCreatingCategory: createCategory.current.isPending,
+        error: readError(save.current.error),
+        categoryError: readError(createCategory.current.error),
+      };
     },
     actions: {
       onChange: (field, value) => form.setFieldValue(field, value as never),
@@ -116,6 +164,9 @@ export function usePartFormModel({
       onBlur: (field) => {
         form.setFieldMeta(field, (prev) => ({ ...prev, isTouched: true }));
         void form.validateField(field, 'change');
+      },
+      onCreateCategory: (name) => {
+        if (!createCategory.current.isPending) createCategory.current.mutate(name);
       },
       onSubmit: () => void form.handleSubmit(),
     },

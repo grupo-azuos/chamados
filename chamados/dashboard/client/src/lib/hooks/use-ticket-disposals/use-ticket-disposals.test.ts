@@ -11,7 +11,9 @@ vi.mock('$lib/api/disposals.api', () => ({
   disposalsApi: { list: vi.fn(), create: vi.fn(), revert: vi.fn() },
 }));
 vi.mock('$lib/api/computers.api', () => ({ computersApi: { list: vi.fn() } }));
-vi.mock('$lib/api/parts.api', () => ({ partsApi: { list: vi.fn() } }));
+vi.mock('$lib/api/parts.api', () => ({
+  partsApi: { list: vi.fn(), categories: vi.fn(), createCategory: vi.fn() },
+}));
 vi.mock('$lib/api/tickets.api', () => ({ ticketsApi: { list: vi.fn() } }));
 
 const { disposalsApi } = await import('$lib/api/disposals.api');
@@ -70,6 +72,8 @@ describe('useTicketDisposalsModel', () => {
     vi.mocked(disposalsApi.revert).mockReset().mockResolvedValue(undefined);
     vi.mocked(computersApi.list).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 200 });
     vi.mocked(partsApi.list).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 200 });
+    vi.mocked(partsApi.categories).mockResolvedValue([{ value: 'other', label: 'Outro' }]);
+    vi.mocked(partsApi.createCategory).mockResolvedValue({ value: 'Cabo', label: 'Cabo' });
     vi.mocked(ticketsApi.list).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 200 });
     vi.mocked(goto).mockClear();
   });

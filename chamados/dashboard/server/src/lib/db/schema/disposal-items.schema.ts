@@ -1,5 +1,4 @@
 import { DISPOSAL_TYPES } from '@template/shared/domain/disposal.util';
-import { PART_CATEGORIES } from '@template/shared/domain/part-catalog.util';
 import { sql } from 'drizzle-orm';
 import { check, index, integer, serial, text, timestamp } from 'drizzle-orm/pg-core';
 
@@ -23,7 +22,7 @@ export const disposalItems = inventorySchema.table(
   {
     id: serial('id').primaryKey(),
     name: text('name').notNull(),
-    category: text('category', { enum: PART_CATEGORIES }).notNull().default('other'),
+    category: text('category').notNull().default('other'),
     quantity: integer('quantity').notNull().default(1),
     type: text('type', { enum: DISPOSAL_TYPES }).notNull(),
     reason: text('reason').notNull(),
@@ -42,10 +41,6 @@ export const disposalItems = inventorySchema.table(
     index('disposal_items_created_idx').on(table.createdAt.desc()),
     index('disposal_items_ticket_idx').on(table.ticketId),
     check('disposal_items_type_valid', sql`${table.type} in (${valuesFor(DISPOSAL_TYPES)})`),
-    check(
-      'disposal_items_category_valid',
-      sql`${table.category} in (${valuesFor(PART_CATEGORIES)})`,
-    ),
     check('disposal_items_quantity_positive', sql`${table.quantity} > 0`),
   ],
 );
