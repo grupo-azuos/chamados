@@ -45,7 +45,7 @@ export class TransfersController {
   @ApiOperation({
     summary: 'As peças que estão nesta máquina hoje',
     description:
-      'O que saiu do depósito para ela e não voltou. É a lista que a transferência usa para perguntar o que vai junto e o que fica na estação.',
+      'O que saiu do estoque para ela e não voltou. É a lista que a transferência usa para perguntar o que vai junto e o que fica na estação.',
   })
   @ApiOkResponse({ type: InstalledPartListDto })
   async installedParts(

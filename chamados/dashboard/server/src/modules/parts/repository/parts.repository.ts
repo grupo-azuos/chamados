@@ -76,7 +76,7 @@ export class PartsRepository {
         .union(this.db.select({ name: parts.name }).from(parts))
         .union(this.db.select({ name: disposalItems.category }).from(disposalItems))
         .orderBy(sql`1`),
-      'listar categorias do depósito',
+      'listar categorias do estoque',
     );
 
     return rows.map((row) => row.name);
@@ -85,7 +85,7 @@ export class PartsRepository {
   async insertCategory(name: string, createdBy: string): Promise<void> {
     await runQuery(
       this.db.insert(partCategories).values({ name, createdBy }).onConflictDoNothing(),
-      'cadastrar categoria do depósito',
+      'cadastrar categoria do estoque',
     );
   }
 

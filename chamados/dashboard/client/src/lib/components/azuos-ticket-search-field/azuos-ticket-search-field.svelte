@@ -1,8 +1,9 @@
 <!--
   @component
   ESCOLHER CHAMADO NUM DIÁLOGO DE BUSCA — espelho do `AzuosComputerSearchField`. O campo mostra
-  o chamado escolhido; o clique abre um diálogo amplo com busca por protocolo/descrição/pessoa e
-  filtros por departamento e responsável. A escolha só vale ao clicar em Aplicar.
+  o chamado escolhido; o clique abre um diálogo amplo com busca por protocolo/descrição/solicitante
+  e filtros por departamento e solicitante (`AzuosPersonPickerField`, regra `select-standard`). A
+  escolha só vale ao clicar em Aplicar.
 
   Função pura de props: não busca na API e não navega.
 -->
@@ -14,6 +15,7 @@
   } from '@template/shared/domain/ticket-status.util';
 
   import { normalizeSearch } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
+  import { distinctPeople } from '$lib/utils/data-view-filter.util';
 
   export type AzuosTicketSearchOption = {
     value: string;
@@ -42,50 +44,49 @@
     actions: { onChange: (value: string) => void };
   };
 
-  /** Pessoas relacionadas ao chamado (responsável/atendente e solicitante), sem duplicar. */
-  export function ticketPeopleOf(option: AzuosTicketSearchOption): string[] {
-    const names = [option.assignee, option.requesterName].filter((name): name is string =>
-      Boolean(name && name.trim()),
+  function ticketSearchText(option: AzuosTicketSearchOption): string {
+    return normalizeSearch(
+      [
+        option.protocol,
+        option.label,
+        option.description,
+        option.requesterName,
+        option.assignee,
+        option.department,
+      ]
+        .filter(Boolean)
+        .join(' '),
     );
-
-    return [...new Set(names)];
   }
 
-  /** Filtra chamados por texto (protocolo, descrição, pessoas e departamento) e selects. */
+  /** Filtra chamados por texto (protocolo, descrição, solicitante, responsável e departamento) e filtros. */
   export function filterTickets(
     options: readonly AzuosTicketSearchOption[],
     term: string,
     department = '',
-    person = '',
+    requester = '',
   ): AzuosTicketSearchOption[] {
     const wanted = normalizeSearch(term);
+    const wantedRequester = normalizeSearch(requester);
 
     return options.filter((option) => {
       if (department && option.department !== department) return false;
-      if (person && !ticketPeopleOf(option).includes(person)) return false;
-      if (!wanted) return true;
+      if (wantedRequester && normalizeSearch(option.requesterName ?? '') !== wantedRequester) {
+        return false;
+      }
 
-      return normalizeSearch(
-        [
-          option.protocol,
-          option.label,
-          option.description ?? '',
-          option.assignee ?? '',
-          option.requesterName ?? '',
-          option.department ?? '',
-        ].join(' '),
-      ).includes(wanted);
+      return !wanted || ticketSearchText(option).includes(wanted);
     });
   }
 
   function ticketMetaOf(option: AzuosTicketSearchOption): string {
     const parts = [
-      option.assignee ? `Resp.: ${option.assignee}` : null,
       option.requesterName ? `Solic.: ${option.requesterName}` : null,
+      option.assignee ? `Resp.: ${option.assignee}` : null,
       option.department,
     ].filter(Boolean);
 
-    return parts.join(' · ') || 'Sem responsável nem departamento';
+    return parts.join(' · ') || 'Sem solicitante nem departamento';
   }
 </script>
 
@@ -105,6 +106,7 @@
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
   import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
+  import PersonPickerField from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
   import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
   import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
@@ -116,14 +118,14 @@
   let isOpen = $state(false);
   let term = $state('');
   let department = $state('');
-  let person = $state('');
+  let requester = $state('');
   let draftValue = $state('');
 
   const selected = $derived(
     data.options.find((option) => option.value === data.value) ??
       (data.extraOption && data.extraOption.value === data.value ? data.extraOption : null),
   );
-  const visible = $derived(filterTickets(data.options, term, department, person));
+  const visible = $derived(filterTickets(data.options, term, department, requester));
   const departments = $derived(
     [
       ...new Set(
@@ -135,10 +137,8 @@
       .sort((a, b) => a.localeCompare(b, 'pt-BR'))
       .map((value) => ({ value, label: value })),
   );
-  const people = $derived(
-    [...new Set(data.options.flatMap((option) => ticketPeopleOf(option)))]
-      .sort((a, b) => a.localeCompare(b, 'pt-BR'))
-      .map((value) => ({ value, label: value })),
+  const requesters = $derived(
+    distinctPeople(data.options.map((option) => ({ name: option.requesterName }))),
   );
   const isDisabled = $derived(Boolean(fieldState?.isDisabled || fieldState?.isLoading));
 
@@ -146,7 +146,7 @@
     if (isDisabled) return;
     term = '';
     department = '';
-    person = '';
+    requester = '';
     draftValue = data.value;
     isOpen = true;
   }
@@ -182,17 +182,17 @@
       <DialogHeader>
         <DialogTitle>{ui.dialogTitle ?? 'Escolher chamado'}</DialogTitle>
         <DialogDescription>
-          Busque por protocolo, descrição ou pessoa, filtre por departamento ou responsável e aplique.
+          Busque por protocolo, descrição ou solicitante, filtre por departamento ou solicitante e aplique.
         </DialogDescription>
       </DialogHeader>
 
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_13rem_13rem]">
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_13rem_14rem]">
         <TextField
           data={{
             label: 'Buscar',
             name: 'ticketSearch',
             value: term,
-            placeholder: ui.searchPlaceholder ?? 'Protocolo, descrição ou responsável…',
+            placeholder: ui.searchPlaceholder ?? 'Protocolo, descrição ou solicitante…',
           }}
           actions={{ onChange: (value: string) => (term = value) }}
         />
@@ -209,17 +209,19 @@
             actions={{ onChange: (value: string) => (department = value) }}
           />
         </FilterField>
-        <FilterField data={{ label: 'Responsável' }}>
-          <OptionPicker
-            data={{ value: person, options: people }}
-            ui={{
-              ariaLabel: 'Responsável pelo chamado',
-              allLabel: 'Todos os responsáveis',
-              fullWidth: true,
-              mode: 'combobox',
-              searchPlaceholder: 'Buscar responsável…',
+        <FilterField data={{ label: 'Solicitante' }}>
+          <PersonPickerField
+            data={{
+              value: requester,
+              people: requesters,
+              leading: [{ value: '', label: 'Todos os solicitantes' }],
             }}
-            actions={{ onChange: (value: string) => (person = value) }}
+            ui={{
+              ariaLabel: 'Solicitante do chamado',
+              placeholder: 'Todos os solicitantes',
+              className: 'w-full',
+            }}
+            actions={{ onChange: (value: string) => (requester = value) }}
           />
         </FilterField>
       </div>
@@ -234,7 +236,7 @@
         <EmptyState
           data={{
             title: 'Nenhum chamado encontrado',
-            description: 'Confira a busca, o departamento ou o responsável escolhido.',
+            description: 'Confira a busca, o departamento ou o solicitante escolhido.',
           }}
           ui={{ icon: TicketIcon }}
         />
@@ -245,7 +247,7 @@
         >
           {#each visible as option (option.value)}
             {@const isSelected = draftValue === option.value}
-            <li class="flex items-center justify-between gap-3 px-1 py-1">
+            <li class="flex items-center justify-between gap-3 px-1 py-1.5">
               <CheckboxField
                 data={{
                   label: option.label,
@@ -253,14 +255,16 @@
                   isChecked: isSelected,
                   description: ticketMetaOf(option),
                 }}
-                ui={{ className: 'min-w-0' }}
+                ui={{ className: 'min-w-0 flex-1' }}
                 actions={{ onChange: () => (draftValue = isSelected ? '' : option.value) }}
               />
               {#if option.status}
-                <StatusBadge
-                  data={{ label: ticketStatusLabel(option.status) }}
-                  ui={{ tone: ticketStatusTone(option.status), size: 'sm' }}
-                />
+                <span class="shrink-0">
+                  <StatusBadge
+                    data={{ label: ticketStatusLabel(option.status) }}
+                    ui={{ tone: ticketStatusTone(option.status), size: 'sm' }}
+                  />
+                </span>
               {/if}
             </li>
           {/each}
@@ -270,9 +274,9 @@
       <DialogFooter class="items-center gap-2 sm:justify-between">
         <p class="text-ink-700 text-sm font-medium" role="status">
           {draftValue ? '1 chamado selecionado' : (data.extraOption?.label ?? 'Nenhum chamado selecionado')}
-          {#if draftValue || data.extraOption}
+          {#if draftValue}
             <ActionButton
-              data={{ label: data.extraOption?.label ?? 'Limpar' }}
+              data={{ label: 'Limpar' }}
               ui={{ variant: 'ghost', size: 'sm', className: 'ml-2' }}
               actions={{ onClick: () => (draftValue = '') }}
             />

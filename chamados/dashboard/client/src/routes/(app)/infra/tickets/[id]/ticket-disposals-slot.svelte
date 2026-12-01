@@ -12,17 +12,17 @@
     }
     if (entry.origin === 'computer') {
       return {
-        title: 'Devolver esta máquina ao inventário?',
+        title: 'Devolver esta máquina para Máquinas?',
         description: `${entry.name} volta para as listas ativas e o motivo do descarte é apagado.`,
-        confirmLabel: 'Voltar ao inventário',
+        confirmLabel: 'Voltar para Máquinas',
         confirmingLabel: 'Devolvendo…',
       };
     }
     if (entry.origin === 'part') {
       return {
-        title: 'Estornar esta peça para o depósito?',
-        description: `${entry.quantity} un. de ${entry.name} voltam para o saldo do depósito.`,
-        confirmLabel: 'Estornar para o depósito',
+        title: 'Estornar esta peça para o estoque?',
+        description: `${entry.quantity} un. de ${entry.name} voltam para o saldo do estoque.`,
+        confirmLabel: 'Estornar para o estoque',
         confirmingLabel: 'Estornando…',
       };
     }
@@ -74,6 +74,7 @@
       parts: model.data.partOptions,
       tickets: model.data.ticketOptions,
       categories: model.data.categoryOptions,
+      reasons: model.data.reasonOptions,
       defaults: model.data.defaults,
     }}
     state={{
@@ -81,12 +82,15 @@
       isConfirming: model.state.isSavingDisposal,
       isLoadingOptions: model.state.isLoadingOptions,
       isCreatingCategory: model.state.isCreatingCategory,
+      isCreatingReason: model.state.isCreatingReason,
       error: model.state.disposalError,
       categoryError: model.state.categoryError,
+      reasonError: model.state.reasonError,
     }}
     actions={{
       onConfirm: model.actions.onConfirmDisposal,
       onCreateCategory: model.actions.onCreateCategory,
+      onCreateReason: model.actions.onCreateReason,
       onCancel: model.actions.onCancelDisposal,
     }}
   />

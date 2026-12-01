@@ -82,7 +82,7 @@ export class BudgetRepository {
         })
         .from(parts)
         .groupBy(parts.category),
-      'ler o saldo do depósito',
+      'ler o saldo do estoque',
     );
   }
 }

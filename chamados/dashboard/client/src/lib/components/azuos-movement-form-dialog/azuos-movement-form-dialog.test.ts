@@ -166,7 +166,7 @@ describe('AzuosMovementFormDialog', () => {
       },
     });
 
-    expect(screen.getByText('Carregando as máquinas do inventário…')).toBeInTheDocument();
+    expect(screen.getByText('Carregando as máquinas…')).toBeInTheDocument();
   });
 });
 

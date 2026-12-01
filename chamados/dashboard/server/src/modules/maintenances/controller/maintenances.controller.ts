@@ -69,7 +69,7 @@ export class MaintenancesController {
   @ApiOperation({
     summary: 'A situação da manutenção preventiva de cada máquina',
     description:
-      'Cruza o inventário com o histórico: quando cada máquina foi aberta pela última vez e se ela passou dos três meses. É calculado a cada consulta, nunca guardado — como campo, uma máquina ficaria presa em "em dia" para sempre. As arquivadas ficam de fora.',
+      'Cruza Máquinas com o histórico: quando cada máquina foi aberta pela última vez e se ela passou dos três meses. É calculado a cada consulta, nunca guardado — como campo, uma máquina ficaria presa em "em dia" para sempre. As arquivadas ficam de fora.',
   })
   @ApiOkResponse({ type: [PreventiveDueDto] })
   async preventive(@CurrentUser() user: RequestUser): Promise<PreventiveDueDto[]> {
@@ -155,7 +155,7 @@ export class MaintenancesController {
   @ApiOperation({
     summary: 'Registra uma manutenção',
     description:
-      'Em uma máquina do inventário ou num equipamento de fora, nomeado à mão — um dos dois é obrigatório. A data é a do SERVIÇO, que não é a de hoje quando alguém lança na segunda-feira o que fez no sábado.',
+      'Em uma máquina cadastrada ou num equipamento de fora, nomeado à mão — um dos dois é obrigatório. A data é a do SERVIÇO, que não é a de hoje quando alguém lança na segunda-feira o que fez no sábado.',
   })
   @ApiCreatedResponse({ type: MaintenanceDto })
   @ApiUnprocessableEntityResponse({ description: 'Algum campo está fora do contrato.' })

@@ -20,11 +20,17 @@ import { type Transfer } from '@template/shared/schemas/transfer.schema';
 import { derived, writable } from 'svelte/store';
 
 import { computersApi } from '$lib/api/computers.api';
+import { disposalsApi } from '$lib/api/disposals.api';
 import { readError } from '$lib/api/http-client';
 import { maintenancesApi } from '$lib/api/maintenances.api';
 import { partsApi } from '$lib/api/parts.api';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { transfersApi } from '$lib/api/transfers.api';
+import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
+import {
+  DISPOSAL_REASONS_QUERY_KEY,
+  toDisposalReasonOptions,
+} from '$lib/hooks/use-disposal-list/disposal-options.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import {
   COMPUTER_NAME_REFRESH_MS,
@@ -62,6 +68,8 @@ export type ComputerDetailModel = {
     partMovements: PartMovement[];
     /** Por onde esta máquina já andou — a mudança de departamento é um evento, não um campo. */
     transfers: Transfer[];
+    /** Motivos cadastráveis de descarte para o diálogo de descartar a máquina. */
+    disposalReasons: AzuosComboboxFieldOption[];
     /**
      * O token recém-gerado, em texto puro. Existe só enquanto a tela estiver aberta: ele não
      * pode ser pedido de novo, e guardá-lo em algum lugar seria guardar uma credencial.
@@ -80,15 +88,18 @@ export type ComputerDetailModel = {
     /** A máquina não existe (ou foi apagada por fora): a tela diz isso, não fica em branco. */
     isMissing: boolean;
     isSaving: boolean;
+    isCreatingDisposalReason: boolean;
     error: string | null;
     /** A falha de uma AÇÃO (arquivar, bloquear, gerar token), separada da falha de carregar. */
     actionError: string | null;
+    disposalReasonError: string | null;
   };
   actions: {
     onArchivedChange: (isArchived: boolean) => void;
     onBlockedChange: (isBlocked: boolean, reason?: string) => void;
     onRegenerateToken: () => void;
     onDispose: (input: DisposeComputerInput) => void;
+    onCreateDisposalReason: (name: string) => Promise<string | undefined>;
     onRestore: () => void;
     onDismissToken: () => void;
     onRetry: () => void;
@@ -243,6 +254,25 @@ export function useComputerDetailModel(id: number): ComputerDetailModel {
     ),
   );
 
+  const disposalReasons = mirrorStore(
+    createQuery(
+      writable({
+        queryKey: [...DISPOSAL_REASONS_QUERY_KEY],
+        queryFn: () => disposalsApi.reasons(),
+        notifyOnChangeProps: 'all' as const,
+      }),
+    ),
+  );
+
+  const createDisposalReason = mirrorStore(
+    createMutation({
+      mutationFn: (name: string) => disposalsApi.createReason(name),
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: DISPOSAL_REASONS_QUERY_KEY });
+      },
+    }),
+  );
+
   const save = mirrorStore(
     createMutation({
       mutationFn: (body: UpdateComputerInput) => computersApi.update(id, body),
@@ -303,6 +333,7 @@ export function useComputerDetailModel(id: number): ComputerDetailModel {
         },
         partMovements: partMovements.current.data?.items,
         transfers: transfers.current.data,
+        disposalReasons: toDisposalReasonOptions(disposalReasons.current.data),
         newToken: token.current,
       });
     },
@@ -321,12 +352,14 @@ export function useComputerDetailModel(id: number): ComputerDetailModel {
           regenerate.current.isPending ||
           dispose.current.isPending ||
           restore.current.isPending,
+        isCreatingDisposalReason: createDisposalReason.current.isPending,
         actionError: firstError([
           save.current.error,
           regenerate.current.error,
           dispose.current.error,
           restore.current.error,
         ]),
+        disposalReasonError: readError(createDisposalReason.current.error),
       });
     },
     actions: {
@@ -337,6 +370,14 @@ export function useComputerDetailModel(id: number): ComputerDetailModel {
         save.current.mutate({ isBlocked, blockReason: isBlocked ? (reason ?? '') : '' }),
       onRegenerateToken: () => regenerate.current.mutate(),
       onDispose: (input) => dispose.current.mutate(input),
+      onCreateDisposalReason: async (name: string) => {
+        try {
+          const created = await createDisposalReason.current.mutateAsync(name);
+          return created.value;
+        } catch {
+          return undefined;
+        }
+      },
       onRestore: () => restore.current.mutate(),
       onDismissToken: () => newToken.set(null),
       /* Trocar a página escreve na store, e é a consulta que vai buscar a página nova no
@@ -395,6 +436,7 @@ function buildDetailData(input: {
   ticketPaging: ListPaging;
   partMovements: PartMovement[] | undefined;
   transfers: Transfer[] | undefined;
+  disposalReasons: AzuosComboboxFieldOption[];
   newToken: string | null;
 }): ComputerDetailModel['data'] {
   return {
@@ -408,6 +450,7 @@ function buildDetailData(input: {
     ticketPaging: input.ticketPaging,
     partMovements: input.partMovements ?? [],
     transfers: input.transfers ?? [],
+    disposalReasons: input.disposalReasons,
     newToken: input.newToken,
   };
 }
@@ -426,7 +469,9 @@ function buildDetailState(input: {
   isPartsLoading: boolean;
   isTransfersLoading: boolean;
   isSaving: boolean;
+  isCreatingDisposalReason: boolean;
   actionError: string | null;
+  disposalReasonError: string | null;
 }): ComputerDetailModel['state'] {
   const status = input.computer.error instanceof Error ? readStatus(input.computer.error) : null;
 
@@ -443,8 +488,10 @@ function buildDetailState(input: {
        texto próprio, em vez de oferecer "tentar de novo" para algo que nunca vai dar certo. */
     isMissing: status === 404,
     isSaving: input.isSaving,
+    isCreatingDisposalReason: input.isCreatingDisposalReason,
     error: status === 404 ? null : readError(input.computer.error),
     actionError: input.actionError,
+    disposalReasonError: input.disposalReasonError,
   };
 }
 

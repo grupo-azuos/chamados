@@ -322,7 +322,7 @@ describe('TicketStockItemsService.settle', () => {
       lines: [lineRow()],
     });
 
-    await expect(service.settle(ticket, ana, TX)).rejects.toThrow('O depósito tem 0');
+    await expect(service.settle(ticket, ana, TX)).rejects.toThrow('O estoque tem 0');
     expect(repository.markSettled).not.toHaveBeenCalled();
   });
 });

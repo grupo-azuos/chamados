@@ -25,7 +25,7 @@ describe('a rota infra/parts', () => {
     const { container } = renderPage(Page as never);
 
     expect(container).toBeTruthy();
-    await vi.waitFor(() => expect(document.title).toContain('Depósito'), { timeout: 4_000 });
+    await vi.waitFor(() => expect(document.title).toContain('Estoque'), { timeout: 4_000 });
   });
 
   // triste

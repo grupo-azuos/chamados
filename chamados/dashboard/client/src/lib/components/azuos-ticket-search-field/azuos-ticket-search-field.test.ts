@@ -32,8 +32,9 @@ const TICKETS: AzuosTicketSearchOption[] = [
 
 describe('AzuosTicketSearchField', () => {
   // feliz
-  it('filters tickets by text, department and responsible person, then applies the selection', async () => {
-    expect(filterTickets(TICKETS, 'carlos', 'Financeiro', 'Carlos TI')).toHaveLength(1);
+  it('filters tickets by text, department and requester via PersonPickerField, then applies the selection', async () => {
+    expect(filterTickets(TICKETS, 'ana', 'Financeiro', 'Ana Exemplo')).toHaveLength(1);
+    expect(filterTickets(TICKETS, '', '', 'Carlos TI')).toHaveLength(0);
 
     const onChange = vi.fn();
     const user = userEvent.setup();
@@ -50,7 +51,12 @@ describe('AzuosTicketSearchField', () => {
     });
 
     await user.click(screen.getByRole('button', { name: 'Chamado vinculado' }));
-    await user.type(screen.getByLabelText('Buscar'), 'financeiro');
+    /* Sem seleção não duplica o rótulo de extraOption no rodapé. */
+    expect(screen.getAllByText('(Sem chamado vinculado)')).toHaveLength(2);
+    expect(screen.getByRole('combobox', { name: 'Solicitante do chamado' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: 'Solicitante do chamado' }));
+    await user.click(await screen.findByText('Ana Exemplo'));
     expect(screen.getByText('CH-0052 — Trocar dois monitores')).toBeInTheDocument();
     expect(screen.queryByText('CH-0048 — Mouse falhando')).not.toBeInTheDocument();
 

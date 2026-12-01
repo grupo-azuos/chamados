@@ -36,12 +36,12 @@ describe('AzuosPartSearchField', () => {
     render(PartSearchField, {
       props: {
         data: { value: '', options: PARTS },
-        ui: { ariaLabel: 'Peça do depósito' },
+        ui: { ariaLabel: 'Peça do estoque' },
         actions: { onChange },
       },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Peça do depósito' }));
+    await user.click(screen.getByRole('button', { name: 'Peça do estoque' }));
     await user.type(screen.getByLabelText('Buscar'), '75hz');
     expect(screen.getByText('Monitor 24P 75hz')).toBeInTheDocument();
     expect(screen.queryByText('SSD 240 GB')).not.toBeInTheDocument();
@@ -60,14 +60,14 @@ describe('AzuosPartSearchField', () => {
         data: {
           value: '7',
           options: PARTS,
-          extraOption: { value: '', label: '(Sem vínculo com o depósito)' },
+          extraOption: { value: '', label: '(Sem vínculo com o estoque)' },
         },
-        ui: { ariaLabel: 'Peça do depósito' },
+        ui: { ariaLabel: 'Peça do estoque' },
         actions: { onChange },
       },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Peça do depósito' }));
+    await user.click(screen.getByRole('button', { name: 'Peça do estoque' }));
     await user.type(screen.getByLabelText('Buscar'), 'nao-existe');
     expect(screen.getByText('Nenhuma peça encontrada')).toBeInTheDocument();
 

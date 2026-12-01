@@ -242,7 +242,7 @@ export class TicketsService {
     const existing = await this.computers.existingIds(computerIds);
     if (existing.length !== computerIds.length) {
       throw new UnprocessableEntityException(
-        'Alguma máquina escolhida não existe mais no inventário.',
+        'Alguma máquina escolhida não existe mais em Máquinas.',
       );
     }
 

@@ -21,14 +21,14 @@ export class InventoryItemEventsRepository {
         .from(inventoryItemEvents)
         .where(eq(inventoryItemEvents.itemId, itemId))
         .orderBy(asc(inventoryItemEvents.createdAt)),
-      'listar ocorrências do item de inventário',
+      'listar ocorrências do item de máquinas',
     );
   }
 
   async add(data: InventoryItemEventInsert): Promise<InventoryItemEventRow> {
     return runOne(
       this.db.insert(inventoryItemEvents).values(data).returning(),
-      'adicionar ocorrência ao item de inventário',
+      'adicionar ocorrência ao item de máquinas',
     );
   }
 }

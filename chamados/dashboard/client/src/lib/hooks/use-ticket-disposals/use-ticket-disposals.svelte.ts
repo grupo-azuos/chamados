@@ -39,6 +39,7 @@ export type TicketDisposalsModel = {
     partOptions: AzuosPartSearchOption[];
     ticketOptions: AzuosTicketSearchOption[];
     categoryOptions: AzuosComboboxFieldOption[];
+    reasonOptions: AzuosComboboxFieldOption[];
     defaults: AzuosDisposalDialogDefaults;
   };
   state: {
@@ -48,18 +49,21 @@ export type TicketDisposalsModel = {
     isSavingDisposal: boolean;
     isLoadingOptions: boolean;
     isCreatingCategory: boolean;
+    isCreatingReason: boolean;
     revertingKey: string | null;
     isReverting: boolean;
     error: string | null;
     actionError: string | null;
     disposalError: string | null;
     categoryError: string | null;
+    reasonError: string | null;
   };
   actions: {
     onRegister: () => void;
     onCancelDisposal: () => void;
     onConfirmDisposal: (input: CreateDisposalInput) => void;
     onCreateCategory: (name: string) => Promise<string | undefined>;
+    onCreateReason: (name: string) => Promise<string | undefined>;
     onAskRevert: (entry: DisposalEntry) => void;
     onCancelRevert: () => void;
     onConfirmRevert: () => void;
@@ -152,6 +156,7 @@ export function useTicketDisposalsModel(ticket: TicketDisposalTarget): TicketDis
         partOptions: options.partOptions,
         ticketOptions,
         categoryOptions: options.categoryOptions,
+        reasonOptions: options.reasonOptions,
         defaults: {
           ticketId: ticket.id,
           computerId: ticket.computerId ?? undefined,
@@ -166,12 +171,14 @@ export function useTicketDisposalsModel(ticket: TicketDisposalTarget): TicketDis
         isSavingDisposal: create.current.isPending,
         isLoadingOptions: options.isLoading,
         isCreatingCategory: options.isCreatingCategory,
+        isCreatingReason: options.isCreatingReason,
         revertingKey: revert.current.isPending ? (revert.current.variables?.key ?? null) : null,
         isReverting: revert.current.isPending,
         error: readError(list.current.error),
         actionError: readError(revert.current.error),
         disposalError: readError(create.current.error) ?? options.error,
         categoryError: options.categoryError,
+        reasonError: options.reasonError,
       };
     },
     actions: {
@@ -188,6 +195,7 @@ export function useTicketDisposalsModel(ticket: TicketDisposalTarget): TicketDis
         create.current.mutate(input);
       },
       onCreateCategory: (name) => options.createCategory(name),
+      onCreateReason: (name) => options.createReason(name),
       onAskRevert: (entry) => {
         revert.current.reset();
         restoringStore.set(entry);

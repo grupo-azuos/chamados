@@ -28,7 +28,7 @@
 </script>
 
 <svelte:head>
-  <title>Depósito</title>
+  <title>Estoque</title>
 </svelte:head>
 
 <PartListView

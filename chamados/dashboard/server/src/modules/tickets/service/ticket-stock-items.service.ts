@@ -39,7 +39,7 @@ import { TicketStockItemsRepository } from '../repository/ticket-stock-items.rep
 import { TicketAccessService, type TicketInReach } from './ticket-access.service';
 
 export const TICKET_STOCK_ITEM_NOT_FOUND = 'Este item não está mais no chamado.';
-export const SHELF_ITEM_NOT_FOUND = 'Este item não existe mais no depósito.';
+export const SHELF_ITEM_NOT_FOUND = 'Este item não existe mais no estoque.';
 export const CLOSED_TICKET_STOCK =
   'O chamado está encerrado. Reabra o chamado para tirar ou colocar itens do estoque.';
 
@@ -86,7 +86,7 @@ export class TicketStockItemsService {
    * tela mostra a sobra ao lado do nome e esconde da saída o que está zerado.
    */
   async options(user: RequestUser, source: TicketStockSource): Promise<TicketStockOption[]> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const [shelf, reserved] = await Promise.all([
       this.repository.listShelf(source),
@@ -283,7 +283,7 @@ export class TicketStockItemsService {
     const direction = reverseTicketStockDirection(row.direction);
     if (direction === 'out' && item.balance < row.quantity) {
       throw new UnprocessableEntityException(
-        `O depósito tem ${item.balance} de ${item.name}, e desfazer esta entrada tira ${row.quantity}. Registre o que falta no depósito antes.`,
+        `O estoque tem ${item.balance} de ${item.name}, e desfazer esta entrada tira ${row.quantity}. Registre o que falta no estoque antes.`,
       );
     }
 
@@ -314,14 +314,14 @@ export class TicketStockItemsService {
 
     if (!ticketAreas.includes(area)) {
       throw new UnprocessableEntityException(
-        `Este chamado não é de ${ticketAreaLabel(area)}. Some a área ao chamado antes de usar o depósito dela.`,
+        `Este chamado não é de ${ticketAreaLabel(area)}. Some a área ao chamado antes de usar o estoque dela.`,
       );
     }
 
     if (reach.access[area] === 'admin') return;
 
     throw new ForbiddenException(
-      `Só quem administra ${ticketAreaLabel(area)} mexe no depósito dessa área.`,
+      `Só quem administra ${ticketAreaLabel(area)} mexe no estoque dessa área.`,
     );
   }
 }

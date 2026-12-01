@@ -3,9 +3,15 @@
 
   import ComputerDisposalDialog from './azuos-computer-disposal-dialog.svelte';
 
-  const data = { computerName: 'RECEPCAO-09' };
+  const data = {
+    computerName: 'RECEPCAO-09',
+    reasons: [
+      { value: 'Placa-mãe queimada', label: 'Placa-mãe queimada' },
+      { value: 'Obsolescência', label: 'Obsolescência' },
+    ],
+  };
 
-  const actions = { onConfirm: () => {}, onCancel: () => {} };
+  const actions = { onConfirm: () => {}, onCreateReason: () => {}, onCancel: () => {} };
 
   const { Story } = defineMeta({
     title: 'Composers/AzuosComputerDisposalDialog',

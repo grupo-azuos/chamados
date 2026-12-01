@@ -15,7 +15,7 @@ function entryOf(over: Partial<DisposalEntry> = {}): DisposalEntry {
     code: 'RECEPCAO-09',
     category: 'desktop',
     quantity: 1,
-    type: 'defect',
+    type: 'Placa-mãe queimada',
     reason: 'Fonte queimada.',
     department: 'Financeiro',
     responsibleId: 'person-exemplo',
@@ -44,8 +44,8 @@ const ROWS: DisposalEntry[] = [
     code: 'Monitor',
     category: 'monitor',
     quantity: 2,
-    type: 'scrap',
-    reason: 'Tela trincada',
+    type: 'Tela trincada',
+    reason: null,
     department: null,
     responsibleId: null,
     responsibleName: null,
@@ -92,34 +92,40 @@ function only(change: Partial<ReturnType<typeof clearedStateOf>>) {
 
 describe('disposalDataViewConfig', () => {
   // feliz
-  it('cuts by each summary card and origin indicator', () => {
-    expect(only({ cardKey: 'defect' })).toEqual(['computer:1']);
-    expect(only({ cardKey: 'scrap' })).toEqual(['part:2', 'manual:3']);
+  it('cuts by each summary card and indicator', () => {
+    expect(only({ cardKey: 'origin-computer' })).toEqual(['computer:1']);
+    expect(only({ cardKey: 'origin-part' })).toEqual(['part:2']);
     expect(only({ cardKey: 'month' })).toEqual(['computer:1', 'manual:3']);
     expect(only({ cardKey: 'with-ticket' })).toEqual(['computer:1', 'manual:3']);
-    expect(only({ indicatorKeys: ['origin-part'] })).toEqual(['part:2']);
     expect(only({ indicatorKeys: ['origin-manual'] })).toEqual(['manual:3']);
+    expect(only({ indicatorKeys: ['with-notes'] })).toEqual(['computer:1', 'manual:3']);
+    expect(only({ indicatorKeys: ['without-ticket'] })).toEqual(['part:2']);
   });
 
   // feliz
-  it('cuts by featured origin, panel filters and search terms including ticket protocol', () => {
+  it('cuts by featured origin, dynamic motivo, panel filters and search terms including ticket protocol', () => {
     expect(only({ featured: 'part' })).toEqual(['part:2']);
-    expect(only({ panel: { department: 'Financeiro', responsible: '', disposedIn: '' } })).toEqual([
-      'computer:1',
-    ]);
     expect(
-      only({ panel: { department: '', responsible: 'person-exemplo', disposedIn: '' } }),
+      only({ panel: { reasonType: 'Tela trincada', department: '', responsible: '', disposedIn: '' } }),
+    ).toEqual(['part:2']);
+    expect(
+      only({ panel: { reasonType: '', department: 'Financeiro', responsible: '', disposedIn: '' } }),
     ).toEqual(['computer:1']);
-    expect(only({ panel: { department: '', responsible: '', disposedIn: 'older' } })).toEqual([
-      'part:2',
-    ]);
+    expect(
+      only({
+        panel: { reasonType: '', department: '', responsible: 'person-exemplo', disposedIn: '' },
+      }),
+    ).toEqual(['computer:1']);
+    expect(
+      only({ panel: { reasonType: '', department: '', responsible: '', disposedIn: 'older' } }),
+    ).toEqual(['part:2']);
     expect(only({ search: 'CH-0018' })).toEqual(['manual:3']);
     expect(only({ search: 'monitor' })).toEqual(['part:2']);
   });
 
   // triste
   it('finds nothing when cuts do not intersect', () => {
-    expect(only({ cardKey: 'defect', featured: 'manual' })).toEqual([]);
+    expect(only({ cardKey: 'origin-computer', featured: 'manual' })).toEqual([]);
     expect(only({ search: 'inexistente' })).toEqual([]);
   });
 });

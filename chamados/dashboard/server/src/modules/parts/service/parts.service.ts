@@ -59,7 +59,7 @@ export class PartsService {
   constructor(private readonly repository: PartsRepository) {}
 
   async list(user: RequestUser, query: PartListQuery): Promise<Paginated<Part>> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const page = await this.repository.list(query);
     const links = await this.repository.ticketLinksOf(page.rows.map((row) => row.id));
@@ -74,13 +74,13 @@ export class PartsService {
 
   /** Categorias disponíveis: padrões, cadastradas no combobox e nomes dos itens do depósito. */
   async categoryOptions(user: RequestUser): Promise<PartCategoryOption[]> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     return mergeCategoryOptions(await this.repository.listCategoryNames());
   }
 
   async registerCategory(user: RequestUser, rawName: string): Promise<PartCategoryOption> {
-    assertCanCreate(user.role, 'categorias do depósito');
+    assertCanCreate(user.role, 'categorias do estoque');
 
     return this.ensureCategory(user, rawName);
   }
@@ -96,7 +96,7 @@ export class PartsService {
   }
 
   async findById(user: RequestUser, id: number): Promise<Part> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const links = await this.repository.ticketLinksOf([id]);
 
@@ -110,7 +110,7 @@ export class PartsService {
    * explica é exatamente o número que ninguém consegue conferir depois.
    */
   async create(user: RequestUser, input: CreatePartInput): Promise<Part> {
-    assertCanCreate(user.role, 'peças no depósito');
+    assertCanCreate(user.role, 'peças no estoque');
 
     const category = (await this.ensureCategory(user, input.category)).value;
     const quantity = Number(input.initialQuantity ?? 0);
@@ -140,7 +140,7 @@ export class PartsService {
   }
 
   async update(user: RequestUser, id: number, input: UpdatePartInput): Promise<Part> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const current = await this.requirePart(id);
     assertCanModifyRecord(user.role, user.email, current.createdBy, 'Esta peça');
@@ -162,7 +162,7 @@ export class PartsService {
     user: RequestUser,
     query: MovementListQuery,
   ): Promise<Paginated<PartMovement>> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const page = await this.repository.listMovements(query);
 
@@ -186,7 +186,7 @@ export class PartsService {
     partId: number,
     input: CreateMovementInput,
   ): Promise<PartMovement> {
-    assertCanCreate(user.role, 'movimentações no depósito');
+    assertCanCreate(user.role, 'movimentações no estoque');
 
     const quantity = Number(input.quantity);
 
@@ -228,7 +228,7 @@ export class PartsService {
     id: number,
     input: UpdateMovementInput,
   ): Promise<PartMovement> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const current = await this.requireMovement(id);
     assertCanModifyRecord(
@@ -253,7 +253,7 @@ export class PartsService {
    * número todo.
    */
   async removeMovement(user: RequestUser, id: number): Promise<void> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const current = await this.requireMovement(id);
     assertCanModifyRecord(
@@ -282,7 +282,7 @@ export class PartsService {
    * negativo em algum ponto (uma saída que já não cabe), recusa — a transação desfaz tudo.
    */
   async restoreMovement(user: RequestUser, id: number): Promise<PartMovement> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const current = await this.requireMovement(id);
     assertCanModifyRecord(
@@ -346,10 +346,10 @@ export class PartsService {
  */
 function stockMessage(part: PartRow, quantity: number): string {
   if (part.balance === 0) {
-    return `Não há ${part.name} no depósito. Registre uma entrada antes de dar saída.`;
+    return `Não há ${part.name} no estoque. Registre uma entrada antes de dar saída.`;
   }
 
-  return `Só há ${part.balance} de ${part.name} no depósito, e a saída é de ${quantity}. Confira a prateleira e registre a entrada que faltou.`;
+  return `Só há ${part.balance} de ${part.name} no estoque, e a saída é de ${quantity}. Confira a prateleira e registre a entrada que faltou.`;
 }
 
 /** Por que um movimento de chamado não se apaga pelo Depósito, e onde desfazê-lo. */

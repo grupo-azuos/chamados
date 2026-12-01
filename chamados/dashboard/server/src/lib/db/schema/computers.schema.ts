@@ -1,6 +1,5 @@
 import { HEALTH_STATUSES } from '@template/shared/domain/computer-health.util';
 import { COMPUTER_KINDS } from '@template/shared/domain/computer-kind.util';
-import { DISPOSAL_TYPES } from '@template/shared/domain/disposal.util';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -122,7 +121,7 @@ export const computers = inventorySchema.table(
      * jeito silencioso de ajustar o passado.
      */
     disposedAt: timestamp('disposed_at', { withTimezone: true, mode: 'date' }),
-    disposalType: text('disposal_type', { enum: DISPOSAL_TYPES }),
+    disposalType: text('disposal_type'),
     disposalReason: text('disposal_reason'),
     /* FK para `tickets.tickets(id)` criada na migration 0051 (sem import circular com tickets.schema). */
     disposalTicketId: integer('disposal_ticket_id'),
@@ -147,16 +146,11 @@ export const computers = inventorySchema.table(
     ),
     check('computers_kind_valid', sql`${table.kind} in (${valuesFor(COMPUTER_KINDS)})`),
     check('computers_health_score_range', sql`${table.healthScore} between 0 and 100`),
-    /* Máquina descartada sem tipo e sem motivo é uma saída que não explica nada — e o mapa
-       de "o que saiu de uso e por quê" é justamente para isso que existe. */
+    /* Máquina descartada precisa ter motivo (`disposal_type`); a observação (`disposal_reason`) é opcional. */
     check(
       'computers_disposal_complete',
       sql`(${table.disposedAt} is null and ${table.disposalType} is null and ${table.disposalReason} is null)
-        or (${table.disposedAt} is not null and ${table.disposalType} is not null and ${table.disposalReason} is not null)`,
-    ),
-    check(
-      'computers_disposal_type_valid',
-      sql`${table.disposalType} is null or ${table.disposalType} in (${valuesFor(DISPOSAL_TYPES)})`,
+        or (${table.disposedAt} is not null and ${table.disposalType} is not null)`,
     ),
   ],
 );

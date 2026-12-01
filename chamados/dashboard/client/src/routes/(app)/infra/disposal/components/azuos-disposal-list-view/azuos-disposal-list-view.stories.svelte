@@ -88,10 +88,18 @@
 
   const view = dataViewStateOf({
     paging: dataViewPagingOf('card', entries.length),
-    cardCounts: { defect: 1, scrap: 2, month: 2, 'with-ticket': 2 },
-    indicatorCounts: { 'origin-computer': 1, 'origin-part': 1, 'origin-manual': 1 },
+    cardCounts: { 'origin-computer': 1, 'origin-part': 1, month: 2, 'with-ticket': 2 },
+    indicatorCounts: { 'origin-manual': 1, 'with-notes': 3, 'without-ticket': 1 },
   });
-  const data = { entries, visibleEntries: entries, departments: ['Financeiro'], responsibles: [], view, restoring: null };
+  const data = {
+    entries,
+    visibleEntries: entries,
+    reasons: ['Placa queimada', 'Tela trincada'],
+    departments: ['Financeiro'],
+    responsibles: [],
+    view,
+    restoring: null,
+  };
   const none = { ...data, entries: [], visibleEntries: [] };
   const actions = {
     ...dataViewActionsOf(fn),

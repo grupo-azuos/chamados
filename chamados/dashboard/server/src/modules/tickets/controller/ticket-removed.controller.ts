@@ -70,7 +70,7 @@ export class TicketRemovedController {
   @ApiForbiddenResponse({ description: 'Quem pede não atende este chamado.' })
   @ApiConflictResponse({ description: 'O item já voltou ao chamado por outro caminho.' })
   @ApiUnprocessableEntityResponse({
-    description: 'Chamado encerrado, ou o depósito não tem mais o item.',
+    description: 'Chamado encerrado, ou o estoque não tem mais o item.',
   })
   async restore(
     @CurrentUser() user: RequestUser,

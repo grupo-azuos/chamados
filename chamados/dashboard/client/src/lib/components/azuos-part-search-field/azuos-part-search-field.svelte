@@ -55,7 +55,7 @@
   }
 
   function partMetaOf(option: AzuosPartSearchOption): string {
-    return [option.categoryLabel, option.conditionLabel].filter(Boolean).join(' · ') || 'Depósito';
+    return [option.categoryLabel, option.conditionLabel].filter(Boolean).join(' · ') || 'Estoque';
   }
 </script>
 
@@ -143,7 +143,7 @@
   <Dialog open={true} onOpenChange={(next: boolean) => (next ? undefined : (isOpen = false))}>
     <DialogContent class="sm:max-w-5xl">
       <DialogHeader>
-        <DialogTitle>{ui.dialogTitle ?? 'Escolher peça do depósito'}</DialogTitle>
+        <DialogTitle>{ui.dialogTitle ?? 'Escolher peça do estoque'}</DialogTitle>
         <DialogDescription>
           Busque a peça por nome ou categoria, marque uma opção e aplique. Nada muda antes de aplicar.
         </DialogDescription>
@@ -191,11 +191,11 @@
       {:else}
         <ul
           class="divide-border grid max-h-[55vh] grid-cols-1 divide-y overflow-y-auto md:grid-cols-2 md:gap-x-6"
-          aria-label="Peças do depósito"
+          aria-label="Peças do estoque"
         >
           {#each visible as option (option.value)}
             {@const isSelected = draftValue === option.value}
-            <li class="flex items-center justify-between gap-3 px-1 py-1">
+            <li class="flex items-center justify-between gap-3 px-1 py-1.5">
               <CheckboxField
                 data={{
                   label: option.name,
@@ -203,13 +203,15 @@
                   isChecked: isSelected,
                   description: partMetaOf(option),
                 }}
-                ui={{ className: 'min-w-0' }}
+                ui={{ className: 'min-w-0 flex-1' }}
                 actions={{ onChange: () => (draftValue = isSelected ? '' : option.value) }}
               />
-              <StatusBadge
-                data={{ label: `${option.balance} na prateleira` }}
-                ui={{ tone: option.balance === 0 ? 'danger' : 'success', size: 'sm' }}
-              />
+              <span class="shrink-0">
+                <StatusBadge
+                  data={{ label: `${option.balance} na prateleira` }}
+                  ui={{ tone: option.balance === 0 ? 'danger' : 'success', size: 'sm' }}
+                />
+              </span>
             </li>
           {/each}
         </ul>
@@ -218,9 +220,9 @@
       <DialogFooter class="items-center gap-2 sm:justify-between">
         <p class="text-ink-700 text-sm font-medium" role="status">
           {draftValue ? '1 peça selecionada' : (data.extraOption?.label ?? 'Nenhuma peça selecionada')}
-          {#if draftValue || data.extraOption}
+          {#if draftValue}
             <ActionButton
-              data={{ label: data.extraOption?.label ?? 'Limpar' }}
+              data={{ label: 'Limpar' }}
               ui={{ variant: 'ghost', size: 'sm', className: 'ml-2' }}
               actions={{ onClick: () => (draftValue = '') }}
             />

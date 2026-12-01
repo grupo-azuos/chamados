@@ -136,7 +136,7 @@ describe('the infra/computers detail route with the machine loaded', () => {
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    await user.click(screen.getByRole('button', { name: /Voltar para o inventário/ }));
+    await user.click(screen.getByRole('button', { name: /Voltar para Máquinas/ }));
     expect(goto).toHaveBeenCalledWith('/infra/computers');
   });
 
@@ -186,7 +186,7 @@ describe('the infra/computers detail route with the machine loaded', () => {
     renderPage(Page as never);
 
     expect(
-      await screen.findByText('Este computador não está mais no inventário'),
+      await screen.findByText('Este computador não está mais em Máquinas'),
     ).toBeInTheDocument();
   });
 });

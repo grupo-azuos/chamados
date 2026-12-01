@@ -99,7 +99,7 @@ export class InventoryItemsService {
    * Não exige login no Chamados, pois patrimônio pode ser atribuído a qualquer colaborador.
    */
   async listResponsibles(user: RequestUser): Promise<InventoryResponsible[]> {
-    assertCanRead(user.role, 'o inventário da Manutenção');
+    assertCanRead(user.role, 'Máquinas da Manutenção');
     if (!this.directory) return [];
 
     const people = await this.directory.listAllUsers();
@@ -123,7 +123,7 @@ export class InventoryItemsService {
   }
 
   async list(user: RequestUser, query: InventoryItemListQuery): Promise<Paginated<InventoryItem>> {
-    assertCanRead(user.role, 'o inventário da Manutenção');
+    assertCanRead(user.role, 'Máquinas da Manutenção');
 
     const page = await this.repository.list(query, await this.drillOf(user, query));
     const links = await this.repository.ticketLinksOf(page.rows.map((row) => row.id));
@@ -143,7 +143,7 @@ export class InventoryItemsService {
   }
 
   async findById(user: RequestUser, id: number): Promise<InventoryItem> {
-    assertCanRead(user.role, 'o inventário da Manutenção');
+    assertCanRead(user.role, 'Máquinas da Manutenção');
 
     const links = await this.repository.ticketLinksOf([id]);
 
@@ -215,7 +215,7 @@ export class InventoryItemsService {
     user: RequestUser,
     query: InventoryMovementListQuery,
   ): Promise<Paginated<InventoryMovement>> {
-    assertCanRead(user.role, 'o depósito da Manutenção');
+    assertCanRead(user.role, 'o estoque da Manutenção');
 
     const page = await this.repository.listMovements(query);
 
@@ -242,7 +242,7 @@ export class InventoryItemsService {
     itemId: number,
     input: CreateInventoryMovementInput,
   ): Promise<InventoryMovement> {
-    assertCanManageInContext(user, 'manutencao', 'movimentar o depósito');
+    assertCanManageInContext(user, 'manutencao', 'movimentar o estoque');
 
     const quantity = Number(input.quantity);
 
@@ -277,7 +277,7 @@ export class InventoryItemsService {
     user: RequestUser,
     input: CreateStockMovementInput,
   ): Promise<InventoryMovement> {
-    assertCanManageInContext(user, 'manutencao', 'movimentar o depósito');
+    assertCanManageInContext(user, 'manutencao', 'movimentar o estoque');
 
     const quantity = Number(input.quantity);
 
@@ -329,7 +329,7 @@ export class InventoryItemsService {
 
   /** Os nomes de produto, um por grafia (a mais usada) — a lista do campo "Nome do produto". */
   async names(user: RequestUser): Promise<string[]> {
-    assertCanRead(user.role, 'o inventário da Manutenção');
+    assertCanRead(user.role, 'Máquinas da Manutenção');
 
     return distinctInventoryNames(await this.repository.names());
   }
@@ -483,8 +483,8 @@ function takeFrom(
 
 function stockMessage(item: InventoryItemRow, quantity: number): string {
   if (item.balance === 0) {
-    return `Não há ${item.name} no depósito. Registre uma entrada antes.`;
+    return `Não há ${item.name} no estoque. Registre uma entrada antes.`;
   }
 
-  return `Só há ${item.balance} de ${item.name} no depósito, e o movimento é de ${quantity}. Confira a prateleira e registre a entrada que faltou.`;
+  return `Só há ${item.balance} de ${item.name} no estoque, e o movimento é de ${quantity}. Confira a prateleira e registre a entrada que faltou.`;
 }

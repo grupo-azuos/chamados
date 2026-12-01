@@ -4,10 +4,11 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { type DisposalOrigin } from '@template/shared/domain/disposal.util';
+import { disposalTypeLabel, type DisposalOrigin } from '@template/shared/domain/disposal.util';
 import {
   type DisposalEntry,
   type DisposalListQuery,
+  type DisposalReasonOption,
   type ParsedCreateDisposalInput,
   type ParsedUpdateManualDisposalInput,
 } from '@template/shared/schemas/disposal.schema';
@@ -31,11 +32,11 @@ import { DisposalsRepository } from '../repository/disposals.repository';
 const DISPOSAL_NOT_FOUND = 'Descarte não encontrado. Recarregue a lista.';
 const TICKET_NOT_FOUND = 'Chamado vinculado não encontrado. Confira o número e tente de novo.';
 const COMPUTER_NOT_FOUND = 'Computador vinculado não encontrado. Recarregue a lista.';
-const PART_NOT_FOUND = 'Peça vinculada não encontrada no depósito. Recarregue a lista.';
+const PART_NOT_FOUND = 'Peça vinculada não encontrada no estoque. Recarregue a lista.';
 
 /**
- * O DESCARTE da Infraestrutura: reúne computadores do inventário, peças baixadas do depósito
- * (direto ou por chamado) e itens livres, com vínculo opcional a chamado, máquina e depósito.
+ * O DESCARTE da Infraestrutura: reúne máquinas, peças baixadas do estoque (direto ou por chamado)
+ * e itens livres, com motivos cadastráveis e vínculo opcional a chamado, máquina e estoque.
  */
 @Injectable()
 export class DisposalsService {
@@ -43,6 +44,19 @@ export class DisposalsService {
     private readonly repository: DisposalsRepository,
     private readonly computers: ComputersService,
   ) {}
+
+  /** Motivos de descarte cadastrados no combobox + já utilizados em descartes anteriores. */
+  async reasonOptions(user: RequestUser): Promise<DisposalReasonOption[]> {
+    assertCanRead(user.role, 'o descarte');
+
+    return mergeReasonOptions(await this.repository.listReasonNames());
+  }
+
+  async registerReason(user: RequestUser, rawName: string): Promise<DisposalReasonOption> {
+    assertCanCreate(user.role, 'motivos de descarte');
+
+    return this.ensureReason(user, rawName);
+  }
 
   async list(user: RequestUser, query: Partial<DisposalListQuery> = {}): Promise<DisposalEntry[]> {
     assertCanRead(user.role, 'o descarte');
@@ -76,11 +90,13 @@ export class DisposalsService {
 
   async create(user: RequestUser, input: ParsedCreateDisposalInput): Promise<DisposalEntry> {
     assertCanCreate(user.role, 'descartes');
+    const type = (await this.ensureReason(user, input.type)).value;
+    const normalized: ParsedCreateDisposalInput = { ...input, type };
 
-    if (input.origin === 'computer') return this.createComputerDisposal(user, input);
-    if (input.origin === 'part') return this.createPartDisposal(user, input);
+    if (normalized.origin === 'computer') return this.createComputerDisposal(user, normalized);
+    if (normalized.origin === 'part') return this.createPartDisposal(user, normalized);
 
-    return this.createManualDisposal(user, input);
+    return this.createManualDisposal(user, normalized);
   }
 
   async updateManual(
@@ -93,13 +109,15 @@ export class DisposalsService {
     if (!current) throw new NotFoundException(DISPOSAL_NOT_FOUND);
     assertCanModifyRecord(user.role, user.email, current.item.createdBy, 'Este descarte');
 
+    const type = input.type ? (await this.ensureReason(user, input.type)).value : undefined;
+
     await this.assertLinksExist({
       computerId: input.computerId ?? null,
       partId: input.partId ?? null,
       ticketId: input.ticketId ?? null,
     });
     await this.repository.updateManualDisposal(id, {
-      ...buildManualPatch(input),
+      ...buildManualPatch({ ...input, ...(type !== undefined ? { type } : {}) }),
       updatedAt: new Date(),
       updatedBy: user.email,
     });
@@ -130,12 +148,22 @@ export class DisposalsService {
 
     if (origin === 'computer') {
       throw new BadRequestException(
-        'Máquinas devolvidas ao inventário podem ser descartadas novamente pelo cadastro.',
+        'Máquinas devolvidas podem ser descartadas novamente pelo cadastro.',
       );
     }
     if (origin === 'part') return this.unarchivePartDisposal(user, id);
 
     return this.unarchiveManualDisposal(user, id);
+  }
+
+  private async ensureReason(user: RequestUser, rawName: string): Promise<DisposalReasonOption> {
+    const name = rawName.trim().replace(/\s+/g, ' ');
+    const existing = findReasonMatch(await this.reasonOptions(user), name);
+    if (existing) return existing;
+
+    await this.repository.insertReason(name, user.email);
+
+    return { value: name, label: disposalTypeLabel(name) };
   }
 
   private async createComputerDisposal(
@@ -147,7 +175,7 @@ export class DisposalsService {
     await this.assertLinksExist({ ticketId });
     await this.computers.dispose(user, input.computerId, {
       type: input.type,
-      reason: input.reason,
+      reason: input.reason ?? null,
     });
     if (ticketId !== null) {
       await this.repository.setComputerDisposalTicket(input.computerId, ticketId);
@@ -163,7 +191,7 @@ export class DisposalsService {
     user: RequestUser,
     input: ParsedCreateDisposalInput,
   ): Promise<DisposalEntry> {
-    if (!input.partId) throw new UnprocessableEntityException('Escolha a peça do depósito.');
+    if (!input.partId) throw new UnprocessableEntityException('Escolha a peça do estoque.');
     const computerId = input.computerId ?? null;
     const ticketId = input.ticketId ?? null;
     await this.assertLinksExist({ computerId, ticketId });
@@ -172,7 +200,7 @@ export class DisposalsService {
       partId: input.partId,
       quantity: input.quantity ?? 1,
       type: input.type,
-      reason: input.reason,
+      reason: input.reason ?? null,
       computerId,
       ticketId,
       createdBy: user.email,
@@ -199,7 +227,7 @@ export class DisposalsService {
       category: input.category ?? 'other',
       quantity: input.quantity ?? 1,
       type: input.type,
-      reason: input.reason,
+      reason: input.reason ?? null,
       computerId,
       partId,
       ticketId,
@@ -287,4 +315,30 @@ function buildManualPatch(input: ParsedUpdateManualDisposalInput) {
     ...(input.partId !== undefined ? { partId: input.partId } : {}),
     ...(input.ticketId !== undefined ? { ticketId: input.ticketId } : {}),
   };
+}
+
+function mergeReasonOptions(names: readonly string[]): DisposalReasonOption[] {
+  const byLabel = new Map<string, DisposalReasonOption>();
+  for (const raw of names) {
+    const value = raw.trim();
+    if (!value) continue;
+    const label = disposalTypeLabel(value);
+    const key = label.toLocaleLowerCase('pt-BR');
+    if (!byLabel.has(key)) byLabel.set(key, { value, label });
+  }
+
+  return [...byLabel.values()].sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
+}
+
+function findReasonMatch(
+  options: readonly DisposalReasonOption[],
+  name: string,
+): DisposalReasonOption | undefined {
+  const wanted = name.toLocaleLowerCase('pt-BR');
+
+  return options.find(
+    (option) =>
+      option.value.toLocaleLowerCase('pt-BR') === wanted ||
+      option.label.toLocaleLowerCase('pt-BR') === wanted,
+  );
 }
