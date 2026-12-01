@@ -23,6 +23,7 @@
   state={{ ...model.state, isOpen: true }}
   actions={{
     onConfirm: model.actions.onConfirm,
+    onCreateCategory: model.actions.onCreateCategory,
     onCancel: () => (model.state.isConfirming ? undefined : onClose()),
   }}
 />

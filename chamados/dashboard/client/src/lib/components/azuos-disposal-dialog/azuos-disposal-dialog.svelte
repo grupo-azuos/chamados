@@ -37,7 +37,8 @@
 
   import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
   import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
-  import { type DisposalPartOption } from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
+  import { type AzuosPartSearchOption } from '$lib/components/azuos-part-search-field/azuos-part-search-field.svelte';
+  import { type AzuosTicketSearchOption } from '$lib/components/azuos-ticket-search-field/azuos-ticket-search-field.svelte';
 
   export type AzuosDisposalDialogDefaults = {
     origin?: DisposalOrigin;
@@ -50,8 +51,9 @@
   export type AzuosDisposalDialogProps = {
     data: {
       computers: AzuosComputerSearchOption[];
-      parts: DisposalPartOption[];
-      tickets: AzuosComboboxFieldOption[];
+      parts: AzuosPartSearchOption[];
+      tickets: AzuosTicketSearchOption[];
+      categories?: AzuosComboboxFieldOption[];
       editing?: DisposalEntry | null;
       defaults?: AzuosDisposalDialogDefaults;
     };
@@ -59,11 +61,14 @@
       isOpen?: boolean;
       isConfirming?: boolean;
       isLoadingOptions?: boolean;
+      isCreatingCategory?: boolean;
       error?: string | null;
+      categoryError?: string | null;
     };
     actions: {
       onConfirm: (input: CreateDisposalInput) => void;
       onUpdateManual?: (id: number, input: UpdateManualDisposalInput) => void;
+      onCreateCategory?: (name: string) => Promise<string | undefined | void> | string | void;
       onCancel: () => void;
     };
   };
@@ -121,7 +126,7 @@
 
   function validateDraft(
     draft: DisposalFormDraft,
-    parts: readonly DisposalPartOption[],
+    parts: readonly AzuosPartSearchOption[],
   ): DisposalFormErrors {
     const errors: DisposalFormErrors = {};
     if (!draft.reason.trim()) errors.reason = 'Diga por que o item saiu de uso';
@@ -153,9 +158,9 @@
   }
 
   function categoryOf(raw: string | null | undefined): PartCategory {
-    return raw && (PART_CATEGORIES as readonly string[]).includes(raw)
-      ? (raw as PartCategory)
-      : 'other';
+    const trimmed = raw?.trim();
+
+    return trimmed || 'other';
   }
 
   function draftFromEditing(entry: DisposalEntry): DisposalFormDraft {
@@ -250,11 +255,12 @@
   } from '$lib/components/azuos-dialog/azuos-dialog';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
+  import PartSearchField from '$lib/components/azuos-part-search-field/azuos-part-search-field.svelte';
   import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
-  import SelectField from '$lib/components/azuos-select-field/azuos-select-field.svelte';
   import TextAreaField from '$lib/components/azuos-text-area-field/azuos-text-area-field.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
+  import TicketSearchField from '$lib/components/azuos-ticket-search-field/azuos-ticket-search-field.svelte';
 
   let { data, state: dialogState, actions }: AzuosDisposalDialogProps = $props();
 
@@ -302,19 +308,21 @@
   const errors = $derived<DisposalFormErrors>(hasTried ? validateDraft(draft, data.parts) : {});
   const isDisabled = $derived(Boolean(dialogState?.isConfirming));
 
-  const partOptionsWithNone = $derived([
-    { value: '', label: '(Sem vínculo com o depósito)' },
-    ...data.parts.map((part) => ({ value: part.value, label: part.label })),
-  ]);
+  const categoryOptions = $derived.by(() => {
+    const base = data.categories && data.categories.length > 0 ? data.categories : CATEGORY_OPTIONS;
+    if (!category || base.some((option) => option.value === category)) return base;
 
-  const ticketOptionsWithNone = $derived([
-    { value: '', label: '(Sem chamado vinculado)' },
-    ...data.tickets,
-  ]);
+    return [...base, { value: category, label: partCategoryLabel(category) }];
+  });
 
   function changeOrigin(next: string): void {
     origin = next as DisposalOrigin;
     hasTried = false;
+  }
+
+  async function handleCreateCategory(typed: string): Promise<void> {
+    const created = await actions.onCreateCategory?.(typed);
+    category = created || typed;
   }
 
   function confirm(): void {
@@ -384,18 +392,19 @@
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_7.5rem]">
           <div class="flex flex-col gap-1.5">
             <span class="text-ink-700 text-sm font-medium">Peça do depósito</span>
-            <ComboboxField
-              data={{
-                value: partId,
-                options: data.parts.map((part) => ({ value: part.value, label: part.label })),
-              }}
+            <PartSearchField
+              data={{ value: partId, options: data.parts }}
               ui={{
                 ariaLabel: 'Peça do depósito',
                 placeholder: 'Escolha a peça',
-                searchPlaceholder: 'Buscar peça…',
-                emptyLabel: 'Nenhuma peça no depósito',
+                dialogTitle: 'Escolher peça do depósito para descarte',
+                searchPlaceholder: 'Nome da peça, categoria ou condição…',
               }}
-              state={{ isDisabled: isDisabled || dialogState?.isLoadingOptions, isInvalid: Boolean(errors.part) }}
+              state={{
+                isDisabled,
+                isLoading: dialogState?.isLoadingOptions,
+                isInvalid: Boolean(errors.part),
+              }}
               actions={{ onChange: (value: string) => (partId = value) }}
             />
             {#if errors.part}
@@ -425,12 +434,30 @@
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_7.5rem]">
           <div class="flex flex-col gap-1.5">
             <span class="text-ink-700 text-sm font-medium">Categoria</span>
-            <SelectField
-              data={{ value: category, options: CATEGORY_OPTIONS }}
-              ui={{ ariaLabel: 'Categoria do item', placeholder: 'Escolha a categoria' }}
-              state={{ isDisabled }}
-              actions={{ onChange: (value: string) => (category = value as PartCategory) }}
+            <ComboboxField
+              data={{ value: category, options: categoryOptions }}
+              ui={{
+                ariaLabel: 'Categoria do item',
+                placeholder: 'Escolha ou cadastre uma categoria',
+                searchPlaceholder: 'Buscar ou cadastrar categoria…',
+                createLabel: 'Cadastrar',
+                emptyLabel: 'Nenhuma categoria encontrada',
+              }}
+              state={{
+                isDisabled: isDisabled || dialogState?.isCreatingCategory,
+                isInvalid: Boolean(dialogState?.categoryError),
+              }}
+              actions={{
+                onChange: (value: string) => (category = value),
+                onCreate: actions.onCreateCategory ? handleCreateCategory : undefined,
+              }}
             />
+            {#if dialogState?.isCreatingCategory}
+              <p class="text-muted-foreground text-xs" role="status">Cadastrando categoria…</p>
+            {/if}
+            {#if dialogState?.categoryError}
+              <p class="text-destructive text-xs" role="alert">{dialogState.categoryError}</p>
+            {/if}
           </div>
 
           <TextField
@@ -471,15 +498,19 @@
 
       <div class="flex flex-col gap-1.5">
         <span class="text-ink-700 text-sm font-medium">Chamado vinculado (opcional)</span>
-        <ComboboxField
-          data={{ value: ticketId, options: ticketOptionsWithNone }}
+        <TicketSearchField
+          data={{
+            value: ticketId,
+            options: data.tickets,
+            extraOption: { value: '', label: '(Sem chamado vinculado)' },
+          }}
           ui={{
             ariaLabel: 'Chamado vinculado',
             placeholder: '(Sem chamado vinculado)',
-            searchPlaceholder: 'Buscar por protocolo ou descrição…',
-            emptyLabel: 'Nenhum chamado encontrado',
+            dialogTitle: 'Vincular um chamado ao descarte',
+            searchPlaceholder: 'Protocolo, descrição ou responsável…',
           }}
-          state={{ isDisabled }}
+          state={{ isDisabled, isLoading: dialogState?.isLoadingOptions }}
           actions={{ onChange: (value: string) => (ticketId = value) }}
         />
       </div>
@@ -508,15 +539,19 @@
       {#if origin === 'manual'}
         <div class="flex flex-col gap-1.5">
           <span class="text-ink-700 text-sm font-medium">Peça do depósito relacionada (opcional)</span>
-          <ComboboxField
-            data={{ value: partId, options: partOptionsWithNone }}
+          <PartSearchField
+            data={{
+              value: partId,
+              options: data.parts,
+              extraOption: { value: '', label: '(Sem vínculo com o depósito)' },
+            }}
             ui={{
               ariaLabel: 'Peça do depósito relacionada',
               placeholder: '(Sem vínculo com o depósito)',
-              searchPlaceholder: 'Buscar peça…',
-              emptyLabel: 'Nenhuma peça encontrada',
+              dialogTitle: 'Vincular uma peça do depósito ao descarte',
+              searchPlaceholder: 'Nome da peça, categoria ou condição…',
             }}
-            state={{ isDisabled: isDisabled || dialogState?.isLoadingOptions }}
+            state={{ isDisabled, isLoading: dialogState?.isLoadingOptions }}
             actions={{ onChange: (value: string) => (partId = value) }}
           />
         </div>
