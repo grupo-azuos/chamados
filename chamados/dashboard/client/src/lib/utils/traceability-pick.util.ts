@@ -77,11 +77,6 @@ export function personPicks(
   }));
 }
 
-/** "Responsáveis por PC": só quem responde por alguma máquina hoje. */
-export function onlyResponsibles(picks: readonly TraceabilityPick[]): TraceabilityPick[] {
-  return picks.filter((pick) => (pick.computers ?? 0) > 0);
-}
-
 /** A busca: o nome, a linha de apoio e o detalhe, sem diferença de maiúscula; e o departamento. */
 export function filterPicks(
   picks: readonly TraceabilityPick[],
