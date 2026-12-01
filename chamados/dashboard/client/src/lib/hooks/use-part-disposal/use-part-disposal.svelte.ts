@@ -8,11 +8,10 @@ import { readError } from '$lib/api/http-client';
 import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
 import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
 import { type AzuosDisposalDialogDefaults } from '$lib/components/azuos-disposal-dialog/azuos-disposal-dialog.svelte';
+import { type AzuosPartSearchOption } from '$lib/components/azuos-part-search-field/azuos-part-search-field.svelte';
+import { type AzuosTicketSearchOption } from '$lib/components/azuos-ticket-search-field/azuos-ticket-search-field.svelte';
 import { DASHBOARD_QUERY_KEY } from '$lib/hooks/use-dashboard/use-dashboard.svelte';
-import {
-  DISPOSALS_QUERY_KEY,
-  type DisposalPartOption,
-} from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
+import { DISPOSALS_QUERY_KEY } from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
 import {
   toDisposalPartOptions,
   useDisposalOptions,
@@ -23,17 +22,21 @@ import { PARTS_QUERY_KEY } from '$lib/hooks/use-part-list/use-part-list.svelte';
 export type PartDisposalModel = {
   data: {
     computers: AzuosComputerSearchOption[];
-    parts: DisposalPartOption[];
-    tickets: AzuosComboboxFieldOption[];
+    parts: AzuosPartSearchOption[];
+    tickets: AzuosTicketSearchOption[];
+    categories: AzuosComboboxFieldOption[];
     defaults: AzuosDisposalDialogDefaults;
   };
   state: {
     isConfirming: boolean;
     isLoadingOptions: boolean;
+    isCreatingCategory: boolean;
     error: string | null;
+    categoryError: string | null;
   };
   actions: {
     onConfirm: (input: CreateDisposalInput) => void;
+    onCreateCategory: (name: string) => Promise<string | undefined>;
   };
 };
 
@@ -72,6 +75,7 @@ export function usePartDisposalModel(params: {
         computers: options.computerOptions,
         parts,
         tickets: options.ticketOptions,
+        categories: options.categoryOptions,
         defaults: {
           origin: 'part' as const,
           partId: params.part.id,
@@ -83,13 +87,16 @@ export function usePartDisposalModel(params: {
       return {
         isConfirming: mutation.current.isPending,
         isLoadingOptions: options.isLoading,
+        isCreatingCategory: options.isCreatingCategory,
         error: readError(mutation.current.error) ?? options.error,
+        categoryError: options.categoryError,
       };
     },
     actions: {
       onConfirm: (input) => {
         if (!mutation.current.isPending) mutation.current.mutate(input);
       },
+      onCreateCategory: (name) => options.createCategory(name),
     },
   };
 }

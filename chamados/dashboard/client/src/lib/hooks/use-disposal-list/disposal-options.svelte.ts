@@ -1,9 +1,15 @@
+import {
+  PART_CATEGORIES,
+  partCategoryLabel,
+  partConditionLabel,
+} from '@template/shared/domain/part-catalog.util';
+import { ticketDepartmentLabel } from '@template/shared/domain/ticket-catalog.util';
 import { formatTicketProtocol } from '@template/shared/domain/ticket-protocol.util';
 import { type Computer } from '@template/shared/schemas/computer.schema';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
-import { type Part } from '@template/shared/schemas/part.schema';
+import { type Part, type PartCategoryOption } from '@template/shared/schemas/part.schema';
 import { type Ticket } from '@template/shared/schemas/ticket.schema';
-import { createQuery } from '@tanstack/svelte-query';
+import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 import { derived, type Readable } from 'svelte/store';
 
 import { computersApi } from '$lib/api/computers.api';
@@ -12,31 +18,41 @@ import { partsApi } from '$lib/api/parts.api';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
 import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
+import { type AzuosPartSearchOption } from '$lib/components/azuos-part-search-field/azuos-part-search-field.svelte';
+import { type AzuosTicketSearchOption } from '$lib/components/azuos-ticket-search-field/azuos-ticket-search-field.svelte';
 import { COMPUTERS_QUERY_KEY } from '$lib/hooks/use-computer-list/use-computer-list.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { computerDepartmentLabel } from '$lib/utils/computer-place.util';
 
 const PARTS_QUERY_KEY = ['parts'] as const;
+export const PART_CATEGORIES_QUERY_KEY = ['parts', 'categories'] as const;
 
-export type DisposalPartOption = {
-  value: string;
-  label: string;
-  balance: number;
-};
+export type DisposalPartOption = AzuosPartSearchOption;
 
 export type DisposalOptionsModel = {
   readonly computerOptions: AzuosComputerSearchOption[];
-  readonly partOptions: DisposalPartOption[];
-  readonly ticketOptions: AzuosComboboxFieldOption[];
+  readonly partOptions: AzuosPartSearchOption[];
+  readonly ticketOptions: AzuosTicketSearchOption[];
+  readonly categoryOptions: AzuosComboboxFieldOption[];
   readonly isLoading: boolean;
+  readonly isCreatingCategory: boolean;
   readonly error: string | null;
+  readonly categoryError: string | null;
+  readonly createCategory: (name: string) => Promise<string | undefined>;
 };
 
+const DEFAULT_CATEGORIES: AzuosComboboxFieldOption[] = PART_CATEGORIES.map((value) => ({
+  value,
+  label: partCategoryLabel(value),
+}));
+
 /**
- * Carrega sob demanda as listas de máquinas ativas, peças do depósito e chamados da Infra
- * usadas pelos diálogos de descarte (na tela de Descarte, no Depósito e na ficha do Chamado).
+ * Carrega sob demanda as listas de máquinas ativas, peças do depósito, chamados da Infra e
+ * categorias cadastráveis usadas pelos diálogos de descarte.
  */
 export function useDisposalOptions(enabledStore: Readable<boolean>): DisposalOptionsModel {
+  const queryClient = useQueryClient();
+
   const computers = mirrorStore(
     createQuery(
       derived(enabledStore, (isOpen) => ({
@@ -70,6 +86,26 @@ export function useDisposalOptions(enabledStore: Readable<boolean>): DisposalOpt
     ),
   );
 
+  const categories = mirrorStore(
+    createQuery(
+      derived(enabledStore, (isOpen) => ({
+        queryKey: [...PART_CATEGORIES_QUERY_KEY],
+        queryFn: () => partsApi.categories(),
+        enabled: isOpen,
+        notifyOnChangeProps: 'all' as const,
+      })),
+    ),
+  );
+
+  const createCategoryMutation = mirrorStore(
+    createMutation({
+      mutationFn: (name: string) => partsApi.createCategory(name),
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: PART_CATEGORIES_QUERY_KEY });
+      },
+    }),
+  );
+
   return {
     get computerOptions() {
       return toDisposalComputerOptions(computers.current.data?.items);
@@ -80,11 +116,28 @@ export function useDisposalOptions(enabledStore: Readable<boolean>): DisposalOpt
     get ticketOptions() {
       return toDisposalTicketOptions(tickets.current.data?.items);
     },
+    get categoryOptions() {
+      return toDisposalCategoryOptions(categories.current.data, parts.current.data?.items);
+    },
     get isLoading() {
       return computers.current.isPending || parts.current.isPending;
     },
+    get isCreatingCategory() {
+      return createCategoryMutation.current.isPending;
+    },
     get error() {
       return readError(computers.current.error) ?? readError(parts.current.error);
+    },
+    get categoryError() {
+      return readError(createCategoryMutation.current.error);
+    },
+    createCategory: async (name: string) => {
+      try {
+        const created = await createCategoryMutation.current.mutateAsync(name);
+        return created.value;
+      } catch {
+        return undefined;
+      }
     },
   };
 }
@@ -104,22 +157,48 @@ export function toDisposalComputerOptions(
     }));
 }
 
-export function toDisposalPartOptions(items: Part[] | undefined): DisposalPartOption[] {
+export function toDisposalPartOptions(items: Part[] | undefined): AzuosPartSearchOption[] {
   return (items ?? []).map((part) => ({
     value: String(part.id),
+    name: part.name,
     label: `${part.name} (${part.balance} na prateleira)`,
+    categoryLabel: partCategoryLabel(part.category),
+    conditionLabel: partConditionLabel(part.condition),
     balance: part.balance,
   }));
 }
 
-export function toDisposalTicketOptions(items: Ticket[] | undefined): AzuosComboboxFieldOption[] {
+export function toDisposalTicketOptions(items: Ticket[] | undefined): AzuosTicketSearchOption[] {
   return (items ?? []).map((ticket) => {
+    const protocol = ticket.protocol || formatTicketProtocol(ticket.id);
     const summary = ticket.description.replace(/\s+/g, ' ').trim();
     const short = summary.length > 60 ? `${summary.slice(0, 57)}…` : summary;
 
     return {
       value: String(ticket.id),
-      label: `${formatTicketProtocol(ticket.id)} — ${short}`,
+      protocol,
+      label: `${protocol} — ${short}`,
+      description: ticket.description,
+      requesterName: ticket.requesterName ?? null,
+      assignee: ticket.assignee ?? null,
+      department: ticket.department ? ticketDepartmentLabel(ticket.department) : null,
+      status: ticket.status ?? null,
     };
   });
+}
+
+export function toDisposalCategoryOptions(
+  catalog: PartCategoryOption[] | undefined,
+  parts: Part[] | undefined,
+): AzuosComboboxFieldOption[] {
+  const byLabel: Record<string, AzuosComboboxFieldOption> = {};
+  const add = (value: string, label: string) => {
+    const key = label.toLocaleLowerCase('pt-BR');
+    if (key && !(key in byLabel)) byLabel[key] = { value, label };
+  };
+
+  for (const option of catalog ?? DEFAULT_CATEGORIES) add(option.value, option.label);
+  for (const part of parts ?? []) add(part.name, part.name);
+
+  return Object.values(byLabel).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
 }

@@ -1,6 +1,7 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { canWriteModule } from '@template/shared/domain/module-access.util';
+import { ticketDepartmentLabel } from '@template/shared/domain/ticket-catalog.util';
 import {
   type CreateDisposalInput,
   type DisposalEntry,
@@ -14,26 +15,30 @@ import { readError } from '$lib/api/http-client';
 import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
 import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
 import { type AzuosDisposalDialogDefaults } from '$lib/components/azuos-disposal-dialog/azuos-disposal-dialog.svelte';
+import { type AzuosPartSearchOption } from '$lib/components/azuos-part-search-field/azuos-part-search-field.svelte';
+import { type AzuosTicketSearchOption } from '$lib/components/azuos-ticket-search-field/azuos-ticket-search-field.svelte';
 import { COMPUTERS_QUERY_KEY } from '$lib/hooks/use-computer-list/use-computer-list.svelte';
 import { DASHBOARD_QUERY_KEY } from '$lib/hooks/use-dashboard/use-dashboard.svelte';
-import {
-  DISPOSALS_QUERY_KEY,
-  type DisposalPartOption,
-} from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
+import { DISPOSALS_QUERY_KEY } from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
 import { useDisposalOptions } from '$lib/hooks/use-disposal-list/disposal-options.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { PARTS_QUERY_KEY } from '$lib/hooks/use-part-list/use-part-list.svelte';
 import { TICKETS_QUERY_KEY } from '$lib/hooks/use-ticket-list/use-ticket-list.svelte';
 
-export type TicketDisposalTarget = Pick<Ticket, 'id' | 'protocol' | 'description' | 'computerId'>;
+export type TicketDisposalTarget = Pick<
+  Ticket,
+  'id' | 'protocol' | 'description' | 'computerId'
+> &
+  Partial<Pick<Ticket, 'requesterName' | 'assignee' | 'department' | 'status'>>;
 
 export type TicketDisposalsModel = {
   data: {
     entries: DisposalEntry[];
     restoring: DisposalEntry | null;
     computerOptions: AzuosComputerSearchOption[];
-    partOptions: DisposalPartOption[];
-    ticketOptions: AzuosComboboxFieldOption[];
+    partOptions: AzuosPartSearchOption[];
+    ticketOptions: AzuosTicketSearchOption[];
+    categoryOptions: AzuosComboboxFieldOption[];
     defaults: AzuosDisposalDialogDefaults;
   };
   state: {
@@ -42,16 +47,19 @@ export type TicketDisposalsModel = {
     isRegistering: boolean;
     isSavingDisposal: boolean;
     isLoadingOptions: boolean;
+    isCreatingCategory: boolean;
     revertingKey: string | null;
     isReverting: boolean;
     error: string | null;
     actionError: string | null;
     disposalError: string | null;
+    categoryError: string | null;
   };
   actions: {
     onRegister: () => void;
     onCancelDisposal: () => void;
     onConfirmDisposal: (input: CreateDisposalInput) => void;
+    onCreateCategory: (name: string) => Promise<string | undefined>;
     onAskRevert: (entry: DisposalEntry) => void;
     onCancelRevert: () => void;
     onConfirmRevert: () => void;
@@ -113,11 +121,20 @@ export function useTicketDisposalsModel(ticket: TicketDisposalTarget): TicketDis
     }),
   );
 
-  const fallbackTicketOption = (): AzuosComboboxFieldOption => {
+  const fallbackTicketOption = (): AzuosTicketSearchOption => {
     const clean = ticket.description.replace(/\s+/g, ' ').trim();
     const short = clean.length > 60 ? `${clean.slice(0, 57)}…` : clean;
 
-    return { value: String(ticket.id), label: `${ticket.protocol} — ${short}` };
+    return {
+      value: String(ticket.id),
+      protocol: ticket.protocol,
+      label: `${ticket.protocol} — ${short}`,
+      description: ticket.description,
+      requesterName: ticket.requesterName ?? null,
+      assignee: ticket.assignee ?? null,
+      department: ticket.department ? ticketDepartmentLabel(ticket.department) : null,
+      status: ticket.status ?? null,
+    };
   };
 
   return {
@@ -134,6 +151,7 @@ export function useTicketDisposalsModel(ticket: TicketDisposalTarget): TicketDis
         computerOptions: options.computerOptions,
         partOptions: options.partOptions,
         ticketOptions,
+        categoryOptions: options.categoryOptions,
         defaults: {
           ticketId: ticket.id,
           computerId: ticket.computerId ?? undefined,
@@ -147,11 +165,13 @@ export function useTicketDisposalsModel(ticket: TicketDisposalTarget): TicketDis
         isRegistering: registering.current,
         isSavingDisposal: create.current.isPending,
         isLoadingOptions: options.isLoading,
+        isCreatingCategory: options.isCreatingCategory,
         revertingKey: revert.current.isPending ? (revert.current.variables?.key ?? null) : null,
         isReverting: revert.current.isPending,
         error: readError(list.current.error),
         actionError: readError(revert.current.error),
         disposalError: readError(create.current.error) ?? options.error,
+        categoryError: options.categoryError,
       };
     },
     actions: {
@@ -167,6 +187,7 @@ export function useTicketDisposalsModel(ticket: TicketDisposalTarget): TicketDis
         if (!canWriteModule(page.data.user, 'infra') || create.current.isPending) return;
         create.current.mutate(input);
       },
+      onCreateCategory: (name) => options.createCategory(name),
       onAskRevert: (entry) => {
         revert.current.reset();
         restoringStore.set(entry);
