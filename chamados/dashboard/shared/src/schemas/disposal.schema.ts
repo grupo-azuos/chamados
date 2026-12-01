@@ -1,38 +1,55 @@
 import { z } from 'zod';
 
 import { COMPUTER_KINDS } from '../domain/computer-kind.util';
-import { DISPOSAL_ORIGINS, DISPOSAL_TYPES } from '../domain/disposal.util';
+import { DISPOSAL_ORIGINS, DISPOSAL_TYPE_MAX_LENGTH } from '../domain/disposal.util';
+import { PART_CONDITIONS } from '../domain/part-catalog.util';
+import { TICKET_PRIORITIES, TICKET_STATUSES } from '../domain/ticket-status.util';
 import { archivedFilterSchema, archiveSchema } from './archive.schema';
+import { disposalTypeSchema } from './computer.schema';
 import { partCategorySchema } from './part.schema';
 
 /**
  * O CONTRATO do Descarte da Infraestrutura.
  *
- * Reúne numa lista só tudo o que saiu de uso: computadores do inventário, peças baixadas do
- * depósito (direto ou via chamado) e itens livres cadastrados na própria tela de Descarte.
+ * Reúne numa lista só tudo o que saiu de uso: computadores de Máquinas, peças baixadas do Estoque
+ * (direto ou via chamado) e itens livres cadastrados na própria tela de Descarte.
  */
 export const DISPOSAL_ITEM_NAME_MAX_LENGTH = 200;
 export const DISPOSAL_ITEM_REASON_MAX_LENGTH = 500;
 export const DISPOSAL_MAX_QUANTITY = 999;
 
+export { DISPOSAL_TYPE_MAX_LENGTH, disposalTypeSchema };
+
 export const disposalOriginSchema = z.enum(DISPOSAL_ORIGINS, {
   error: 'Escolha de onde vem o item descartado',
 });
 
-export const disposalTypeSchema = z.enum(DISPOSAL_TYPES, {
-  error: 'Escolha se o item está com defeito ou virou lixo',
+export const disposalReasonOptionSchema = z.object({
+  value: disposalTypeSchema,
+  label: z.string().trim().min(1),
 });
+
+export type DisposalReasonOption = z.infer<typeof disposalReasonOptionSchema>;
+
+export const createDisposalReasonSchema = z.object({
+  name: disposalTypeSchema,
+});
+
+export type CreateDisposalReasonInput = z.input<typeof createDisposalReasonSchema>;
 
 const disposalCategorySchema = partCategorySchema;
 
-const disposalReasonSchema = z
-  .string({ error: 'Diga por que o item saiu de uso' })
+/** Observação opcional do descarte; texto vazio vira nulo. */
+const disposalNoteSchema = z
+  .string()
   .trim()
-  .min(1, 'Diga por que o item saiu de uso')
   .max(
     DISPOSAL_ITEM_REASON_MAX_LENGTH,
-    `O motivo pode ter até ${DISPOSAL_ITEM_REASON_MAX_LENGTH} caracteres`,
-  );
+    `A observação pode ter até ${DISPOSAL_ITEM_REASON_MAX_LENGTH} caracteres`,
+  )
+  .transform((value) => (value === '' ? null : value))
+  .nullable()
+  .optional();
 
 const optionalPositiveId = z.coerce.number<number>().int().positive().nullable().optional();
 
@@ -51,7 +68,59 @@ const optionalItemNameSchema = z
   )
   .optional();
 
-/** Um item na lista unificada do Descarte (computador, peça do depósito ou item livre). */
+/** Metadados completos da máquina descartada ou vinculada ao descarte. */
+export const disposalComputerMetaSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+  displayName: z.string().nullable(),
+  kind: z.enum(COMPUTER_KINDS).nullable(),
+  department: z.string().nullable(),
+  responsibleId: z.string().nullable(),
+  responsibleName: z.string().nullable(),
+  os: z.string().nullable(),
+  platform: z.string().nullable(),
+  cpuModel: z.string().nullable(),
+  totalMemoryBytes: z.number().nullable(),
+  totalDiskBytes: z.number().nullable(),
+  localIp: z.string().nullable(),
+  macAddress: z.string().nullable(),
+  agentVersion: z.string().nullable(),
+  lastSeenAt: z.iso.datetime().nullable(),
+  notes: z.string().nullable(),
+});
+
+export type DisposalComputerMeta = z.infer<typeof disposalComputerMetaSchema>;
+
+/** Metadados completos da peça do Estoque descartada ou vinculada ao descarte. */
+export const disposalPartMetaSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+  category: disposalCategorySchema,
+  condition: z.enum(PART_CONDITIONS),
+  balance: z.number().int().min(0),
+  balanceAfter: z.number().int().min(0).nullable(),
+  handledBy: z.string().nullable(),
+});
+
+export type DisposalPartMeta = z.infer<typeof disposalPartMetaSchema>;
+
+/** Metadados completos do chamado vinculado ao descarte. */
+export const disposalTicketMetaSchema = z.object({
+  id: z.number().int().positive(),
+  protocol: z.string(),
+  status: z.enum(TICKET_STATUSES),
+  priority: z.enum(TICKET_PRIORITIES),
+  problemType: z.string(),
+  requesterName: z.string(),
+  assignee: z.string().nullable(),
+  department: z.string(),
+  description: z.string(),
+  createdAt: z.iso.datetime(),
+});
+
+export type DisposalTicketMeta = z.infer<typeof disposalTicketMetaSchema>;
+
+/** Um item na lista unificada do Descarte (máquina, peça do estoque ou item livre). */
 export const disposalEntrySchema = z.object({
   /** Chave estável na grade ("computer:4", "part:12", "manual:7"). */
   key: z.string(),
@@ -62,7 +131,9 @@ export const disposalEntrySchema = z.object({
   code: z.string().nullable(),
   category: disposalCategorySchema.nullable(),
   quantity: z.number().int().positive(),
+  /** Motivo do descarte (dinâmico, ou chave antiga `defect`/`scrap`). */
   type: disposalTypeSchema,
+  /** Observação livre opcional sobre o descarte. */
   reason: z.string().nullable(),
   department: z.string().nullable(),
   responsibleId: z.string().nullable(),
@@ -78,18 +149,23 @@ export const disposalEntrySchema = z.object({
   canRevert: z.boolean(),
   disposedAt: z.iso.datetime(),
   createdBy: z.string().nullable(),
-  /** Nulo em uso; preenchido quando estornado (peça do depósito ou item livre), para o "Desfazer". */
+  updatedAt: z.iso.datetime().nullable().optional(),
+  updatedBy: z.string().nullable().optional(),
+  computerMeta: disposalComputerMetaSchema.nullable().optional(),
+  partMeta: disposalPartMetaSchema.nullable().optional(),
+  ticketMeta: disposalTicketMetaSchema.nullable().optional(),
+  /** Nulo em uso; preenchido quando estornado (peça do estoque ou item livre), para o "Desfazer". */
   archive: archiveSchema.optional(),
 });
 
 export type DisposalEntry = z.infer<typeof disposalEntrySchema>;
 
-/** Cadastrar um descarte a partir do inventário (PC), do depósito (peça) ou como item livre. */
+/** Cadastrar um descarte a partir de Máquinas (PC), do Estoque (peça) ou como item livre. */
 export const createDisposalSchema = z
   .object({
     origin: disposalOriginSchema,
     type: disposalTypeSchema,
-    reason: disposalReasonSchema,
+    reason: disposalNoteSchema,
     computerId: optionalPositiveId,
     partId: optionalPositiveId,
     ticketId: optionalPositiveId,
@@ -109,7 +185,7 @@ export const createDisposalSchema = z
       context.addIssue({
         code: 'custom',
         path: ['partId'],
-        message: 'Escolha a peça do depósito',
+        message: 'Escolha a peça do estoque',
       });
     }
     if (value.origin === 'manual' && !value.name?.trim()) {
@@ -124,7 +200,7 @@ export const createDisposalSchema = z
 export type CreateDisposalInput = z.input<typeof createDisposalSchema>;
 export type ParsedCreateDisposalInput = z.output<typeof createDisposalSchema>;
 
-/** Corrigir um item livre do Descarte (nome, categoria, quantidade, tipo, motivo e vínculos). */
+/** Corrigir um item livre do Descarte (nome, categoria, quantidade, motivo, observação e vínculos). */
 export const updateManualDisposalSchema = z.object({
   name: z
     .string()
@@ -138,7 +214,7 @@ export const updateManualDisposalSchema = z.object({
   category: disposalCategorySchema.optional(),
   quantity: disposalQuantitySchema.optional(),
   type: disposalTypeSchema.optional(),
-  reason: disposalReasonSchema.optional(),
+  reason: disposalNoteSchema,
   computerId: optionalPositiveId,
   partId: optionalPositiveId,
   ticketId: optionalPositiveId,
