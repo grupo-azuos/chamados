@@ -3,8 +3,8 @@
   O QUADRO DAS TAREFAS — uma coluna por situação: Aberta, Reaberta, AS PRÓPRIAS DA EQUIPE (na
   ordem dela, cada uma na cor que ganhou) e Finalizada, como no Paralegal. O mesmo arrastar do
   quadro dos chamados (`@dnd-kit`: teclado, o cartão inteiro seguindo o ponteiro, rolagem perto da
-  borda). "+ Nova situação" (a coluna tracejada antes de Finalizada) cria uma própria; o lápis da
-  coluna própria a edita. O card leva, no fundo, o ícone grande da coluna em que está.
+  borda). "+ Nova situação" (o bloco antes de Finalizada, no formato do Paralegal) cria uma própria;
+  o lápis da coluna própria a edita. O card leva, no fundo, o ícone grande da coluna em que está.
 
   Os movimentos são os de `moveOfTaskDrop`: soltar numa própria põe a tarefa nela; em Finalizada,
   finaliza; de Finalizada para Reaberta, reabre; da própria para a coluna fixa dela, sai da própria.
@@ -49,7 +49,6 @@
   import { DragDropProvider, DragOverlay, KeyboardSensor, PointerSensor } from '@dnd-kit/svelte';
   import Plus from '@lucide/svelte/icons/plus';
 
-  import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
   import DraggableCard from '$lib/components/azuos-kanban-draggable-card/azuos-kanban-draggable-card.svelte';
   import StageColumn from '$lib/components/azuos-kanban-column/azuos-kanban-column.svelte';
@@ -172,14 +171,15 @@
       {#each columns as { column, tasks } (column.id)}
         {@const look = lookOf(column)}
         {#if column.kind === 'status' && column.status === 'done' && ui?.canManageStages && actions.onNewStage}
-          <!-- O "+ Nova situação": no lugar onde a nova coluna vai nascer, como ação secundária. -->
-          <div class="flex w-72 shrink-0 justify-center pt-1 sm:w-80">
-            <ActionButton
-              data={{ label: 'Nova situação' }}
-              ui={{ variant: 'secondary', icon: Plus }}
-              actions={{ onClick: actions.onNewStage }}
-            />
-          </div>
+          <!-- O "+ Nova situação": o bloco na largura da coluna, igual ao do Paralegal. -->
+          <button
+            type="button"
+            onclick={actions.onNewStage}
+            class="bg-primary-soft text-foreground rounded-surface focus-visible:ring-ring/50 relative isolate flex min-h-24 w-72 shrink-0 cursor-pointer items-center justify-center gap-2 self-start text-sm font-semibold transition-colors outline-none before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-surface hover:before:bg-hover-veil focus-visible:ring-3 sm:w-80"
+          >
+            <Plus aria-hidden="true" class="size-4" />
+            Nova situação
+          </button>
         {/if}
         <StageColumn
           data={{ title: column.title, count: tasks.length }}
