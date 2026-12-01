@@ -1,7 +1,9 @@
 import {
+  createDisposalReasonSchema,
   createDisposalSchema,
   disposalEntrySchema,
   disposalListQuerySchema,
+  disposalReasonOptionSchema,
   updateManualDisposalSchema,
 } from '@template/shared/schemas/disposal.schema';
 
@@ -12,3 +14,5 @@ export class DisposalEntryDto extends createZodDto(disposalEntrySchema) {}
 export class CreateDisposalDto extends createZodDto(createDisposalSchema) {}
 export class UpdateManualDisposalDto extends createZodDto(updateManualDisposalSchema) {}
 export class DisposalListQueryDto extends createZodDto(disposalListQuerySchema) {}
+export class DisposalReasonOptionDto extends createZodDto(disposalReasonOptionSchema) {}
+export class CreateDisposalReasonDto extends createZodDto(createDisposalReasonSchema) {}

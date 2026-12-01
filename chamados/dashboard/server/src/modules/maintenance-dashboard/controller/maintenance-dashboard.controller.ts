@@ -16,9 +16,9 @@ export class MaintenanceDashboardController {
 
   @Get()
   @ApiOperation({
-    summary: 'Resume o inventário, o depósito e os orçamentos da Manutenção',
+    summary: 'Resume Máquinas, o estoque e os orçamentos da Manutenção',
     description:
-      'Produtos cadastrados e sem estoque, orçamentos aguardando decisão, o que foi aprovado e descartado nos últimos 30 dias e os últimos movimentos do depósito.',
+      'Produtos cadastrados e sem estoque, orçamentos aguardando decisão, o que foi aprovado e descartado nos últimos 30 dias e os últimos movimentos do estoque.',
   })
   @ApiOkResponse({ type: MaintenanceDashboardDto })
   async summary(@CurrentUser() user: RequestUser): Promise<MaintenanceDashboardDto> {

@@ -551,7 +551,7 @@ describe('ComputersService.exportList', () => {
     const report = await service.exportList(ana, { format: 'pdf', departmentId: 3 });
 
     expect(listAll).toHaveBeenCalledWith({ format: 'pdf', departmentId: 3 }, undefined, undefined, undefined, []);
-    expect(report.fileName).toBe('inventario.pdf');
+    expect(report.fileName).toBe('maquinas.pdf');
     expect(report.buffer.length).toBeGreaterThan(0);
   });
 

@@ -9,7 +9,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { type RequestUser } from '../../../lib/auth/request-user.type';
 import { type ComputerRow } from '../../../lib/db/schema/computers.schema';
 import { type ComputersService } from '../../computers/service/computers.service';
-import { type ManualDisposalRow, type PartDisposalRow } from '../mapper/disposals.mapper';
+import {
+  type DisposedComputerRow,
+  type ManualDisposalRow,
+  type PartDisposalRow,
+  type TicketLinkRow,
+} from '../mapper/disposals.mapper';
 import { type DisposalsRepository } from '../repository/disposals.repository';
 import { DisposalsService } from './disposals.service';
 
@@ -29,39 +34,63 @@ const READER: RequestUser = {
   roles: { infra: 'user' },
 };
 
-const COMPUTER_ROW = {
-  id: 5,
-  name: 'FIN-D05',
-  displayName: 'Computador 05',
-  responsibleId: null,
-  departmentId: null,
-  notes: null,
-  kind: 'desktop',
-  tokenHash: 'hash',
-  isArchived: false,
-  isBlocked: false,
-  disposedAt: new Date('2026-10-10T10:00:00.000Z'),
-  disposalType: 'scrap',
-  disposalReason: 'Placa-mãe queimada',
-  disposalTicketId: 12,
-  createdAt: new Date('2026-01-01T10:00:00.000Z'),
-  createdBy: 'ti@empresa.com.br',
-  updatedAt: new Date('2026-10-10T10:00:00.000Z'),
-  updatedBy: 'ti@empresa.com.br',
-} as unknown as ComputerRow;
+const TICKET_LINK: TicketLinkRow = {
+  id: 12,
+  status: 'resolved',
+  priority: 'medium',
+  problemType: 'hardware',
+  requesterName: 'Ana Souza',
+  assignee: 'Wellington Queiroz',
+  department: 'Financeiro',
+  description: 'Computador não liga após pico de energia',
+  createdAt: new Date('2026-10-09T10:00:00.000Z'),
+};
+
+const COMPUTER_ROW: DisposedComputerRow = {
+  computer: {
+    id: 5,
+    name: 'FIN-D05',
+    displayName: 'Computador 05',
+    responsibleId: null,
+    departmentId: null,
+    notes: 'Mesa 05',
+    kind: 'desktop',
+    os: 'Windows 11 Pro',
+    platform: 'windows',
+    cpuModel: 'Intel Core i5-10400',
+    totalMemoryBytes: 16 * 1024 ** 3,
+    totalDiskBytes: 512 * 1024 ** 3,
+    localIp: '192.168.1.50',
+    macAddress: 'AA:BB:CC:DD:EE:FF',
+    agentVersion: '1.2.0',
+    lastSeenAt: new Date('2026-10-09T18:00:00.000Z'),
+    tokenHash: 'hash',
+    isArchived: false,
+    isBlocked: false,
+    disposedAt: new Date('2026-10-10T10:00:00.000Z'),
+    disposalType: 'Placa-mãe queimada',
+    disposalReason: 'Sem conserto viável',
+    disposalTicketId: 12,
+    createdAt: new Date('2026-01-01T10:00:00.000Z'),
+    createdBy: 'ti@empresa.com.br',
+    updatedAt: new Date('2026-10-10T10:00:00.000Z'),
+    updatedBy: 'ti@empresa.com.br',
+  } as unknown as ComputerRow,
+  ticket: TICKET_LINK,
+};
 
 const PART_ROW: PartDisposalRow = {
   movement: {
     id: 21,
     partId: 7,
     type: 'disposal',
-    disposalType: 'defect',
+    disposalType: 'Tela trincada',
     reason: 'broken',
     quantity: 2,
     balanceAfter: 8,
     computerId: 5,
     ticketId: 15,
-    handledBy: null,
+    handledBy: 'Carlos',
     note: 'Tela com linha vertical',
     createdAt: new Date('2026-10-12T10:00:00.000Z'),
     createdBy: 'ti@empresa.com.br',
@@ -70,8 +99,9 @@ const PART_ROW: PartDisposalRow = {
     archivedAt: null,
     archivedBy: null,
   },
-  part: { id: 7, name: 'Monitor 24P 75hz', category: 'monitor' },
+  part: { id: 7, name: 'Monitor 24P 75hz', category: 'monitor', condition: 'new', balance: 8 },
   computer: { id: 5, name: 'FIN-D05', displayName: 'Computador 05', departmentId: null },
+  ticket: { ...TICKET_LINK, id: 15 },
 };
 
 const MANUAL_ROW: ManualDisposalRow = {
@@ -80,7 +110,7 @@ const MANUAL_ROW: ManualDisposalRow = {
     name: 'Fonte ATX 500W',
     category: 'other',
     quantity: 1,
-    type: 'scrap',
+    type: 'Curto elétrico',
     reason: 'Curto após queda de energia',
     computerId: null,
     partId: 7,
@@ -93,11 +123,14 @@ const MANUAL_ROW: ManualDisposalRow = {
     archivedBy: null,
   },
   computer: null,
-  part: { id: 7, name: 'Monitor 24P 75hz', category: 'monitor' },
+  part: { id: 7, name: 'Monitor 24P 75hz', category: 'monitor', condition: 'new', balance: 8 },
+  ticket: { ...TICKET_LINK, id: 18 },
 };
 
 function setup(overrides: Partial<Record<keyof DisposalsRepository, unknown>> = {}) {
   const repository = {
+    listReasonNames: vi.fn().mockResolvedValue(['Placa-mãe queimada', 'Tela trincada']),
+    insertReason: vi.fn().mockResolvedValue(undefined),
     listDisposedComputers: vi.fn().mockResolvedValue([COMPUTER_ROW]),
     listPartDisposals: vi.fn().mockResolvedValue([PART_ROW]),
     settledTicketPartKeys: vi.fn().mockResolvedValue(new Set<string>()),
@@ -130,7 +163,28 @@ function setup(overrides: Partial<Record<keyof DisposalsRepository, unknown>> = 
 
 describe('DisposalsService', () => {
   // feliz
-  it('lists computers, deposit parts and manual items together sorted from newest to oldest', async () => {
+  it('lists dynamic disposal reasons and registers new ones without duplicating', async () => {
+    const { service, repository } = setup({
+      listReasonNames: vi.fn().mockResolvedValue(['defect', 'Placa-mãe queimada', 'Com defeito']),
+    });
+
+    const reasons = await service.reasonOptions(ADMIN);
+    expect(reasons).toEqual([
+      { value: 'defect', label: 'Com defeito' },
+      { value: 'Placa-mãe queimada', label: 'Placa-mãe queimada' },
+    ]);
+
+    const existing = await service.registerReason(ADMIN, 'com defeito');
+    expect(existing).toEqual({ value: 'defect', label: 'Com defeito' });
+    expect(repository.insertReason).not.toHaveBeenCalled();
+
+    const created = await service.registerReason(ADMIN, '  Obsolescência  ');
+    expect(created).toEqual({ value: 'Obsolescência', label: 'Obsolescência' });
+    expect(repository.insertReason).toHaveBeenCalledWith('Obsolescência', ADMIN.email);
+  });
+
+  // feliz
+  it('lists computers, stock parts and manual items with rich metadata sorted from newest to oldest', async () => {
     const { service } = setup({
       settledTicketPartKeys: vi.fn().mockResolvedValue(new Set(['15:7'])),
     });
@@ -144,36 +198,47 @@ describe('DisposalsService', () => {
       partName: 'Monitor 24P 75hz',
       ticketProtocol: 'CH-0018',
       canRevert: true,
+      partMeta: expect.objectContaining({ id: 7, condition: 'new', balance: 8 }),
+      ticketMeta: expect.objectContaining({ protocol: 'CH-0018', requesterName: 'Ana Souza' }),
     });
     expect(entries[1]).toMatchObject({
       origin: 'part',
       quantity: 2,
-      type: 'defect',
+      type: 'Tela trincada',
       ticketProtocol: 'CH-0015',
       canRevert: false,
+      partMeta: expect.objectContaining({ balanceAfter: 8, handledBy: 'Carlos' }),
     });
     expect(entries[2]).toMatchObject({
       origin: 'computer',
       name: 'Computador 05',
       ticketProtocol: 'CH-0012',
       canRevert: true,
+      computerMeta: expect.objectContaining({
+        name: 'FIN-D05',
+        os: 'Windows 11 Pro',
+        cpuModel: 'Intel Core i5-10400',
+        localIp: '192.168.1.50',
+      }),
+      ticketMeta: expect.objectContaining({ protocol: 'CH-0012', status: 'resolved' }),
     });
   });
 
   // feliz
-  it('creates disposals from inventory computer, deposit part or manual item with optional links', async () => {
+  it('creates disposals with dynamic motivos and optional notes across all origins', async () => {
     const { service, repository, computers } = setup();
 
     const createdPc = await service.create(ADMIN, {
       origin: 'computer',
       computerId: 5,
-      type: 'scrap',
-      reason: 'Placa-mãe queimada',
+      type: 'Obsolescência',
+      reason: null,
       ticketId: 12,
     });
+    expect(repository.insertReason).toHaveBeenCalledWith('Obsolescência', ADMIN.email);
     expect(computers.dispose).toHaveBeenCalledWith(ADMIN, 5, {
-      type: 'scrap',
-      reason: 'Placa-mãe queimada',
+      type: 'Obsolescência',
+      reason: null,
     });
     expect(repository.setComputerDisposalTicket).toHaveBeenCalledWith(5, 12);
     expect(createdPc.key).toBe('computer:5');
@@ -182,8 +247,8 @@ describe('DisposalsService', () => {
       origin: 'part',
       partId: 7,
       quantity: 2,
-      type: 'defect',
-      reason: 'Tela com linha vertical',
+      type: 'Tela trincada',
+      reason: 'Monitor com linha vertical',
       computerId: 5,
       ticketId: 15,
     });
@@ -195,8 +260,8 @@ describe('DisposalsService', () => {
       name: 'Fonte ATX 500W',
       category: 'other',
       quantity: 1,
-      type: 'scrap',
-      reason: 'Curto após queda de energia',
+      type: 'Curto elétrico',
+      reason: null,
       partId: 7,
       ticketId: 18,
     });
@@ -225,13 +290,15 @@ describe('DisposalsService', () => {
       hasSettledTicketPart: vi.fn().mockResolvedValue(true),
     });
 
+    await expect(service.registerReason(READER, 'Queimado')).rejects.toThrow(ForbiddenException);
+
     await expect(
       service.create(READER, {
         origin: 'manual',
         name: 'Teclado',
         category: 'keyboard',
         quantity: 1,
-        type: 'scrap',
+        type: 'Sem conserto',
         reason: 'Teclas mortas',
       }),
     ).rejects.toThrow(ForbiddenException);
@@ -242,7 +309,7 @@ describe('DisposalsService', () => {
         name: 'Teclado',
         category: 'keyboard',
         quantity: 1,
-        type: 'scrap',
+        type: 'Sem conserto',
         reason: 'Teclas mortas',
         ticketId: 999,
       }),
