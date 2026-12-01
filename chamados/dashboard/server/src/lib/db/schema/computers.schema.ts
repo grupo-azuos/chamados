@@ -124,6 +124,8 @@ export const computers = inventorySchema.table(
     disposedAt: timestamp('disposed_at', { withTimezone: true, mode: 'date' }),
     disposalType: text('disposal_type', { enum: DISPOSAL_TYPES }),
     disposalReason: text('disposal_reason'),
+    /* FK para `tickets.tickets(id)` criada na migration 0051 (sem import circular com tickets.schema). */
+    disposalTicketId: integer('disposal_ticket_id'),
 
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     createdBy: text('created_by').notNull(),
