@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   NotFoundException,
   UnprocessableEntityException,
@@ -107,9 +108,12 @@ function setup(overrides: Partial<Record<keyof DisposalsRepository, unknown>> = 
     hasSettledTicketPart: vi.fn().mockResolvedValue(false),
     createPartDisposal: vi.fn().mockResolvedValue(PART_ROW.movement.id),
     revertPartDisposal: vi.fn().mockResolvedValue(undefined),
+    unarchivePartDisposal: vi.fn().mockResolvedValue(undefined),
     findManualDisposalById: vi.fn().mockResolvedValue(MANUAL_ROW),
     insertManualDisposal: vi.fn().mockResolvedValue(MANUAL_ROW.item.id),
+    updateManualDisposal: vi.fn().mockResolvedValue(undefined),
     archiveManualDisposal: vi.fn().mockResolvedValue(undefined),
+    unarchiveManualDisposal: vi.fn().mockResolvedValue(undefined),
     existsComputer: vi.fn().mockResolvedValue(true),
     existsPart: vi.fn().mockResolvedValue(true),
     existsTicket: vi.fn().mockResolvedValue(true),
@@ -245,5 +249,99 @@ describe('DisposalsService', () => {
     ).rejects.toThrow(NotFoundException);
 
     await expect(service.revert(ADMIN, 'part', 21)).rejects.toThrow(UnprocessableEntityException);
+  });
+
+  // feliz
+  it('filters entries by ticketId and lists archived part/manual disposals without computers', async () => {
+    const archivedManual: ManualDisposalRow = {
+      ...MANUAL_ROW,
+      item: {
+        ...MANUAL_ROW.item,
+        archivedAt: new Date('2026-10-20T10:00:00.000Z'),
+        archivedBy: ADMIN.id,
+      },
+    };
+    const { service, repository } = setup({
+      listManualDisposals: vi.fn().mockResolvedValue([archivedManual]),
+      listPartDisposals: vi.fn().mockResolvedValue([]),
+    });
+
+    const byTicket = await service.list(ADMIN, { ticketId: 18 });
+    expect(byTicket.map((entry) => entry.key)).toEqual(['manual:31']);
+
+    const archivedOnly = await service.list(ADMIN, { archived: 'only' });
+    expect(repository.listDisposedComputers).toHaveBeenCalledTimes(1);
+    expect(repository.listPartDisposals).toHaveBeenLastCalledWith('only');
+    expect(repository.listManualDisposals).toHaveBeenLastCalledWith('only');
+    expect(archivedOnly).toHaveLength(1);
+    expect(archivedOnly[0]?.archive?.archivedBy).toBe(ADMIN.id);
+  });
+
+  // feliz
+  it('updates a manual disposal item and unarchives part or manual disposals', async () => {
+    const { service, repository } = setup();
+
+    const updated = await service.updateManual(ADMIN, 31, {
+      name: 'Fonte ATX 600W',
+      category: 'other',
+      quantity: 2,
+      type: 'defect',
+      reason: 'Ventoinha travada',
+      computerId: 5,
+      partId: 7,
+      ticketId: 18,
+    });
+    expect(repository.updateManualDisposal).toHaveBeenCalledWith(
+      31,
+      expect.objectContaining({
+        name: 'Fonte ATX 600W',
+        quantity: 2,
+        type: 'defect',
+        reason: 'Ventoinha travada',
+        updatedBy: ADMIN.email,
+      }),
+    );
+    expect(updated.key).toBe('manual:31');
+
+    const restoredPart = await service.unarchive(ADMIN, 'part', 21);
+    expect(repository.unarchivePartDisposal).toHaveBeenCalledWith(21, 7);
+    expect(restoredPart.key).toBe('part:21');
+
+    const restoredManual = await service.unarchive(ADMIN, 'manual', 31);
+    expect(repository.unarchiveManualDisposal).toHaveBeenCalledWith(31);
+    expect(restoredManual.key).toBe('manual:31');
+  });
+
+  // triste
+  it('refuses manual edits for readers or missing items and blocks unarchiving computers', async () => {
+    const { service: presentService } = setup();
+    await expect(
+      presentService.updateManual(READER, 31, {
+        name: 'Fonte',
+        category: 'other',
+        quantity: 1,
+        type: 'scrap',
+        reason: 'Queimada',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+
+    const { service } = setup({
+      findManualDisposalById: vi.fn().mockResolvedValue(null),
+      findPartDisposalById: vi.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.updateManual(ADMIN, 999, {
+        name: 'Fonte',
+        category: 'other',
+        quantity: 1,
+        type: 'scrap',
+        reason: 'Queimada',
+      }),
+    ).rejects.toThrow(NotFoundException);
+
+    await expect(service.unarchive(ADMIN, 'computer', 5)).rejects.toThrow(BadRequestException);
+    await expect(service.unarchive(ADMIN, 'part', 999)).rejects.toThrow(NotFoundException);
+    await expect(service.unarchive(ADMIN, 'manual', 999)).rejects.toThrow(NotFoundException);
   });
 });

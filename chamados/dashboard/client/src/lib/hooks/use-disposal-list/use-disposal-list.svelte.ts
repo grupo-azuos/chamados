@@ -1,15 +1,11 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { canWriteModule } from '@template/shared/domain/module-access.util';
-import { formatTicketProtocol } from '@template/shared/domain/ticket-protocol.util';
-import { type Computer } from '@template/shared/schemas/computer.schema';
 import {
   type CreateDisposalInput,
   type DisposalEntry,
+  type UpdateManualDisposalInput,
 } from '@template/shared/schemas/disposal.schema';
-import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
-import { type Part } from '@template/shared/schemas/part.schema';
-import { type Ticket } from '@template/shared/schemas/ticket.schema';
 import {
   createMutation,
   createQuery,
@@ -18,11 +14,8 @@ import {
 } from '@tanstack/svelte-query';
 import { derived, writable } from 'svelte/store';
 
-import { computersApi } from '$lib/api/computers.api';
 import { disposalsApi } from '$lib/api/disposals.api';
 import { readError } from '$lib/api/http-client';
-import { partsApi } from '$lib/api/parts.api';
-import { ticketsApi } from '$lib/api/tickets.api';
 import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
 import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
 import { COMPUTERS_QUERY_KEY } from '$lib/hooks/use-computer-list/use-computer-list.svelte';
@@ -34,19 +27,15 @@ import {
   useDataView,
 } from '$lib/hooks/use-data-view/use-data-view.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
-import { computerDepartmentLabel } from '$lib/utils/computer-place.util';
 import { distinctPeople, distinctValues } from '$lib/utils/data-view-filter.util';
 
 import { disposalDataViewConfig } from './disposal-data-view.util';
+import { type DisposalPartOption, useDisposalOptions } from './disposal-options.svelte';
+
+export { type DisposalPartOption } from './disposal-options.svelte';
 
 export const DISPOSALS_QUERY_KEY = ['disposals'] as const;
 const PARTS_QUERY_KEY = ['parts'] as const;
-
-export type DisposalPartOption = {
-  value: string;
-  label: string;
-  balance: number;
-};
 
 /** O que a barra, o painel, os cards e os indicadores estão mostrando (o `useDataView`). */
 export type DisposalListView = Omit<DataViewData<DisposalEntry>, 'rows' | 'visibleRows'>;
@@ -59,6 +48,7 @@ export type DisposalListModel = {
     responsibles: { id: string; name: string; photo: null }[];
     view: DisposalListView;
     restoring: DisposalEntry | null;
+    editing: DisposalEntry | null;
     computerOptions: AzuosComputerSearchOption[];
     partOptions: DisposalPartOption[];
     ticketOptions: AzuosComboboxFieldOption[];
@@ -79,6 +69,8 @@ export type DisposalListModel = {
     onOpenComputer: (computerId: number) => void;
     onOpenTicket: (ticketId: number) => void;
     onOpenParts: () => void;
+    onEdit: (entry: DisposalEntry) => void;
+    onUpdateManual: (id: number, input: UpdateManualDisposalInput) => void;
     onAskRestore: (entry: DisposalEntry) => void;
     onCancelRestore: () => void;
     onConfirmRestore: () => void;
@@ -96,6 +88,8 @@ export function useDisposalListModel(): DisposalListModel {
   const queryClient = useQueryClient();
   const registeringStore = writable(false);
   const registering = mirrorStore(registeringStore);
+  const editingStore = writable<DisposalEntry | null>(null);
+  const editing = mirrorStore(editingStore);
   const restoringStore = writable<DisposalEntry | null>(null);
   const restoring = mirrorStore(restoringStore);
   const now = Date.now();
@@ -119,37 +113,8 @@ export function useDisposalListModel(): DisposalListModel {
     ),
   );
 
-  const availableComputers = mirrorStore(
-    createQuery(
-      derived(registeringStore, (isOpen) => ({
-        queryKey: [...COMPUTERS_QUERY_KEY, 'disposal-options'],
-        queryFn: () => computersApi.list({ page: 1, pageSize: MAX_PAGE_SIZE }),
-        enabled: isOpen,
-        notifyOnChangeProps: 'all' as const,
-      })),
-    ),
-  );
-
-  const availableParts = mirrorStore(
-    createQuery(
-      derived(registeringStore, (isOpen) => ({
-        queryKey: [...PARTS_QUERY_KEY, 'disposal-options'],
-        queryFn: () => partsApi.list({ page: 1, pageSize: MAX_PAGE_SIZE }),
-        enabled: isOpen,
-        notifyOnChangeProps: 'all' as const,
-      })),
-    ),
-  );
-
-  const availableTickets = mirrorStore(
-    createQuery(
-      derived(registeringStore, (isOpen) => ({
-        queryKey: ['tickets', 'infra', 'disposal-options'],
-        queryFn: () => ticketsApi.list({ area: 'infra', page: 1, pageSize: MAX_PAGE_SIZE }),
-        enabled: isOpen,
-        notifyOnChangeProps: 'all' as const,
-      })),
-    ),
+  const options = useDisposalOptions(
+    derived([registeringStore, editingStore], ([isReg, target]) => isReg || target !== null),
   );
 
   const disposal = mirrorStore(
@@ -157,6 +122,17 @@ export function useDisposalListModel(): DisposalListModel {
       mutationFn: (input: CreateDisposalInput) => disposalsApi.create(input),
       onSuccess: async () => {
         registeringStore.set(false);
+        await invalidateAll();
+      },
+    }),
+  );
+
+  const updateManual = mirrorStore(
+    createMutation({
+      mutationFn: ({ id, input }: { id: number; input: UpdateManualDisposalInput }) =>
+        disposalsApi.updateManual(id, input),
+      onSuccess: async () => {
+        editingStore.set(null);
         await invalidateAll();
       },
     }),
@@ -191,9 +167,10 @@ export function useDisposalListModel(): DisposalListModel {
         ),
         view,
         restoring: restoring.current,
-        computerOptions: toComputerOptions(availableComputers.current.data?.items),
-        partOptions: toPartOptions(availableParts.current.data?.items),
-        ticketOptions: toTicketOptions(availableTickets.current.data?.items),
+        editing: editing.current,
+        computerOptions: options.computerOptions,
+        partOptions: options.partOptions,
+        ticketOptions: options.ticketOptions,
       };
     },
     get state() {
@@ -215,13 +192,12 @@ export function useDisposalListModel(): DisposalListModel {
         actionError: readError(restore.current.error),
         canRegister: canWriteModule(page.data.user, 'infra'),
         isRegistering: registering.current,
-        isSavingDisposal: disposal.current.isPending,
-        isLoadingOptions:
-          availableComputers.current.isPending || availableParts.current.isPending,
+        isSavingDisposal: disposal.current.isPending || updateManual.current.isPending,
+        isLoadingOptions: options.isLoading,
         disposalError:
           readError(disposal.current.error) ??
-          readError(availableComputers.current.error) ??
-          readError(availableParts.current.error),
+          readError(updateManual.current.error) ??
+          options.error,
       };
     },
     actions: {
@@ -230,14 +206,29 @@ export function useDisposalListModel(): DisposalListModel {
       onRegister: () => {
         if (!canWriteModule(page.data.user, 'infra')) return;
         disposal.current.reset();
+        updateManual.current.reset();
+        editingStore.set(null);
         registeringStore.set(true);
       },
+      onEdit: (entry) => {
+        if (entry.origin !== 'manual' || !canWriteModule(page.data.user, 'infra')) return;
+        disposal.current.reset();
+        updateManual.current.reset();
+        registeringStore.set(false);
+        editingStore.set(entry);
+      },
       onCancelDisposal: () => {
-        if (!disposal.current.isPending) registeringStore.set(false);
+        if (disposal.current.isPending || updateManual.current.isPending) return;
+        registeringStore.set(false);
+        editingStore.set(null);
       },
       onConfirmDisposal: (input) => {
         if (!canWriteModule(page.data.user, 'infra') || disposal.current.isPending) return;
         disposal.current.mutate(input);
+      },
+      onUpdateManual: (id, input) => {
+        if (!canWriteModule(page.data.user, 'infra') || updateManual.current.isPending) return;
+        updateManual.current.mutate({ id, input });
       },
       onOpenEntry: (entry) => {
         const target = entryRouteOf(entry);
@@ -255,39 +246,6 @@ export function useDisposalListModel(): DisposalListModel {
       },
     },
   };
-}
-
-function toComputerOptions(items: Computer[] | undefined): AzuosComputerSearchOption[] {
-  return (items ?? [])
-    .filter((computer) => !computer.disposedAt && !computer.isArchived)
-    .map((computer) => ({
-      value: String(computer.id),
-      label: computer.displayName || computer.name,
-      code: computer.name,
-      department: computerDepartmentLabel(computer),
-      responsibleName: computer.responsibleName,
-      isOnline: computer.isOnline,
-    }));
-}
-
-function toPartOptions(items: Part[] | undefined): DisposalPartOption[] {
-  return (items ?? []).map((part) => ({
-    value: String(part.id),
-    label: `${part.name} (${part.balance} na prateleira)`,
-    balance: part.balance,
-  }));
-}
-
-function toTicketOptions(items: Ticket[] | undefined): AzuosComboboxFieldOption[] {
-  return (items ?? []).map((ticket) => {
-    const summary = ticket.description.replace(/\s+/g, ' ').trim();
-    const short = summary.length > 60 ? `${summary.slice(0, 57)}…` : summary;
-
-    return {
-      value: String(ticket.id),
-      label: `${formatTicketProtocol(ticket.id)} — ${short}`,
-    };
-  });
 }
 
 export function entryRouteOf(entry: DisposalEntry): string | null {

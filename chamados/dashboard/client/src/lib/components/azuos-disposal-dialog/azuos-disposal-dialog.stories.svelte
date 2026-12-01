@@ -14,7 +14,7 @@
     ],
     tickets: [{ value: '12', label: 'CH-0012 — Monitor sem sinal no Financeiro' }],
   };
-  const actions = { onConfirm: fn(), onCancel: fn() };
+  const actions = { onConfirm: fn(), onUpdateManual: fn(), onCancel: fn() };
 
   const { Story } = defineMeta({
     title: 'Components/AzuosDisposalDialog',
@@ -24,4 +24,12 @@
 </script>
 
 <Story name="Default" args={{ data, state: { isOpen: true }, actions }} />
+<Story
+  name="Descartar peça do depósito"
+  args={{
+    data: { ...data, defaults: { origin: 'part', partId: 7, lockOrigin: true } },
+    state: { isOpen: true },
+    actions,
+  }}
+/>
 <Story name="Com erro" args={{ data, state: { isOpen: true, error: 'Não consegui gravar o descarte.' }, actions }} />

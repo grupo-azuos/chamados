@@ -1,6 +1,12 @@
+import {
+  DISPOSAL_ORIGINS,
+  disposalOriginLabel,
+  type DisposalOrigin,
+} from '@template/shared/domain/disposal.util';
 import { maintenanceTypeLabel } from '@template/shared/domain/maintenance.util';
 import { movementTypeLabel } from '@template/shared/domain/part-catalog.util';
 import { roleContextLabel } from '@template/shared/domain/role-context.util';
+import { type DisposalEntry } from '@template/shared/schemas/disposal.schema';
 import { type InventoryItem } from '@template/shared/schemas/inventory-item.schema';
 import { type InternalRole } from '@template/shared/schemas/internal-role.schema';
 import { type MaintenanceQuote } from '@template/shared/schemas/maintenance-quote.schema';
@@ -82,6 +88,30 @@ export function archivedMovementItem(movement: PartMovement): AzuosArchivedItem 
     archivedAtOf(movement),
     movementTypeLabel(movement.type),
   );
+}
+
+export function archivedDisposalItem(entry: DisposalEntry): AzuosArchivedItem {
+  const title = entry.quantity > 1 ? `${entry.quantity} × ${entry.name}` : entry.name;
+
+  return line(entry.key, title, archivedAtOf(entry), disposalOriginLabel(entry.origin));
+}
+
+/** O caminho de volta do descarte estornado: `part:12` ou `manual:31`. */
+export function parseDisposalArchivedKey(
+  key: string,
+): { origin: DisposalOrigin; recordId: number } | null {
+  const [origin, id] = key.split(':');
+  const recordId = Number(id);
+  if (
+    !origin ||
+    !Number.isInteger(recordId) ||
+    recordId <= 0 ||
+    !(DISPOSAL_ORIGINS as readonly string[]).includes(origin)
+  ) {
+    return null;
+  }
+
+  return { origin: origin as DisposalOrigin, recordId };
 }
 
 export function archivedProjectItem(project: SoftwareProject): AzuosArchivedItem {
