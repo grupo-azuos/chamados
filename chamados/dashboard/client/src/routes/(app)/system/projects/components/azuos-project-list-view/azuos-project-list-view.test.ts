@@ -131,11 +131,22 @@ describe('AzuosProjectListView', () => {
   });
 
   // feliz
-  it('draws the map in place of the list, without the bar of filters', () => {
-    renderView({ view: 'map' });
+  it('draws the map in place of the list, without the bar of filters, and allows switching back', async () => {
+    const actions = renderView({ view: 'map' });
 
     expect(screen.getByText('Mapa dos sistemas')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Buscar' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ver em cards' }));
+    expect(actions.onViewChange).toHaveBeenCalledWith('cards');
+  });
+
+  // feliz
+  it('switches to map view from the list toolbar toggle', async () => {
+    const actions = renderView();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ver em mapa' }));
+    expect(actions.onViewChange).toHaveBeenCalledWith('map');
   });
 
   // triste

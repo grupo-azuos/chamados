@@ -168,6 +168,17 @@ describe('AzuosTicketListView', () => {
     expect(screen.getByText('Quadro da fila')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Excel/ }));
     expect(actions.onExportReport).toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ver em cards' }));
+    expect(actions.onViewChange).toHaveBeenCalledWith('list');
+  });
+
+  // feliz
+  it('switches to board view using the unified view mode toggle', async () => {
+    const actions = renderView({ withBoard: true });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ver em quadro' }));
+    expect(actions.onViewChange).toHaveBeenCalledWith('kanban');
   });
 
   // triste

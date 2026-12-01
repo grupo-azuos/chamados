@@ -95,7 +95,7 @@ describe('AzuosTaskListView', () => {
     expect(screen.getByText('Trocar o switch da sala 2')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Atrasadas 1/ }));
     expect(actions.onCardToggle).toHaveBeenCalledWith('overdue');
-    await userEvent.click(screen.getByRole('button', { name: 'Quadro' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ver em quadro' }));
     expect(actions.onViewChange).toHaveBeenCalledWith('board');
     await userEvent.click(screen.getByRole('button', { name: 'Nova tarefa' }));
     expect(actions.onNew).toHaveBeenCalled();

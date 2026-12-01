@@ -34,6 +34,7 @@
   import { type FilterPanelField } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
   import { type AzuosIndicatorChip } from '$lib/components/azuos-indicator-chips/azuos-indicator-chips.svelte';
   import { type AzuosTableViewToggleProps } from '$lib/components/azuos-table-view-toggle/azuos-table-view-toggle.svelte';
+  import { type AzuosViewModeToggleProps } from '$lib/components/azuos-view-mode-toggle/azuos-view-mode-toggle.svelte';
   import { type DataViewPaging } from '$lib/hooks/use-data-view/use-data-view.svelte';
   import { type AzuosCardTone } from '$lib/utils/card-tone.util';
 
@@ -78,6 +79,8 @@
       isSection?: boolean;
       /** As props do `AzuosTableViewToggle` (a terceira opção, "Ver em quadro", das filas). */
       toggle?: AzuosTableViewToggleProps;
+      /** As props do `AzuosViewModeToggle` (abas de ícones unificadas para todos os modos). */
+      viewToggle?: AzuosViewModeToggleProps;
     };
     state: {
       isLoading: boolean;
@@ -299,7 +302,7 @@
 <!-- A lista no modo da vez, com a barra em cima e o pé que pagina (cards) ou pede mais (lista). -->
 {#snippet list()}
   <section class="flex flex-col gap-3" aria-label={`Lista de ${data.noun[1]}`}>
-    <ListToolbar data={toolbarData} ui={{ toggle: ui?.toggle }} actions={{ onPageChange: actions.onPageChange }} />
+    <ListToolbar data={toolbarData} ui={{ toggle: ui?.toggle, viewToggle: ui?.viewToggle }} actions={{ onPageChange: actions.onPageChange }} />
 
     {#if showsBoard}
       {@render board?.()}
