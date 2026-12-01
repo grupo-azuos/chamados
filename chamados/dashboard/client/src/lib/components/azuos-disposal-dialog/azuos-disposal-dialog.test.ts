@@ -234,4 +234,80 @@ describe('AzuosDisposalDialog', () => {
       ticketId: 12,
     });
   });
+
+  // triste
+  it('keeps selected origin and typed fields when options refetch or state changes while open', async () => {
+    const actions = {
+      onConfirm: vi.fn(),
+      onUpdateManual: vi.fn(),
+      onCreateCategory: vi.fn(),
+      onCancel: vi.fn(),
+    };
+    const user = userEvent.setup();
+    const { rerender } = render(DisposalDialog, {
+      props: {
+        data: { computers: [], parts: [], tickets: [], categories: [] },
+        state: { isOpen: true, isLoadingOptions: true, error: null },
+        actions,
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Item livre' }));
+    await user.type(screen.getByLabelText('Item descartado'), 'Fonte ATX 500W');
+    await user.click(screen.getByRole('button', { name: 'Lixo' }));
+    await user.type(screen.getByLabelText('Motivo'), 'Queimada em pico de energia');
+
+    /* Simula o término das consultas e um refetch em foco de janela com novos objetos `data`/`state`. */
+    await rerender({
+      data: {
+        computers: [{ value: '5', label: 'Computador 05', code: 'FIN-05', department: 'Financeiro' }],
+        parts: [
+          {
+            value: '7',
+            name: 'Monitor 24P 75hz',
+            label: 'Monitor 24P 75hz (3 na prateleira)',
+            categoryLabel: 'Monitor',
+            conditionLabel: 'Nova',
+            balance: 3,
+          },
+        ],
+        tickets: [
+          {
+            value: '12',
+            protocol: 'CH-0012',
+            label: 'CH-0012 — Trocar monitor',
+          },
+        ],
+        categories: [{ value: 'other', label: 'Outro' }],
+      },
+      state: { isOpen: true, isLoadingOptions: false, isCreatingCategory: false, error: 'Erro temporário' },
+      actions,
+    });
+
+    expect(screen.getByLabelText('Item descartado')).toHaveValue('Fonte ATX 500W');
+    expect(screen.getByLabelText('Motivo')).toHaveValue('Queimada em pico de energia');
+
+    await user.click(screen.getByRole('button', { name: 'Cadastrar descarte' }));
+    expect(actions.onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: 'manual',
+        name: 'Fonte ATX 500W',
+        type: 'scrap',
+        reason: 'Queimada em pico de energia',
+      }),
+    );
+
+    /* Fechar e abrir novamente limpa o rascunho para um novo cadastro. */
+    await rerender({
+      data: { computers: [], parts: [], tickets: [], categories: [] },
+      state: { isOpen: false },
+      actions,
+    });
+    await rerender({
+      data: { computers: [], parts: [], tickets: [], categories: [] },
+      state: { isOpen: true },
+      actions,
+    });
+    expect(screen.queryByLabelText('Item descartado')).not.toBeInTheDocument();
+  });
 });
