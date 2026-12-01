@@ -37,6 +37,10 @@
     type DisposalTicketMeta,
   } from '@template/shared/schemas/disposal.schema';
 
+  import {
+    personDisplayNameOf,
+    personIdByEmail,
+  } from '$lib/hooks/use-people-directory/people-directory.svelte';
   import { formatDateTime } from '$lib/utils/format-date';
   import { formatBytes } from '$lib/utils/format-machine';
 
@@ -60,8 +64,14 @@
   export type DetailFact = {
     label: string;
     value: string;
-    person?: { name: string; id?: string | null };
+    person?: { name: string; id?: string | null; email?: string | null };
     isMono?: boolean;
+  };
+
+  const PLATFORM_LABELS: Record<string, string> = {
+    windows: 'Windows',
+    linux: 'Linux',
+    darwin: 'macOS',
   };
 
   function pushFact(
@@ -75,40 +85,63 @@
     facts.push({ label, value: clean, ...extra });
   }
 
-  /** Os dados gerais do descarte, omitindo campos vazios. */
+  function buildPerson(
+    raw: string | null | undefined,
+    id?: string | null,
+  ): { name: string; id: string | null; email: string | null } | null {
+    const clean = raw?.trim() ?? '';
+    const email = clean.includes('@') ? clean : null;
+    const resolvedId = id ?? personIdByEmail(email);
+    const name = personDisplayNameOf({ id: resolvedId, email, name: clean }) || clean;
+
+    return name ? { name, id: resolvedId, email } : null;
+  }
+
+  function pushPersonFact(
+    facts: DetailFact[],
+    label: string,
+    raw: string | null | undefined,
+    id?: string | null,
+  ): void {
+    const person = buildPerson(raw, id);
+    if (!person) return;
+    facts.push({ label, value: person.name, person });
+  }
+
+  function isDistinctCode(code: string | null, categoryLabel: string | null): boolean {
+    const clean = code?.trim();
+    if (!clean) return false;
+    if (!categoryLabel) return true;
+
+    return clean.toLocaleLowerCase('pt-BR') !== categoryLabel.toLocaleLowerCase('pt-BR');
+  }
+
+  function osLabelOf(meta: DisposalComputerMeta): string | null {
+    if (meta.os?.trim()) return meta.os.trim();
+    const platform = meta.platform?.trim().toLowerCase();
+
+    return platform ? (PLATFORM_LABELS[platform] ?? meta.platform) : null;
+  }
+
+  /** Os dados gerais do descarte, omitindo campos vazios ou redundantes. */
   export function disposalGeneralFacts(entry: DisposalEntry): DetailFact[] {
+    const categoryLabel = entry.category ? partCategoryLabel(entry.category) : null;
     const facts: DetailFact[] = [
       { label: 'Origem', value: disposalOriginLabel(entry.origin) },
       { label: 'Motivo', value: disposalTypeLabel(entry.type) },
       { label: 'Quantidade', value: `${entry.quantity} un.` },
       { label: 'Descartado em', value: formatDateTime(entry.disposedAt) },
     ];
-    pushFact(facts, 'Código / referência', entry.code, { isMono: entry.origin === 'computer' });
-    pushFact(facts, 'Categoria', entry.category ? partCategoryLabel(entry.category) : null);
+    if (isDistinctCode(entry.code, categoryLabel)) {
+      pushFact(facts, 'Código / referência', entry.code, { isMono: entry.origin === 'computer' });
+    }
+    pushFact(facts, 'Categoria', categoryLabel);
     pushFact(facts, 'Departamento', entry.department);
-    if (entry.responsibleName) {
-      facts.push({
-        label: 'Responsável',
-        value: entry.responsibleName,
-        person: { name: entry.responsibleName, id: entry.responsibleId },
-      });
-    }
-    if (entry.createdBy) {
-      facts.push({
-        label: 'Registrado por',
-        value: entry.createdBy,
-        person: { name: entry.createdBy },
-      });
-    }
-    if (entry.updatedAt) {
-      pushFact(facts, 'Última alteração', formatDateTime(entry.updatedAt));
-    }
+    pushPersonFact(facts, 'Responsável', entry.responsibleName, entry.responsibleId);
+    pushPersonFact(facts, 'Registrado por', entry.createdBy);
+    if (entry.updatedAt) pushFact(facts, 'Última alteração', formatDateTime(entry.updatedAt));
     if (entry.updatedBy && entry.updatedBy !== entry.createdBy) {
-      facts.push({
-        label: 'Alterado por',
-        value: entry.updatedBy,
-        person: { name: entry.updatedBy },
-      });
+      pushPersonFact(facts, 'Alterado por', entry.updatedBy);
     }
     facts.push({ label: 'Registro interno', value: entry.key, isMono: true });
 
@@ -122,14 +155,8 @@
     pushFact(facts, 'Hostname', meta.name, { isMono: true });
     pushFact(facts, 'Tipo', meta.kind ? computerKindLabel(meta.kind) : null);
     pushFact(facts, 'Departamento', meta.department);
-    if (meta.responsibleName) {
-      facts.push({
-        label: 'Responsável',
-        value: meta.responsibleName,
-        person: { name: meta.responsibleName, id: meta.responsibleId },
-      });
-    }
-    pushFact(facts, 'Sistema operacional', meta.os ?? meta.platform);
+    pushPersonFact(facts, 'Responsável', meta.responsibleName, meta.responsibleId);
+    pushFact(facts, 'Sistema operacional', osLabelOf(meta));
     pushFact(facts, 'Processador', meta.cpuModel);
     if (meta.totalMemoryBytes) {
       pushFact(facts, 'Memória RAM', formatBytes(meta.totalMemoryBytes));
@@ -158,13 +185,7 @@
     if (meta.balanceAfter !== null) {
       facts.push({ label: 'Saldo logo após a baixa', value: `${meta.balanceAfter} un.` });
     }
-    if (meta.handledBy) {
-      facts.push({
-        label: 'Manuseado por',
-        value: meta.handledBy,
-        person: { name: meta.handledBy },
-      });
-    }
+    pushPersonFact(facts, 'Manuseado por', meta.handledBy);
 
     return facts;
   }
@@ -173,22 +194,12 @@
   export function disposalTicketFacts(meta: DisposalTicketMeta): DetailFact[] {
     const facts: DetailFact[] = [
       { label: 'Protocolo', value: meta.protocol, isMono: true },
-      {
-        label: 'Solicitante',
-        value: meta.requesterName,
-        person: { name: meta.requesterName },
-      },
-      { label: 'Departamento', value: ticketDepartmentLabel(meta.department) },
-      { label: 'Tipo de problema', value: ticketProblemTypeLabel(meta.problemType) },
-      { label: 'Aberto em', value: formatDateTime(meta.createdAt) },
     ];
-    if (meta.assignee) {
-      facts.push({
-        label: 'Responsável pelo atendimento',
-        value: meta.assignee,
-        person: { name: meta.assignee },
-      });
-    }
+    pushPersonFact(facts, 'Solicitante', meta.requesterName);
+    pushFact(facts, 'Departamento', ticketDepartmentLabel(meta.department));
+    pushFact(facts, 'Tipo de problema', ticketProblemTypeLabel(meta.problemType));
+    pushFact(facts, 'Aberto em', formatDateTime(meta.createdAt));
+    pushPersonFact(facts, 'Responsável pelo atendimento', meta.assignee);
 
     return facts;
   }
@@ -233,20 +244,26 @@
 </script>
 
 {#snippet factGrid(facts: DetailFact[])}
-  <dl class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+  <dl class="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
     {#each facts as fact (fact.label)}
       <div class="min-w-0">
-        <dt class="text-muted-foreground text-xs">{fact.label}</dt>
-        <dd class={cn('text-foreground mt-0.5 text-sm break-words', fact.isMono && 'font-mono text-xs')}>
+        <dt class="text-muted-foreground text-xs font-medium">{fact.label}</dt>
+        <dd
+          class={cn(
+            'text-foreground mt-1 min-w-0 text-sm wrap-anywhere',
+            fact.isMono && 'font-mono text-xs',
+          )}
+        >
           {#if fact.person}
-            <span class="inline-flex items-center gap-1.5 align-middle">
+            <div class="flex min-w-0 items-center gap-2">
               <PersonAvatar
                 name={fact.person.name}
                 personId={fact.person.id ?? null}
+                email={fact.person.email ?? null}
                 ui={{ size: 'sm' }}
               />
-              <span class="min-w-0 break-words">{fact.value}</span>
-            </span>
+              <span class="min-w-0 flex-1 wrap-anywhere">{fact.value}</span>
+            </div>
           {:else}
             {fact.value}
           {/if}
@@ -285,23 +302,23 @@
         </DialogDescription>
       </DialogHeader>
 
-      <div class="divide-border flex flex-col divide-y">
-        <section class="flex flex-col gap-3 pb-4" aria-label="Dados do descarte">
+      <div class="divide-border flex min-w-0 flex-col divide-y">
+        <section class="flex min-w-0 flex-col gap-3.5 pb-5" aria-label="Dados do descarte">
           <h3 class="text-foreground text-sm font-semibold">Dados do descarte</h3>
           {@render factGrid(generalFacts)}
 
           <div class="rounded-box bg-muted px-3.5 py-3">
             <span class="text-muted-foreground block text-xs font-medium">Observação</span>
-            <p class="text-foreground mt-1 text-sm break-words whitespace-pre-line">
+            <p class="text-foreground mt-1 text-sm wrap-anywhere whitespace-pre-line">
               {entry.reason?.trim() || 'Sem observação registrada.'}
             </p>
           </div>
         </section>
 
         {#if entry.computerMeta || entry.computerId}
-          <section class="flex flex-col gap-3 py-4" aria-label="Metadados da máquina">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
+          <section class="flex min-w-0 flex-col gap-3.5 py-5" aria-label="Metadados da máquina">
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <div class="flex min-w-0 items-center gap-2">
                 <Monitor class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
                 <h3 class="text-foreground text-sm font-semibold">
                   {entry.origin === 'computer' ? 'Metadados da máquina descartada' : 'Máquina relacionada'}
@@ -319,13 +336,13 @@
             {#if computerFacts.length > 0}
               {@render factGrid(computerFacts)}
             {:else if entry.computerLabel}
-              <p class="text-foreground text-sm">{entry.computerLabel}</p>
+              <p class="text-foreground text-sm wrap-anywhere">{entry.computerLabel}</p>
             {/if}
 
             {#if entry.computerMeta?.notes}
               <div class="rounded-box bg-muted px-3.5 py-3">
                 <span class="text-muted-foreground block text-xs font-medium">Notas da máquina</span>
-                <p class="text-foreground mt-1 text-sm break-words whitespace-pre-line">
+                <p class="text-foreground mt-1 text-sm wrap-anywhere whitespace-pre-line">
                   {entry.computerMeta.notes}
                 </p>
               </div>
@@ -334,9 +351,9 @@
         {/if}
 
         {#if entry.partMeta || entry.partId}
-          <section class="flex flex-col gap-3 py-4" aria-label="Metadados do estoque">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
+          <section class="flex min-w-0 flex-col gap-3.5 py-5" aria-label="Metadados do estoque">
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <Package class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
                 <h3 class="text-foreground text-sm font-semibold">
                   {entry.origin === 'part' ? 'Metadados da peça do estoque' : 'Peça do estoque relacionada'}
@@ -360,15 +377,15 @@
             {#if partFacts.length > 0}
               {@render factGrid(partFacts)}
             {:else if entry.partName}
-              <p class="text-foreground text-sm">{entry.partName}</p>
+              <p class="text-foreground text-sm wrap-anywhere">{entry.partName}</p>
             {/if}
           </section>
         {/if}
 
         {#if entry.ticketMeta || entry.ticketId}
-          <section class="flex flex-col gap-3 py-4" aria-label="Chamado vinculado">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-2">
+          <section class="flex min-w-0 flex-col gap-3.5 py-5 last:pb-1" aria-label="Chamado vinculado">
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <TicketIcon class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
                 <h3 class="text-foreground text-sm font-semibold">
                   Chamado vinculado{entry.ticketProtocol ? ` · ${entry.ticketProtocol}` : ''}
@@ -400,7 +417,7 @@
             {#if entry.ticketMeta?.description}
               <div class="rounded-box bg-muted px-3.5 py-3">
                 <span class="text-muted-foreground block text-xs font-medium">Descrição do chamado</span>
-                <p class="text-foreground mt-1 text-sm break-words whitespace-pre-line">
+                <p class="text-foreground mt-1 text-sm wrap-anywhere whitespace-pre-line">
                   {entry.ticketMeta.description}
                 </p>
               </div>

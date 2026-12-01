@@ -348,6 +348,7 @@
   import ComputerBlockDialog from '../azuos-computer-block-dialog/azuos-computer-block-dialog.svelte';
   import ComputerDisposalDialog from '$lib/components/azuos-computer-disposal-dialog/azuos-computer-disposal-dialog.svelte';
   import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
+  import { personDisplayNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
   import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
   import { cn } from '$lib/utils/cn';
   import { formatDateTime } from '$lib/utils/format-date';
@@ -951,16 +952,26 @@
     {:else}
       <ul class="flex flex-col divide-y">
         {#each data.partMovements as movement (movement.id)}
+          {@const handlerName = movement.handledBy
+            ? personDisplayNameOf({
+                email: movement.handledBy.includes('@') ? movement.handledBy : null,
+                name: movement.handledBy,
+              })
+            : null}
           <li class="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
-            {#if movement.handledBy}
-              <PersonAvatar name={movement.handledBy} ui={{ size: 'sm', className: 'mt-0.5' }} />
+            {#if movement.handledBy && handlerName}
+              <PersonAvatar
+                name={handlerName}
+                email={movement.handledBy.includes('@') ? movement.handledBy : null}
+                ui={{ size: 'sm', className: 'mt-0.5' }}
+              />
             {/if}
             <div class="min-w-0 flex-1">
               <p class="text-ink-900 text-sm break-words leading-tight">{movement.partName}</p>
               <p class="text-ink-500 text-xs mt-1 break-words leading-normal">
                 {formatDateTime(movement.createdAt)}
-                {#if movement.handledBy}
-                  · {movement.handledBy}
+                {#if handlerName}
+                  · {handlerName}
                 {/if}
                 {#if movement.note}
                   · {movement.note}

@@ -1,9 +1,10 @@
 import { type DisposalEntry } from '@template/shared/schemas/disposal.schema';
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import DisposalDetailDialog from './azuos-disposal-detail-dialog.svelte';
+import { setPeopleDirectory } from '$lib/hooks/use-people-directory/people-directory.svelte';
+import DisposalDetailDialog, { disposalGeneralFacts } from './azuos-disposal-detail-dialog.svelte';
 
 const RICH_ENTRY: DisposalEntry = {
   key: 'computer:9',
@@ -73,6 +74,55 @@ const RICH_ENTRY: DisposalEntry = {
 };
 
 describe('AzuosDisposalDetailDialog', () => {
+  afterEach(() => setPeopleDirectory([]));
+
+  // feliz
+  it('resolves Registrado por and Alterado por e-mails to person names and photos from the directory', () => {
+    setPeopleDirectory([
+      {
+        id: 'u-gui',
+        name: 'Guilherme Siqueira',
+        email: 'guisiqueiracorretor@gmail.com',
+        avatarUrl: 'https://cdn.exemplo/gui.png',
+      },
+      {
+        id: 'u-gestor',
+        name: 'Carlos Gestor',
+        email: 'gestor@empresa.com.br',
+        avatarUrl: null,
+      },
+    ]);
+
+    const partEntry: DisposalEntry = {
+      ...RICH_ENTRY,
+      key: 'part:252',
+      origin: 'part',
+      name: 'Monitor 24P 75hz',
+      code: 'Monitor',
+      category: 'monitor',
+      createdBy: 'guisiqueiracorretor@gmail.com',
+      updatedBy: 'gestor@empresa.com.br',
+      computerMeta: { ...RICH_ENTRY.computerMeta!, os: null, platform: 'windows' },
+    };
+
+    render(DisposalDetailDialog, {
+      props: { data: { entry: partEntry }, actions: { onClose: vi.fn() } },
+    });
+
+    expect(screen.getByText('Guilherme Siqueira')).toBeInTheDocument();
+    expect(screen.getByText('Carlos Gestor')).toBeInTheDocument();
+    expect(screen.queryByText('guisiqueiracorretor@gmail.com')).not.toBeInTheDocument();
+    expect(screen.getByText('Windows')).toBeInTheDocument();
+
+    /* Não repete "Código / referência: Monitor" quando é idêntico à "Categoria: Monitor". */
+    const facts = disposalGeneralFacts(partEntry);
+    expect(facts.some((fact) => fact.label === 'Código / referência')).toBe(false);
+    expect(facts.some((fact) => fact.label === 'Categoria' && fact.value === 'Monitor')).toBe(true);
+
+    const avatar = screen.getByRole('img', { name: 'Guilherme Siqueira' });
+    expect(avatar).toHaveAttribute('src', 'https://cdn.exemplo/gui.png');
+  });
+
   // feliz
   it('shows complete disposal, computer, stock and ticket metadata with navigation actions', async () => {
     const actions = {
