@@ -1,14 +1,9 @@
 <script lang="ts">
-  import DisposalListView from './components/azuos-disposal-list-view/azuos-disposal-list-view.svelte';
+  import DisposalDialog from '$lib/components/azuos-disposal-dialog/azuos-disposal-dialog.svelte';
   import { useDisposalListModel } from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
-  import ComputerDisposalDialog from '$lib/components/azuos-computer-disposal-dialog/azuos-computer-disposal-dialog.svelte';
+  import DisposalListView from './components/azuos-disposal-list-view/azuos-disposal-list-view.svelte';
 
-  /**
-   * A rota só compõe: chama o model e entrega para a view (CONTRIBUTING §3).
-   *
-   * Não há estado de tela aqui — descartar acontece na ficha da máquina, e a única escrita
-   * desta tela (devolver ao inventário) mora no próprio view-model.
-   */
+  /** A rota só compõe: chama o model unificado do Descarte e entrega para as views (CONTRIBUTING §3). */
   const disposal = useDisposalListModel();
 </script>
 
@@ -19,10 +14,21 @@
 <DisposalListView data={disposal.data} state={disposal.state} actions={disposal.actions} />
 
 {#if disposal.state.isRegistering}
-  <ComputerDisposalDialog
-    data={{ computers: disposal.data.disposalOptions }}
-    state={{ isOpen: true, isConfirming: disposal.state.isSavingDisposal,
-      isLoadingComputers: disposal.state.isLoadingOptions, error: disposal.state.disposalError }}
-    actions={{ onConfirm: disposal.actions.onConfirmDisposal, onCancel: disposal.actions.onCancelDisposal }}
+  <DisposalDialog
+    data={{
+      computers: disposal.data.computerOptions,
+      parts: disposal.data.partOptions,
+      tickets: disposal.data.ticketOptions,
+    }}
+    state={{
+      isOpen: true,
+      isConfirming: disposal.state.isSavingDisposal,
+      isLoadingOptions: disposal.state.isLoadingOptions,
+      error: disposal.state.disposalError,
+    }}
+    actions={{
+      onConfirm: disposal.actions.onConfirmDisposal,
+      onCancel: disposal.actions.onCancelDisposal,
+    }}
   />
 {/if}

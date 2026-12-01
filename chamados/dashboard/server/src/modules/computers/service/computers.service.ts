@@ -448,6 +448,7 @@ export class ComputersService {
       disposedAt: null,
       disposalType: null,
       disposalReason: null,
+      disposalTicketId: null,
       updatedAt: new Date(),
       updatedBy: user.email,
     });

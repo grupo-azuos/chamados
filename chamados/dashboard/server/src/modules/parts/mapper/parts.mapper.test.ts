@@ -27,6 +27,7 @@ function movementRow(overrides: Partial<PartMovementRow> = {}): PartMovementRow 
     id: 10,
     partId: 1,
     type: 'out',
+    disposalType: null,
     reason: null,
     quantity: 1,
     balanceAfter: 3,

@@ -1,74 +1,125 @@
+import { type DisposalEntry } from '@template/shared/schemas/disposal.schema';
 import { describe, expect, it } from 'vitest';
 
 import { applyDataView, clearedStateOf } from '$lib/hooks/use-data-view/use-data-view.svelte';
-import { computerOf } from '$lib/utils/computer.fixture.test-support';
-import { disposalDataViewConfig, machineLabelOf } from './disposal-data-view.util';
+import { disposalDataViewConfig } from './disposal-data-view.util';
 
 const NOW = Date.parse('2026-11-30T12:00:00.000Z');
 
-const ROWS = [
-  computerOf({
-    id: 1,
+function entryOf(over: Partial<DisposalEntry> = {}): DisposalEntry {
+  return {
+    key: 'computer:1',
+    origin: 'computer',
+    recordId: 1,
+    name: 'Recepção — micro do balcão',
+    code: 'RECEPCAO-09',
+    category: 'desktop',
+    quantity: 1,
+    type: 'defect',
+    reason: 'Fonte queimada.',
+    department: 'Financeiro',
+    responsibleId: 'person-exemplo',
+    responsibleName: 'Ana Exemplo',
+    computerKind: 'desktop',
+    computerId: 1,
+    computerLabel: 'Recepção — micro do balcão',
+    partId: null,
+    partName: null,
+    ticketId: 12,
+    ticketProtocol: 'CH-0012',
+    canRevert: true,
     disposedAt: '2026-11-20T12:00:00.000Z',
-    disposalType: 'defect',
-    disposalReason: 'Fonte queimada.',
-  }),
-  computerOf({
-    id: 2,
-    kind: 'notebook',
-    disposedAt: '2026-03-01T12:00:00.000Z',
-    disposalType: 'scrap',
-    disposalReason: null,
-    departmentId: 4,
-    departmentName: 'Financeiro',
+    createdBy: 'suporte@empresa.com.br',
+    ...over,
+  };
+}
+
+const ROWS: DisposalEntry[] = [
+  entryOf(),
+  entryOf({
+    key: 'part:2',
+    origin: 'part',
+    recordId: 2,
+    name: 'Monitor 24P 75hz',
+    code: 'Monitor',
+    category: 'monitor',
+    quantity: 2,
+    type: 'scrap',
+    reason: 'Tela trincada',
+    department: null,
     responsibleId: null,
     responsibleName: null,
+    computerKind: null,
+    computerId: null,
+    computerLabel: null,
+    partId: 7,
+    partName: 'Monitor 24P 75hz',
+    ticketId: null,
+    ticketProtocol: null,
+    disposedAt: '2026-03-01T12:00:00.000Z',
+  }),
+  entryOf({
+    key: 'manual:3',
+    origin: 'manual',
+    recordId: 3,
+    name: 'Fonte ATX 500W',
+    code: 'Outro',
+    category: 'other',
+    quantity: 1,
+    type: 'scrap',
+    reason: 'Curto após queda de energia',
+    department: null,
+    responsibleId: null,
+    responsibleName: null,
+    computerKind: null,
+    computerId: null,
+    computerLabel: null,
+    partId: null,
+    partName: null,
+    ticketId: 18,
+    ticketProtocol: 'CH-0018',
+    disposedAt: '2026-11-25T12:00:00.000Z',
   }),
 ];
 
 const config = disposalDataViewConfig(NOW);
 
 function only(change: Partial<ReturnType<typeof clearedStateOf>>) {
-  return applyDataView(ROWS, config, { ...clearedStateOf(config), ...change }).map((row) => row.id);
+  return applyDataView(ROWS, config, { ...clearedStateOf(config), ...change }).map(
+    (row) => row.key,
+  );
 }
 
 describe('disposalDataViewConfig', () => {
   // feliz
-  it('cuts by each card', () => {
-    expect(only({ cardKey: 'defect' })).toEqual([1]);
-    expect(only({ cardKey: 'scrap' })).toEqual([2]);
-    expect(only({ cardKey: 'month' })).toEqual([1]);
-    expect(only({ cardKey: 'without-reason' })).toEqual([2]);
+  it('cuts by each summary card and origin indicator', () => {
+    expect(only({ cardKey: 'defect' })).toEqual(['computer:1']);
+    expect(only({ cardKey: 'scrap' })).toEqual(['part:2', 'manual:3']);
+    expect(only({ cardKey: 'month' })).toEqual(['computer:1', 'manual:3']);
+    expect(only({ cardKey: 'with-ticket' })).toEqual(['computer:1', 'manual:3']);
+    expect(only({ indicatorKeys: ['origin-part'] })).toEqual(['part:2']);
+    expect(only({ indicatorKeys: ['origin-manual'] })).toEqual(['manual:3']);
   });
 
   // feliz
-  it('cuts by the indicators, the department and the panel', () => {
-    expect(only({ indicatorKeys: ['without-department'] })).toEqual([1]);
-    expect(only({ indicatorKeys: ['with-responsible'] })).toEqual([1]);
-    expect(only({ featured: 'Financeiro' })).toEqual([2]);
-    expect(only({ panel: { kind: 'notebook', responsible: '', disposedIn: '' } })).toEqual([2]);
-    expect(only({ panel: { kind: '', responsible: 'person-exemplo', disposedIn: '' } })).toEqual([
-      1,
+  it('cuts by featured origin, panel filters and search terms including ticket protocol', () => {
+    expect(only({ featured: 'part' })).toEqual(['part:2']);
+    expect(only({ panel: { department: 'Financeiro', responsible: '', disposedIn: '' } })).toEqual([
+      'computer:1',
     ]);
-    expect(only({ panel: { kind: '', responsible: '', disposedIn: 'older' } })).toEqual([2]);
-  });
-
-  // feliz
-  it('searches the nickname, the person and the reason', () => {
-    expect(machineLabelOf(ROWS[0]!)).toBe('Recepção — micro do balcão');
-    expect(only({ search: 'fonte balcao' })).toEqual([1]);
+    expect(
+      only({ panel: { department: '', responsible: 'person-exemplo', disposedIn: '' } }),
+    ).toEqual(['computer:1']);
+    expect(only({ panel: { department: '', responsible: '', disposedIn: 'older' } })).toEqual([
+      'part:2',
+    ]);
+    expect(only({ search: 'CH-0018' })).toEqual(['manual:3']);
+    expect(only({ search: 'monitor' })).toEqual(['part:2']);
   });
 
   // triste
-  it('falls back to the technical name and finds nothing when the cuts do not meet', () => {
-    expect(
-      machineLabelOf(
-        computerOf({
-          displayName: '  ',
-          hardware: { ...computerOf().hardware, hostname: null } as never,
-        }),
-      ),
-    ).toBe('RECEPCAO-09');
-    expect(only({ cardKey: 'defect', featured: 'Financeiro' })).toEqual([]);
+  it('finds nothing when cuts do not intersect', () => {
+    expect(only({ cardKey: 'defect', featured: 'manual' })).toEqual([]);
+    expect(only({ search: 'inexistente' })).toEqual([]);
   });
 });

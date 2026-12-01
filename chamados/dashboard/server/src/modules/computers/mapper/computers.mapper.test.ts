@@ -58,6 +58,7 @@ function computerRow(over: Partial<ComputerRow> = {}): ComputerRow {
     disposedAt: null,
     disposalType: null,
     disposalReason: null,
+    disposalTicketId: null,
     createdAt: new Date('2026-09-20T10:00:00.000Z'),
     createdBy: ANA,
     updatedAt: null,
