@@ -2,6 +2,7 @@ import { disposalOriginLabel, disposalTypeLabel } from '@template/shared/domain/
 import { type DisposalEntry } from '@template/shared/schemas/disposal.schema';
 
 import { type DataViewConfig } from '$lib/hooks/use-data-view/use-data-view.svelte';
+import { personDisplayNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
 import { isWithinPeriod, personKeyOf } from '$lib/utils/data-view-filter.util';
 
 /**
@@ -15,6 +16,8 @@ export function disposalSearchFields(entry: DisposalEntry): string[] {
     entry.code,
     entry.department,
     entry.responsibleName,
+    entry.createdBy,
+    personDisplayNameOf({ email: entry.createdBy, name: entry.createdBy }),
     entry.computerLabel,
     entry.computerMeta?.os,
     entry.computerMeta?.localIp,

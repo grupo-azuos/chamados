@@ -125,9 +125,14 @@
     TableRow,
     TableText,
   } from '$lib/components/azuos-table/azuos-table';
+  import { personDisplayNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
   import { formatDate } from '$lib/utils/format-date';
 
   let { data, state: listState, actions }: AzuosInventoryDisposalListViewProps = $props();
+
+  function creatorNameOf(raw: string): string {
+    return personDisplayNameOf({ email: raw.includes('@') ? raw : null, name: raw });
+  }
 
   const view = $derived(data.view);
 
@@ -219,8 +224,15 @@
               isOn: disposal.balanceAfter > 0,
             },
           ],
-          /* Quem registrou, com o rosto (o diretório acha a foto pelo nome). */
-          footer: { title: disposal.createdBy, subtitle: 'Quem registrou', person: { name: disposal.createdBy } },
+          /* Quem registrou, com o rosto e nome resolvido no diretório. */
+          footer: {
+            title: creatorNameOf(disposal.createdBy),
+            subtitle: 'Quem registrou',
+            person: {
+              name: creatorNameOf(disposal.createdBy),
+              email: disposal.createdBy.includes('@') ? disposal.createdBy : null,
+            },
+          },
         }}
         ui={{ icon: Trash2, iconTone: 'danger', slot: 'inventory-disposal-card' }}
       >
@@ -268,9 +280,14 @@
               <TableCell class="tabular-nums">{disposal.balanceAfter}</TableCell>
               <TableCell class="text-muted-foreground text-xs whitespace-nowrap">{formatDate(disposal.createdAt)}</TableCell>
               <TableCell>
+                {@const creatorName = creatorNameOf(disposal.createdBy)}
                 <span class="flex items-center gap-2">
-                  <PersonAvatar name={disposal.createdBy} ui={{ size: 'sm' }} />
-                  <TableText data={{ text: disposal.createdBy }} ui={{ className: 'max-w-36' }} />
+                  <PersonAvatar
+                    name={creatorName}
+                    email={disposal.createdBy.includes('@') ? disposal.createdBy : null}
+                    ui={{ size: 'sm' }}
+                  />
+                  <TableText data={{ text: creatorName }} ui={{ className: 'max-w-36' }} />
                 </span>
               </TableCell>
             </TableRow>

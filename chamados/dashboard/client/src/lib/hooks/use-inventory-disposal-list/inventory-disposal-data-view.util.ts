@@ -2,6 +2,7 @@ import { disposalReasonLabel } from '@template/shared/domain/inventory-stock.uti
 import { type InventoryMovement } from '@template/shared/schemas/inventory-movement.schema';
 
 import { type DataViewConfig } from '$lib/hooks/use-data-view/use-data-view.svelte';
+import { personDisplayNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
 import { isWithinPeriod } from '$lib/utils/data-view-filter.util';
 
 /**
@@ -19,6 +20,10 @@ export function inventoryDisposalSearchFields(disposal: InventoryMovement): stri
     disposal.reason ? disposalReasonLabel(disposal.reason) : 'Descarte',
     disposal.note ?? '',
     disposal.createdBy,
+    personDisplayNameOf({
+      email: disposal.createdBy.includes('@') ? disposal.createdBy : null,
+      name: disposal.createdBy,
+    }),
   ];
 }
 
