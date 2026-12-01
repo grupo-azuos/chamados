@@ -185,14 +185,14 @@
 
   /** A segunda linha do equipamento na tabela: o nome da máquina e o departamento. */
   export function placeLineOf(maintenance: Maintenance): string {
-    if (!maintenance.computerId) return 'Fora do inventário';
+    if (!maintenance.computerId) return 'Fora de Máquinas';
     const department = maintenance.computerDepartment ? departmentLabel(maintenance.computerDepartment) : null;
 
     return [maintenance.computerName, department].filter(Boolean).join(' · ');
   }
 
   export function placeOf(maintenance: Maintenance): string {
-    if (!maintenance.computerId) return 'Fora do inventário';
+    if (!maintenance.computerId) return 'Fora de Máquinas';
 
     return maintenance.computerDepartment ? departmentLabel(maintenance.computerDepartment) : 'Sem departamento';
   }
@@ -244,7 +244,7 @@
   ]);
 
   const indicators = $derived([
-    { key: 'outside', label: 'Fora do inventário', count: view.indicatorCounts.outside ?? 0, tone: 'slate' as const, icon: Unplug },
+    { key: 'outside', label: 'Fora de Máquinas', count: view.indicatorCounts.outside ?? 0, tone: 'slate' as const, icon: Unplug },
     { key: 'team', label: 'Feitas em equipe', count: view.indicatorCounts.team ?? 0, tone: 'steel' as const, icon: Users },
     {
       key: 'without-description',

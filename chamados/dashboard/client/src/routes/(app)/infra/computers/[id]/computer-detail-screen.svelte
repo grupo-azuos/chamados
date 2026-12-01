@@ -37,8 +37,8 @@
   // svelte-ignore state_referenced_locally
   const schedule = useMaintenanceScheduleModel(id);
   const bundle = useAgentBundleModel();
-  /* O voltar leva à tela de onde a pessoa veio (o chamado, o painel), e sem caminho ao inventário. */
-  const back = useBackTarget({ to: '/infra/computers', destination: 'o inventário' });
+  /* O voltar leva à tela de onde a pessoa veio (o chamado, o painel), e sem caminho a Máquinas. */
+  const back = useBackTarget({ to: '/infra/computers', destination: 'Máquinas' });
   const goBack = $derived(onBack ?? back.onBack);
 
   /* Qual peça está na frente — não é dado. */
@@ -59,7 +59,7 @@
   <div class="mx-auto w-full max-w-3xl py-10">
     <EmptyState
       data={{
-        title: 'Este computador não está mais no inventário',
+        title: 'Este computador não está mais em Máquinas',
         description: 'Ele pode ter sido removido do cadastro. Volte à lista para ver o parque.',
       }}
       ui={{ icon: HardDrive }}
@@ -90,6 +90,7 @@
       schedule: schedule.data.schedule,
       partMovements: detail.data.partMovements,
       transfers: detail.data.transfers,
+      disposalReasons: detail.data.disposalReasons,
       backDestination: isEmbedded ? 'a rastreabilidade' : back.destination,
     }}
     state={{

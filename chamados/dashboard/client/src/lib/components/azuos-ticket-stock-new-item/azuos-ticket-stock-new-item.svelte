@@ -60,8 +60,8 @@
 
 <!-- Sem fundo próprio: os campos são cinza cheio, e cinza sobre cinza some. O bloco se separa
      da lista pelos fios. -->
-<section aria-label="Cadastrar item no depósito" class="border-border flex flex-col gap-3 border-y py-3">
-  <p class="text-foreground text-sm font-semibold">Cadastrar item no depósito</p>
+<section aria-label="Cadastrar item no estoque" class="border-border flex flex-col gap-3 border-y py-3">
+  <p class="text-foreground text-sm font-semibold">Cadastrar item no estoque</p>
   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
     <TextField
       data={{ label: 'Nome do item', name: 'newStockItemName', value: data.values.name, placeholder: 'Ex: Mouse USB' }}

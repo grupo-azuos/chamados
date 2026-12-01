@@ -230,7 +230,7 @@
 
 <DataView
   data={{
-    title: 'Depósito',
+    title: 'Estoque',
     description: 'As peças de reposição que a TI tem em mãos.',
     noun: ['peça', 'peças'],
     gender: 'feminine',

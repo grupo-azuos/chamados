@@ -106,7 +106,7 @@ describe('AzuosPreventiveBoard', () => {
   it('explains the empty board when there is no machine registered yet', () => {
     render(PreventiveBoard, { props: { data: { rows: [] }, actions } });
 
-    expect(screen.getByText(/Nenhuma máquina no inventário ainda/)).toBeInTheDocument();
+    expect(screen.getByText(/Nenhuma máquina cadastrada ainda/)).toBeInTheDocument();
   });
 });
 

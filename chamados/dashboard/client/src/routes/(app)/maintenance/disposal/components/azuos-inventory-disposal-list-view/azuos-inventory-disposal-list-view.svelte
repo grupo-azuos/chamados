@@ -133,7 +133,7 @@
 
   const summaryCards = $derived([
     { key: 'month', label: 'No mês', value: view.cardCounts.month ?? 0, icon: CalendarClock, tone: 'brand' as const },
-    { key: 'emptied', label: 'Zeraram o depósito', value: view.cardCounts.emptied ?? 0, icon: PackageX, tone: 'danger' as const },
+    { key: 'emptied', label: 'Zeraram o estoque', value: view.cardCounts.emptied ?? 0, icon: PackageX, tone: 'danger' as const },
     { key: 'broken', label: 'Quebrados', value: view.cardCounts.broken ?? 0, icon: Wrench, tone: 'copper' as const },
     { key: 'expired', label: 'Vencidos', value: view.cardCounts.expired ?? 0, icon: CalendarX, tone: 'warning' as const },
   ]);
@@ -160,7 +160,7 @@
     paging: view.paging,
     empty: {
       title: 'Nenhum descarte registrado',
-      description: 'Quando algo quebrar, vencer ou sumir, registre aqui para o depósito fechar.',
+      description: 'Quando algo quebrar, vencer ou sumir, registre aqui para o estoque fechar.',
     },
   }}
   ui={{ emptyIcon: Trash2 }}
@@ -213,7 +213,7 @@
             },
             {
               key: 'balance',
-              label: 'No depósito',
+              label: 'No estoque',
               value: String(disposal.balanceAfter),
               tone: 'green',
               isOn: disposal.balanceAfter > 0,
@@ -241,7 +241,7 @@
             <TableHead>Produto</TableHead>
             <TableHead>Motivo</TableHead>
             <TableHead>Descartado</TableHead>
-            <TableHead>No depósito</TableHead>
+            <TableHead>No estoque</TableHead>
             <TableHead>Quando</TableHead>
             <TableHead>Quem registrou</TableHead>
           </TableRow>

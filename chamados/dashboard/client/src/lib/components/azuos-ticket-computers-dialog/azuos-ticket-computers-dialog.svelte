@@ -149,11 +149,11 @@
            card seria card dentro de card. A situação de rede vai no selo ao lado. -->
       <ul
         class="divide-border grid max-h-[55vh] grid-cols-1 divide-y overflow-y-auto md:grid-cols-2 md:gap-x-6"
-        aria-label="Máquinas do inventário"
+        aria-label="Máquinas cadastradas"
       >
         {#each data.computers as computer (computer.id)}
           {@const isSelected = data.selectedIds.includes(computer.id)}
-          <li class="flex items-center justify-between gap-3 px-1 py-1">
+          <li class="flex items-center justify-between gap-3 px-1 py-1.5">
             <CheckboxField
               data={{
                 label: computer.label,
@@ -163,15 +163,17 @@
                   .filter(Boolean)
                   .join(' · '),
               }}
-              ui={{ className: 'min-w-0' }}
+              ui={{ className: 'min-w-0 flex-1' }}
               state={{ isDisabled: isBusy }}
               actions={{ onChange: () => actions.onToggle(computer.id) }}
             />
             {#if computer.isOnline !== undefined}
-            <StatusBadge
-              data={{ label: computer.isOnline ? 'Online' : 'Offline' }}
-              ui={{ tone: computer.isOnline ? 'success' : 'neutral', size: 'sm' }}
-            />
+            <span class="shrink-0">
+              <StatusBadge
+                data={{ label: computer.isOnline ? 'Online' : 'Offline' }}
+                ui={{ tone: computer.isOnline ? 'success' : 'neutral', size: 'sm' }}
+              />
+            </span>
             {/if}
           </li>
         {/each}
@@ -185,7 +187,7 @@
     <DialogFooter class="items-center gap-2 sm:justify-between">
       <p class="text-ink-700 text-sm font-medium" role="status">
         {data.selectedIds.length === 0 && ui?.emptyLabel ? ui.emptyLabel : selectionLabel(data.selectedIds.length)}
-        {#if data.selectedIds.length > 0 || ui?.clearLabel}
+        {#if data.selectedIds.length > 0}
           <ActionButton
             data={{ label: ui?.clearLabel ?? 'Limpar' }}
             ui={{ variant: 'ghost', size: 'sm', className: 'ml-2' }}

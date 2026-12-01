@@ -67,7 +67,7 @@
   }
 
   function revertLabelOf(entry: DisposalEntry): string {
-    if (entry.origin === 'computer') return 'Voltar ao inventário';
+    if (entry.origin === 'computer') return 'Voltar para Máquinas';
     if (entry.origin === 'part') return 'Estornar';
 
     return 'Remover';
@@ -79,7 +79,7 @@
     data={{
       label: 'Descartes vinculados',
       title: 'Descartes vinculados',
-      meta: 'Computadores, peças do depósito e itens livres registrados neste chamado.',
+      meta: 'Máquinas, peças do estoque e itens livres registrados neste chamado.',
     }}
   >
     {#snippet body()}
@@ -150,7 +150,7 @@
                         </button>
                       {/if}
                       {#if entry.origin === 'manual' && entry.partName}
-                        <span>Depósito: {entry.partName}</span>
+                        <span>Estoque: {entry.partName}</span>
                       {/if}
                     </div>
                   </div>

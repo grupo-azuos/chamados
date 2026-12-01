@@ -218,7 +218,7 @@
 
 <DataView
   data={{
-    title: 'Inventário',
+    title: 'Máquinas',
     description: 'Os computadores da empresa, e como cada um está passando.',
     noun: ['computador', 'computadores'],
     cards: summaryCards,

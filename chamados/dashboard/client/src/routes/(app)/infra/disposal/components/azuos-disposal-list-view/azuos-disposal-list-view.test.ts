@@ -87,12 +87,13 @@ function setup(
       data: {
         entries,
         visibleEntries: entries,
+        reasons: ['Com defeito', 'Lixo'],
         departments: ['Financeiro'],
         responsibles: [],
         view: dataViewStateOf({
           paging: dataViewPagingOf(over.layout ?? 'card', entries.length),
-          cardCounts: { defect: 1, scrap: 1, month: 0, 'with-ticket': 2 },
-          indicatorCounts: { 'origin-computer': 1, 'origin-part': 1, 'origin-manual': 0 },
+          cardCounts: { 'origin-computer': 1, 'origin-part': 1, month: 0, 'with-ticket': 2 },
+          indicatorCounts: { 'origin-manual': 0, 'with-notes': 2, 'without-ticket': 0 },
         }),
         restoring: over.restoring ?? null,
       },
@@ -106,20 +107,23 @@ function setup(
 
 describe('AzuosDisposalListView', () => {
   // feliz
-  it('renders inventory and deposit entries with ticket link and filters by summary card', async () => {
+  it('renders machine and stock entries with ticket link and filters by summary card', async () => {
     const actions = setup();
 
     expect(screen.getByText('Fonte queimada.')).toBeInTheDocument();
     expect(screen.getByText('Monitor 24P 75hz')).toBeInTheDocument();
     expect(screen.getByText('2 un.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Com defeito 1/ }));
-    expect(actions.onCardToggle).toHaveBeenCalledWith('defect');
+    await userEvent.click(screen.getByRole('button', { name: /De Máquinas 1/ }));
+    expect(actions.onCardToggle).toHaveBeenCalledWith('origin-computer');
   });
 
   // feliz
-  it('offers origin beside search and department, responsible and date in panel', () => {
+  it('offers origin beside search and dynamic motivo, department, responsible and date in panel', () => {
     expect(disposalOriginField('part').value).toBe('part');
-    expect(disposalPanelFields({}, ['Financeiro'], []).map((f) => [f.key, f.control])).toEqual([
+    expect(
+      disposalPanelFields({}, ['Financeiro'], [], ['Placa queimada']).map((f) => [f.key, f.control]),
+    ).toEqual([
+      ['reasonType', 'select'],
       ['department', 'select'],
       ['responsible', 'person'],
       ['disposedIn', 'select'],
@@ -132,7 +136,7 @@ describe('AzuosDisposalListView', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Ações de Monitor 24P 75hz' }));
     await userEvent.click(
-      await screen.findByRole('menuitem', { name: 'Estornar para o depósito' }),
+      await screen.findByRole('menuitem', { name: 'Estornar para o estoque' }),
     );
     expect(actions.onAskRestore).toHaveBeenCalledWith(PART_ENTRY);
   });
@@ -168,10 +172,10 @@ describe('AzuosDisposalListView', () => {
   });
 
   // feliz
-  it('shows tailored revert dialog copy for deposit parts', () => {
+  it('shows tailored revert dialog copy for stock parts', () => {
     setup({ entries: [PART_ENTRY], restoring: PART_ENTRY });
 
-    expect(screen.getByText(/voltam para o saldo do depósito/)).toBeInTheDocument();
+    expect(screen.getByText(/voltam para o saldo do estoque/)).toBeInTheDocument();
   });
 
   // triste

@@ -1,24 +1,21 @@
 <!--
   @component
-  CADASTRAR OU EDITAR DESCARTE (Infraestrutura) — permite descartar um computador do inventário,
-  dar baixa de descarte em uma peça do depósito ou registrar/editar um item livre, com vínculo
-  opcional a chamado, máquina ou peça do depósito.
+  CADASTRAR OU EDITAR DESCARTE (Infraestrutura) — permite descartar uma máquina, dar baixa de
+  descarte em uma peça do estoque ou registrar/editar um item livre, com motivo cadastrável,
+  observação opcional e vínculos opcionais a chamado, máquina ou estoque.
 
   Função pura de props: valida os campos na tela e entrega o payload pronto em `actions.onConfirm`
   (criação) ou `actions.onUpdateManual` (edição de item livre).
 
-  - `data`: listas `computers`, `parts`, `tickets`, além de `editing` (edição) ou `defaults` (atalho).
-  - `state`: `isOpen`, `isConfirming`, `isLoadingOptions`, `error`.
-  - `actions`: `onConfirm(input)`, `onUpdateManual(id, patch)` e `onCancel`.
+  - `data`: listas `computers`, `parts`, `tickets`, `categories`, `reasons`, além de `editing` ou `defaults`.
+  - `state`: `isOpen`, `isConfirming`, `isLoadingOptions`, `isCreatingCategory`, `isCreatingReason`, `error`, `categoryError`, `reasonError`.
+  - `actions`: `onConfirm(input)`, `onUpdateManual(id, patch)`, `onCreateCategory`, `onCreateReason` e `onCancel`.
 -->
 <script lang="ts" module>
   import {
     DISPOSAL_ORIGINS,
     DISPOSAL_ORIGIN_LABELS,
-    DISPOSAL_TYPES,
-    DISPOSAL_TYPE_LABELS,
-    disposalTypeHint,
-    disposalTypeTone,
+    disposalTypeLabel,
     type DisposalOrigin,
     type DisposalType,
   } from '@template/shared/domain/disposal.util';
@@ -54,6 +51,7 @@
       parts: AzuosPartSearchOption[];
       tickets: AzuosTicketSearchOption[];
       categories?: AzuosComboboxFieldOption[];
+      reasons?: AzuosComboboxFieldOption[];
       editing?: DisposalEntry | null;
       defaults?: AzuosDisposalDialogDefaults;
     };
@@ -62,13 +60,16 @@
       isConfirming?: boolean;
       isLoadingOptions?: boolean;
       isCreatingCategory?: boolean;
+      isCreatingReason?: boolean;
       error?: string | null;
       categoryError?: string | null;
+      reasonError?: string | null;
     };
     actions: {
       onConfirm: (input: CreateDisposalInput) => void;
       onUpdateManual?: (id: number, input: UpdateManualDisposalInput) => void;
       onCreateCategory?: (name: string) => Promise<string | undefined | void> | string | void;
+      onCreateReason?: (name: string) => Promise<string | undefined | void> | string | void;
       onCancel: () => void;
     };
   };
@@ -90,18 +91,12 @@
     part?: string;
     name?: string;
     quantity?: string;
-    reason?: string;
+    type?: string;
   };
 
   const ORIGIN_OPTIONS = DISPOSAL_ORIGINS.map((origin) => ({
     value: origin,
     label: DISPOSAL_ORIGIN_LABELS[origin],
-  }));
-
-  const TYPE_OPTIONS = DISPOSAL_TYPES.map((type) => ({
-    value: type,
-    label: DISPOSAL_TYPE_LABELS[type],
-    tone: disposalTypeTone(type),
   }));
 
   const CATEGORY_OPTIONS = PART_CATEGORIES.map((category) => ({
@@ -118,7 +113,7 @@
     if (maxStock !== undefined && qty > maxStock) {
       return maxStock === 0
         ? 'Esta peça está sem saldo na prateleira'
-        : `Só há ${maxStock} disponível no depósito`;
+        : `Só há ${maxStock} disponível no estoque`;
     }
 
     return undefined;
@@ -129,7 +124,7 @@
     parts: readonly AzuosPartSearchOption[],
   ): DisposalFormErrors {
     const errors: DisposalFormErrors = {};
-    if (!draft.reason.trim()) errors.reason = 'Diga por que o item saiu de uso';
+    if (!draft.type.trim()) errors.type = 'Escolha ou cadastre um motivo';
 
     if (draft.origin === 'computer') {
       if (!draft.computerId) errors.computer = 'Escolha a máquina para descartar';
@@ -137,7 +132,7 @@
     }
     if (draft.origin === 'part') {
       const chosen = parts.find((part) => part.value === draft.partId);
-      if (!chosen) errors.part = 'Escolha a peça do depósito';
+      if (!chosen) errors.part = 'Escolha a peça do estoque';
       const qtyError = quantityErrorOf(draft.quantity, chosen?.balance);
       if (qtyError) errors.quantity = qtyError;
       return errors;
@@ -186,7 +181,7 @@
       name: '',
       category: 'other',
       quantity: '1',
-      type: 'defect',
+      type: '',
       reason: '',
     };
   }
@@ -200,8 +195,8 @@
 
   /**
    * Identidade estável da sessão aberta do diálogo: só muda ao abrir/fechar ou trocar o item
-   * editado, nunca quando listas assíncronas (`computers`, `parts`, `tickets`, `categories`)
-   * recarregam em segundo plano.
+   * editado, nunca quando listas assíncronas (`computers`, `parts`, `tickets`, `categories`,
+   * `reasons`) recarregam em segundo plano.
    */
   function sessionKeyOf(
     editing: DisposalEntry | null | undefined,
@@ -223,8 +218,8 @@
       name: draft.name.trim(),
       category: draft.category,
       quantity: Number(draft.quantity),
-      type: draft.type,
-      reason: draft.reason.trim(),
+      type: draft.type.trim(),
+      reason: draft.reason.trim() || null,
       computerId: optionalNumber(draft.computerId),
       partId: optionalNumber(draft.partId),
       ticketId: optionalNumber(draft.ticketId),
@@ -233,8 +228,8 @@
 
   function toPayload(draft: DisposalFormDraft): CreateDisposalInput {
     const common = {
-      type: draft.type,
-      reason: draft.reason.trim(),
+      type: draft.type.trim(),
+      reason: draft.reason.trim() || null,
       ticketId: optionalNumber(draft.ticketId),
     };
     if (draft.origin === 'computer') {
@@ -276,7 +271,6 @@
     DialogTitle,
   } from '$lib/components/azuos-dialog/azuos-dialog';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
   import PartSearchField from '$lib/components/azuos-part-search-field/azuos-part-search-field.svelte';
   import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
@@ -293,7 +287,7 @@
   let name = $state('');
   let category = $state<PartCategory>('other');
   let quantity = $state('1');
-  let type = $state<DisposalType>('defect');
+  let type = $state<DisposalType>('');
   let reason = $state('');
   let hasTried = $state(false);
 
@@ -304,7 +298,7 @@
 
   /* Só inicializa ao abrir uma nova sessão (ou trocar de item em edição). Ler `data.editing` e
      `data.defaults` fora de `untrack` fazia qualquer refetch em segundo plano reiniciar a aba
-     para "Inventário" e apagar o que a pessoa digitou. */
+     para "Máquinas" e apagar o que a pessoa digitou. */
   $effect(() => {
     const currentKey = openKey;
     if (!currentKey) {
@@ -352,6 +346,13 @@
     return [...base, { value: category, label: partCategoryLabel(category) }];
   });
 
+  const reasonOptions = $derived.by(() => {
+    const base = data.reasons ?? [];
+    if (!type || base.some((option) => option.value === type)) return base;
+
+    return [...base, { value: type, label: disposalTypeLabel(type) }];
+  });
+
   function changeOrigin(next: string): void {
     origin = next as DisposalOrigin;
     hasTried = false;
@@ -360,6 +361,11 @@
   async function handleCreateCategory(typed: string): Promise<void> {
     const created = await actions.onCreateCategory?.(typed);
     category = created || typed;
+  }
+
+  async function handleCreateReason(typed: string): Promise<void> {
+    const created = await actions.onCreateReason?.(typed);
+    type = created || typed;
   }
 
   function confirm(): void {
@@ -387,7 +393,7 @@
         {#if isEditing}
           Corrija os dados ou vínculos deste item livre. A alteração fica registrada no histórico.
         {:else}
-          Escolha se o item vem do inventário, do depósito ou é um item livre. Nada é apagado do histórico.
+          Escolha se o item vem de Máquinas, do Estoque ou é um item livre. Nada é apagado do histórico.
         {/if}
       </DialogDescription>
     </DialogHeader>
@@ -428,13 +434,13 @@
       {:else if origin === 'part'}
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_7.5rem]">
           <div class="flex flex-col gap-1.5">
-            <span class="text-ink-700 text-sm font-medium">Peça do depósito</span>
+            <span class="text-ink-700 text-sm font-medium">Peça do estoque</span>
             <PartSearchField
               data={{ value: partId, options: data.parts }}
               ui={{
-                ariaLabel: 'Peça do depósito',
+                ariaLabel: 'Peça do estoque',
                 placeholder: 'Escolha a peça',
-                dialogTitle: 'Escolher peça do depósito para descarte',
+                dialogTitle: 'Escolher peça do estoque para descarte',
                 searchPlaceholder: 'Nome da peça, categoria ou condição…',
               }}
               state={{
@@ -508,28 +514,47 @@
     </fieldset>
 
     <fieldset class="flex flex-col gap-4 border-0 p-0">
-      <legend class="sr-only">Motivo e vínculos</legend>
+      <legend class="sr-only">Motivo, observação e vínculos</legend>
 
       <div class="flex flex-col gap-1.5">
-        <span class="text-ink-700 text-sm font-medium">Tipo de descarte</span>
-        <OptionPicker
-          data={{ value: type, options: TYPE_OPTIONS }}
-          ui={{ ariaLabel: 'Tipo de descarte', fullWidth: true }}
-          state={{ isDisabled }}
-          actions={{ onChange: (value: string) => (type = value as DisposalType) }}
+        <span class="text-ink-700 text-sm font-medium">Motivo</span>
+        <ComboboxField
+          data={{ value: type, options: reasonOptions }}
+          ui={{
+            ariaLabel: 'Motivo do descarte',
+            placeholder: 'Escolha ou cadastre um motivo',
+            searchPlaceholder: 'Buscar ou cadastrar motivo…',
+            createLabel: 'Cadastrar',
+            emptyLabel: 'Nenhum motivo cadastrado ainda. Digite para cadastrar.',
+          }}
+          state={{
+            isDisabled: isDisabled || dialogState?.isCreatingReason,
+            isInvalid: Boolean(errors.type || dialogState?.reasonError),
+          }}
+          actions={{
+            onChange: (value: string) => (type = value),
+            onCreate: handleCreateReason,
+          }}
         />
-        <span class="text-muted-foreground text-xs">{disposalTypeHint(type)}</span>
+        {#if dialogState?.isCreatingReason}
+          <p class="text-muted-foreground text-xs" role="status">Cadastrando motivo…</p>
+        {/if}
+        {#if errors.type || dialogState?.reasonError}
+          <p class="text-destructive text-xs" role="alert">
+            {errors.type ?? dialogState?.reasonError}
+          </p>
+        {/if}
       </div>
 
       <TextAreaField
         data={{
-          label: 'Motivo',
-          name: 'disposalReason',
+          label: 'Observação (opcional)',
+          name: 'disposalNote',
           value: reason,
-          placeholder: 'Ex: placa queimada, tela trincada, sem conserto',
+          placeholder: 'Ex: placa queimada após queda de energia, peças aproveitáveis…',
           maxLength: DISPOSAL_ITEM_REASON_MAX_LENGTH,
         }}
-        state={{ error: errors.reason ?? null, isDisabled }}
+        state={{ isDisabled }}
         actions={{ onChange: (value: string) => (reason = value) }}
       />
 
@@ -545,7 +570,7 @@
             ariaLabel: 'Chamado vinculado',
             placeholder: '(Sem chamado vinculado)',
             dialogTitle: 'Vincular um chamado ao descarte',
-            searchPlaceholder: 'Protocolo, descrição ou responsável…',
+            searchPlaceholder: 'Protocolo, descrição ou solicitante…',
           }}
           state={{ isDisabled, isLoading: dialogState?.isLoadingOptions }}
           actions={{ onChange: (value: string) => (ticketId = value) }}
@@ -575,17 +600,17 @@
 
       {#if origin === 'manual'}
         <div class="flex flex-col gap-1.5">
-          <span class="text-ink-700 text-sm font-medium">Peça do depósito relacionada (opcional)</span>
+          <span class="text-ink-700 text-sm font-medium">Peça do estoque relacionada (opcional)</span>
           <PartSearchField
             data={{
               value: partId,
               options: data.parts,
-              extraOption: { value: '', label: '(Sem vínculo com o depósito)' },
+              extraOption: { value: '', label: '(Sem vínculo com o estoque)' },
             }}
             ui={{
-              ariaLabel: 'Peça do depósito relacionada',
-              placeholder: '(Sem vínculo com o depósito)',
-              dialogTitle: 'Vincular uma peça do depósito ao descarte',
+              ariaLabel: 'Peça do estoque relacionada',
+              placeholder: '(Sem vínculo com o estoque)',
+              dialogTitle: 'Vincular uma peça do estoque ao descarte',
               searchPlaceholder: 'Nome da peça, categoria ou condição…',
             }}
             state={{ isDisabled, isLoading: dialogState?.isLoadingOptions }}
