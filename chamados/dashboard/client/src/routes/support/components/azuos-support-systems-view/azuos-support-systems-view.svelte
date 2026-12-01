@@ -141,7 +141,7 @@
   {/snippet}
 
   {#snippet table()}
-    <div class="overflow-x-auto" data-slot="support-system-table">
+    <div class="min-w-0" data-slot="support-system-table">
       <Table class="min-w-[760px]">
         <TableHeader>
           <TableRow>
