@@ -7,6 +7,7 @@
   import PartListView from './components/azuos-part-list-view/azuos-part-list-view.svelte';
   import { usePartListModel } from '$lib/hooks/use-part-list/use-part-list.svelte';
   import MovementFormSlot from './movement-form-slot.svelte';
+  import PartDisposalSlot from './part-disposal-slot.svelte';
   import PartFormSlot from './part-form-slot.svelte';
   import PartLedgerSlot from './part-ledger-slot.svelte';
 
@@ -14,14 +15,15 @@
    * A rota só compõe: chama o model e entrega para a view (CONTRIBUTING §3).
    *
    * O que mora aqui não é dado, é QUAL PEÇA DA TELA ESTÁ NA FRENTE: o cadastro, a
-   * movimentação (com o tipo que o botão escolheu) ou o extrato.
+   * movimentação (com o tipo que o botão escolheu), o descarte ou o extrato.
    */
   const list = usePartListModel();
   const reversed = useArchivedPartMovementsModel();
 
-  /* Uma peça de cada vez na frente da tela: os três diálogos são exclusivos. */
+  /* Uma peça de cada vez na frente da tela: os diálogos são exclusivos. */
   let editing = $state<{ part: Part | null } | null>(null);
   let moving = $state<{ part: Part; type: MovementType } | null>(null);
+  let disposing = $state<Part | null>(null);
   let ledgerOf = $state<Part | null>(null);
 </script>
 
@@ -37,6 +39,7 @@
     onRegister: () => (editing = { part: null }),
     onEdit: (part: Part) => (editing = { part }),
     onMove: (part: Part, type: MovementType) => (moving = { part, type }),
+    onDispose: (part: Part) => (disposing = part),
     onOpenLedger: (part: Part) => (ledgerOf = part),
   }}
 />
@@ -59,6 +62,12 @@
 {#if moving}
   {#key `${moving.part.id}-${moving.type}`}
     <MovementFormSlot part={moving.part} type={moving.type} onClose={() => (moving = null)} />
+  {/key}
+{/if}
+
+{#if disposing}
+  {#key disposing.id}
+    <PartDisposalSlot part={disposing} onClose={() => (disposing = null)} />
   {/key}
 {/if}
 

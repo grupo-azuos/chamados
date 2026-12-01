@@ -76,6 +76,7 @@ function setup(
     onOpenComputer: vi.fn(),
     onOpenTicket: vi.fn(),
     onOpenParts: vi.fn(),
+    onEdit: vi.fn(),
     onAskRestore: vi.fn(),
     onCancelRestore: vi.fn(),
     onConfirmRestore: vi.fn(),
@@ -144,6 +145,26 @@ describe('AzuosDisposalListView', () => {
       screen.getByRole('row', { name: 'Ver detalhes de Recepção — micro do balcão' }),
     );
     expect(actions.onOpenEntry).toHaveBeenCalledWith(PC_ENTRY);
+  });
+
+  // feliz
+  it('offers Editar in the menu for manual items and calls onEdit', async () => {
+    const manual: DisposalEntry = {
+      ...PART_ENTRY,
+      key: 'manual:31',
+      origin: 'manual',
+      recordId: 31,
+      name: 'Fonte ATX 500W',
+      partId: null,
+      partName: null,
+      ticketId: null,
+      ticketProtocol: null,
+    };
+    const actions = setup({ entries: [manual] });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de Fonte ATX 500W' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Editar' }));
+    expect(actions.onEdit).toHaveBeenCalledWith(manual);
   });
 
   // feliz

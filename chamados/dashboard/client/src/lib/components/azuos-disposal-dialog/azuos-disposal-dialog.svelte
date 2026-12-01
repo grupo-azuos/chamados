@@ -1,14 +1,15 @@
 <!--
   @component
-  CADASTRAR DESCARTE (Infraestrutura) — permite descartar um computador do inventário, dar baixa
-  de descarte em uma peça do depósito ou registrar um item livre, com vínculo opcional a chamado,
-  máquina ou peça do depósito.
+  CADASTRAR OU EDITAR DESCARTE (Infraestrutura) — permite descartar um computador do inventário,
+  dar baixa de descarte em uma peça do depósito ou registrar/editar um item livre, com vínculo
+  opcional a chamado, máquina ou peça do depósito.
 
-  Função pura de props: valida os campos na tela e entrega o payload pronto em `actions.onConfirm`.
+  Função pura de props: valida os campos na tela e entrega o payload pronto em `actions.onConfirm`
+  (criação) ou `actions.onUpdateManual` (edição de item livre).
 
-  - `data`: listas `computers`, `parts` e `tickets` para escolha e vínculos.
+  - `data`: listas `computers`, `parts`, `tickets`, além de `editing` (edição) ou `defaults` (atalho).
   - `state`: `isOpen`, `isConfirming`, `isLoadingOptions`, `error`.
-  - `actions`: `onConfirm(input)` e `onCancel`.
+  - `actions`: `onConfirm(input)`, `onUpdateManual(id, patch)` e `onCancel`.
 -->
 <script lang="ts" module>
   import {
@@ -30,17 +31,29 @@
     DISPOSAL_ITEM_REASON_MAX_LENGTH,
     DISPOSAL_MAX_QUANTITY,
     type CreateDisposalInput,
+    type DisposalEntry,
+    type UpdateManualDisposalInput,
   } from '@template/shared/schemas/disposal.schema';
 
   import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
   import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
   import { type DisposalPartOption } from '$lib/hooks/use-disposal-list/use-disposal-list.svelte';
 
+  export type AzuosDisposalDialogDefaults = {
+    origin?: DisposalOrigin;
+    computerId?: number;
+    partId?: number;
+    ticketId?: number;
+    lockOrigin?: boolean;
+  };
+
   export type AzuosDisposalDialogProps = {
     data: {
       computers: AzuosComputerSearchOption[];
       parts: DisposalPartOption[];
       tickets: AzuosComboboxFieldOption[];
+      editing?: DisposalEntry | null;
+      defaults?: AzuosDisposalDialogDefaults;
     };
     state?: {
       isOpen?: boolean;
@@ -50,6 +63,7 @@
     };
     actions: {
       onConfirm: (input: CreateDisposalInput) => void;
+      onUpdateManual?: (id: number, input: UpdateManualDisposalInput) => void;
       onCancel: () => void;
     };
   };
@@ -134,6 +148,64 @@
     return raw ? Number(raw) : null;
   }
 
+  function idString(value: number | null | undefined): string {
+    return value ? String(value) : '';
+  }
+
+  function categoryOf(raw: string | null | undefined): PartCategory {
+    return raw && (PART_CATEGORIES as readonly string[]).includes(raw)
+      ? (raw as PartCategory)
+      : 'other';
+  }
+
+  function draftFromEditing(entry: DisposalEntry): DisposalFormDraft {
+    return {
+      origin: 'manual',
+      computerId: idString(entry.computerId),
+      partId: idString(entry.partId),
+      ticketId: idString(entry.ticketId),
+      name: entry.name,
+      category: categoryOf(entry.category),
+      quantity: String(entry.quantity),
+      type: entry.type,
+      reason: entry.reason ?? '',
+    };
+  }
+
+  function draftFromDefaults(defaults?: AzuosDisposalDialogDefaults): DisposalFormDraft {
+    return {
+      origin: defaults?.origin ?? 'computer',
+      computerId: idString(defaults?.computerId),
+      partId: idString(defaults?.partId),
+      ticketId: idString(defaults?.ticketId),
+      name: '',
+      category: 'other',
+      quantity: '1',
+      type: 'defect',
+      reason: '',
+    };
+  }
+
+  function initialDraftOf(
+    editing: DisposalEntry | null | undefined,
+    defaults: AzuosDisposalDialogDefaults | undefined,
+  ): DisposalFormDraft {
+    return editing ? draftFromEditing(editing) : draftFromDefaults(defaults);
+  }
+
+  function toManualUpdatePayload(draft: DisposalFormDraft): UpdateManualDisposalInput {
+    return {
+      name: draft.name.trim(),
+      category: draft.category,
+      quantity: Number(draft.quantity),
+      type: draft.type,
+      reason: draft.reason.trim(),
+      computerId: optionalNumber(draft.computerId),
+      partId: optionalNumber(draft.partId),
+      ticketId: optionalNumber(draft.ticketId),
+    };
+  }
+
   function toPayload(draft: DisposalFormDraft): CreateDisposalInput {
     const common = {
       type: draft.type,
@@ -199,17 +271,21 @@
 
   $effect(() => {
     if (!dialogState?.isOpen) return;
-    origin = 'computer';
-    computerId = '';
-    partId = '';
-    ticketId = '';
-    name = '';
-    category = 'other';
-    quantity = '1';
-    type = 'defect';
-    reason = '';
+    const initial = initialDraftOf(data.editing, data.defaults);
+    origin = initial.origin;
+    computerId = initial.computerId;
+    partId = initial.partId;
+    ticketId = initial.ticketId;
+    name = initial.name;
+    category = initial.category;
+    quantity = initial.quantity;
+    type = initial.type;
+    reason = initial.reason;
     hasTried = false;
   });
+
+  const isEditing = $derived(Boolean(data.editing));
+  const hideOriginSwitch = $derived(isEditing || Boolean(data.defaults?.lockOrigin));
 
   const draft = $derived<DisposalFormDraft>({
     origin,
@@ -246,6 +322,11 @@
     const found = validateDraft(draft, data.parts);
     if (Object.keys(found).length > 0) return;
 
+    if (data.editing) {
+      actions.onUpdateManual?.(data.editing.recordId, toManualUpdatePayload(draft));
+      return;
+    }
+
     actions.onConfirm(toPayload(draft));
   }
 </script>
@@ -256,24 +337,30 @@
 >
   <DialogContent showCloseButton={false} class="sm:max-w-xl">
     <DialogHeader>
-      <DialogTitle>Cadastrar descarte</DialogTitle>
+      <DialogTitle>{isEditing ? 'Editar item descartado' : 'Cadastrar descarte'}</DialogTitle>
       <DialogDescription>
-        Escolha se o item vem do inventário, do depósito ou é um item livre. Nada é apagado do histórico.
+        {#if isEditing}
+          Corrija os dados ou vínculos deste item livre. A alteração fica registrada no histórico.
+        {:else}
+          Escolha se o item vem do inventário, do depósito ou é um item livre. Nada é apagado do histórico.
+        {/if}
       </DialogDescription>
     </DialogHeader>
 
     <fieldset class="flex flex-col gap-4 border-0 p-0">
       <legend class="sr-only">O que vai para o descarte</legend>
 
-      <div class="flex flex-col gap-1.5">
-        <span class="text-ink-700 text-sm font-medium">Origem</span>
-        <SegmentedControl
-          data={{ value: origin, options: ORIGIN_OPTIONS }}
-          ui={{ ariaLabel: 'Origem do descarte' }}
-          state={{ isDisabled }}
-          actions={{ onChange: changeOrigin }}
-        />
-      </div>
+      {#if !hideOriginSwitch}
+        <div class="flex flex-col gap-1.5">
+          <span class="text-ink-700 text-sm font-medium">Origem</span>
+          <SegmentedControl
+            data={{ value: origin, options: ORIGIN_OPTIONS }}
+            ui={{ ariaLabel: 'Origem do descarte' }}
+            state={{ isDisabled }}
+            actions={{ onChange: changeOrigin }}
+          />
+        </div>
+      {/if}
 
       {#if origin === 'computer'}
         <div class="flex flex-col gap-1.5">
@@ -448,8 +535,11 @@
         actions={{ onClick: actions.onCancel }}
       />
       <ActionButton
-        data={{ label: 'Cadastrar descarte', loadingLabel: 'Salvando…' }}
-        ui={{ variant: 'danger', className: 'sm:w-auto' }}
+        data={{
+          label: isEditing ? 'Salvar alterações' : 'Cadastrar descarte',
+          loadingLabel: 'Salvando…',
+        }}
+        ui={{ variant: isEditing ? 'primary' : 'danger', className: 'sm:w-auto' }}
         state={{ isLoading: dialogState?.isConfirming }}
         actions={{ onClick: confirm }}
       />

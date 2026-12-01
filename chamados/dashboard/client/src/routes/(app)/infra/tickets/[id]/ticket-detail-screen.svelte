@@ -13,6 +13,7 @@
   import TicketDetailView from '$lib/components/azuos-ticket-detail-view/azuos-ticket-detail-view.svelte';
   import WhatsappNoticeList from '$lib/components/azuos-whatsapp-notice-list/azuos-whatsapp-notice-list.svelte';
   import TicketDataFormSlot from './ticket-data-form-slot.svelte';
+  import TicketDisposalsSlot from './ticket-disposals-slot.svelte';
   import TicketHistoryFormSlot from './ticket-history-form-slot.svelte';
 
   /**
@@ -114,6 +115,12 @@
       />
     {/snippet}
   </TicketDetailView>
+
+  {#if ticket.area === 'infra'}
+    {#key ticket.id}
+      <TicketDisposalsSlot {ticket} />
+    {/key}
+  {/if}
 
   <!-- O que saiu do chamado (anexo, máquina, pessoa, item, vínculo, área) fica aqui, com o "Desfazer". -->
   <ArchivedList
