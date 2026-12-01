@@ -269,7 +269,7 @@
   {/snippet}
 
   {#snippet table()}
-    <div class="overflow-x-auto" data-slot="inventory-table">
+    <div class="min-w-0" data-slot="inventory-table">
       <Table class="min-w-[880px]">
         <TableHeader>
           <TableRow>
