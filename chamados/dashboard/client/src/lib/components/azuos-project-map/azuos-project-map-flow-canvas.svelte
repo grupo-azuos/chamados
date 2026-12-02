@@ -23,13 +23,14 @@
     ui?: {
       isCentral?: boolean;
       isExpanded?: boolean;
+      isFullCanvas?: boolean;
     };
     state?: {
       canEdit?: boolean;
       isUpdatingStatus?: boolean;
     };
     actions?: {
-      onExpand?: () => void;
+      onToggleFullscreen?: () => void;
       onAddDeliverable?: (projectId: number, projectName: string) => void;
       onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
       onDeliverableStatusChange?: (
@@ -147,9 +148,9 @@
     edges = graph.edges;
   });
 
-  const fitKey = $derived(
-    `${data.mode}:${activeProjectIds.join(',')}:${resolvedExpandedTreeIds.length}:${collapsedProjectIds.length}`,
-  );
+  /* Só re-enquadra ao trocar de formato (Timeline / Árvore / Constelação). Expandir ou recolher
+     projetos e clicar em itens preserva integralmente o zoom e a posição atuais do usuário. */
+  const fitKey = $derived(data.mode);
 
   function toggleLaneOrTree(projectId: number) {
     if (data.mode === 'tree') {
@@ -266,13 +267,14 @@
               allLanesCollapsed,
               allTreeExpanded,
               showCrossLinks,
+              isFullCanvas: Boolean(ui?.isFullCanvas),
             }}
             actions={{
               onToggleCritical: () => (criticalOnly = !criticalOnly),
               onToggleAllLanes: toggleAllLanes,
               onToggleAllTree: toggleAllTree,
               onToggleCrossLinks: () => (showCrossLinks = !showCrossLinks),
-              onExpand: ui?.isExpanded ? undefined : actions?.onExpand,
+              onToggleFullscreen: actions?.onToggleFullscreen,
             }}
           />
         </SvelteFlow>

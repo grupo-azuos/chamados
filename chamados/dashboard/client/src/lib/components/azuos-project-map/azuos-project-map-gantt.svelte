@@ -19,12 +19,14 @@
     ui?: {
       isCentral?: boolean;
       isExpanded?: boolean;
+      isFullCanvas?: boolean;
     };
     state?: {
       canEdit?: boolean;
       isUpdatingStatus?: boolean;
     };
     actions?: {
+      onToggleFullscreen?: () => void;
       onAddDeliverable?: (projectId: number, projectName: string) => void;
       onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
       onDeliverableStatusChange?: (
@@ -42,6 +44,8 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Flag from '@lucide/svelte/icons/flag';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
+  import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Plus from '@lucide/svelte/icons/plus';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
@@ -144,6 +148,18 @@
           <span aria-hidden="true" class="bg-hue-green size-2 rounded-full"></span>
           Concluído
         </span>
+
+        {#if actions?.onToggleFullscreen}
+          <ActionButton
+            data={{ label: ui?.isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
+            ui={{
+              variant: 'ghost',
+              size: 'sm',
+              icon: ui?.isFullCanvas ? Minimize2 : Maximize2,
+            }}
+            actions={{ onClick: actions.onToggleFullscreen }}
+          />
+        {/if}
       </div>
     </div>
 

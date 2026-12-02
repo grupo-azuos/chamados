@@ -92,6 +92,7 @@
   import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
   import Link2 from '@lucide/svelte/icons/link-2';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
+  import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Network from '@lucide/svelte/icons/network';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 
@@ -132,10 +133,25 @@
 
   let { data, ui, state: mapState, actions }: AzuosProjectMapProps = $props();
 
-  /* Estados puramente visuais desta tela: tipos visíveis, só urgentes e tela cheia. */
+  /* Estados puramente visuais desta tela: tipos visíveis, só urgentes, tela cheia e foco 100%. */
   let kinds = $state<ProjectMapKind[]>([...PROJECT_MAP_KINDS]);
   let urgentOnly = $state(false);
   let isExpanded = $state(false);
+  let isFullCanvas = $state(false);
+
+  function toggleFullscreen(expanded: boolean) {
+    if (!expanded) {
+      isExpanded = true;
+      isFullCanvas = false;
+      return;
+    }
+    isFullCanvas = !isFullCanvas;
+  }
+
+  function closeExpanded() {
+    isExpanded = false;
+    isFullCanvas = false;
+  }
 
   const view = $derived(
     buildProjectMapView(data.entries, {
@@ -241,11 +257,15 @@
           />
         {/if}
 
-        {#if !expanded && (data.mapMode === 'clusters' || data.mapMode === 'gantt')}
+        {#if data.mapMode === 'clusters'}
           <ActionButton
-            data={{ label: 'Tela cheia' }}
-            ui={{ variant: 'ghost', size: 'sm', icon: Maximize2 }}
-            actions={{ onClick: () => (isExpanded = true) }}
+            data={{ label: expanded && isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
+            ui={{
+              variant: 'ghost',
+              size: 'sm',
+              icon: expanded && isFullCanvas ? Minimize2 : Maximize2,
+            }}
+            actions={{ onClick: () => toggleFullscreen(expanded) }}
           />
         {/if}
       </div>
@@ -400,12 +420,17 @@
   {:else if data.mapMode === 'gantt'}
     <MapGantt
       data={{ view }}
-      ui={{ isCentral: ui?.isCentral, isExpanded: expanded }}
+      ui={{
+        isCentral: ui?.isCentral,
+        isExpanded: expanded,
+        isFullCanvas: expanded && isFullCanvas,
+      }}
       state={{
         canEdit: mapState?.canEdit,
         isUpdatingStatus: mapState?.isUpdatingStatus,
       }}
       actions={{
+        onToggleFullscreen: () => toggleFullscreen(expanded),
         onAddDeliverable: actions.onAddDeliverable,
         onEditDeliverable: actions.onEditDeliverable,
         onDeliverableStatusChange: actions.onDeliverableStatusChange,
@@ -414,13 +439,17 @@
   {:else}
     <FlowCanvas
       data={{ mode: data.mapMode, view, statusFilter: data.statusFilter }}
-      ui={{ isCentral: ui?.isCentral, isExpanded: expanded }}
+      ui={{
+        isCentral: ui?.isCentral,
+        isExpanded: expanded,
+        isFullCanvas: expanded && isFullCanvas,
+      }}
       state={{
         canEdit: mapState?.canEdit,
         isUpdatingStatus: mapState?.isUpdatingStatus,
       }}
       actions={{
-        onExpand: expanded ? undefined : () => (isExpanded = true),
+        onToggleFullscreen: () => toggleFullscreen(expanded),
         onAddDeliverable: actions.onAddDeliverable,
         onEditDeliverable: actions.onEditDeliverable,
         onDeliverableStatusChange: actions.onDeliverableStatusChange,
@@ -438,10 +467,20 @@
       description: 'Entregas, tarefas, chamados e prazos em todos os projetos. Esc fecha.',
     }}
     state={{ isOpen: isExpanded }}
-    actions={{ onClose: () => (isExpanded = false) }}
+    actions={{ onClose: closeExpanded }}
   >
     <div class="flex h-full flex-col gap-4 overflow-hidden p-6">
-      {@render toolbar(true)}
+      {#if !isFullCanvas}
+        {@render toolbar(true)}
+      {:else if data.mapMode === 'clusters'}
+        <div class="flex justify-end">
+          <ActionButton
+            data={{ label: 'Sair da tela cheia' }}
+            ui={{ variant: 'secondary', size: 'sm', icon: Minimize2 }}
+            actions={{ onClick: () => (isFullCanvas = false) }}
+          />
+        </div>
+      {/if}
       <div
         class={cn(
           'min-h-0 flex-1',
