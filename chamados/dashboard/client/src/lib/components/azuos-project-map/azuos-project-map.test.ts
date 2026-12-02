@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +8,7 @@ import {
   type ProjectMapMode,
   type ProjectMapStatusFilter,
 } from '$lib/utils/project-map.util';
+import { CLUSTER_PREVIEW_LIMIT } from './azuos-project-map-clusters.svelte';
 import ProjectMap from './azuos-project-map.svelte';
 
 beforeAll(() => {
@@ -68,12 +69,17 @@ function setup(
 
 describe('AzuosProjectMap', () => {
   // feliz
-  it('renders Clusters by default, switches to Timeline Fluxo, shares link and triggers quick deliverable actions', async () => {
+  it('limits cluster card preview and opens the full project view with search and deliverable editing on Expandir', async () => {
     const actions = setup();
 
     expect(screen.getByText('Paralegal')).toBeInTheDocument();
     expect(screen.getByText(/Foco atual:/)).toBeInTheDocument();
     expect(screen.getByText('Entrega atrasada de integração')).toBeInTheDocument();
+    /* O card limita a prévia para não esticar vizinhos com espaço em branco. */
+    expect(
+      screen.getByText(`Mostrando ${CLUSTER_PREVIEW_LIMIT} de 10 itens`),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Visão de prazos por projeto')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Timeline Fluxo' }));
     expect(actions.onMapModeChange).toHaveBeenCalledWith('timeline');
@@ -90,11 +96,29 @@ describe('AzuosProjectMap', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Entrega' }));
     expect(actions.onAddDeliverable).toHaveBeenCalledWith(1, 'Paralegal');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Editar entrega Visão de prazos por projeto' }));
+    /* Expandir abre o projeto inteiro com todos os 10 itens, busca própria e edição de entregas. */
+    await userEvent.click(screen.getByRole('button', { name: 'Expandir projeto (+5)' }));
+    const expanded = await screen.findByRole('dialog', { name: 'Paralegal' });
+    expect(within(expanded).getByText('Itens (10 de 10)')).toBeInTheDocument();
+    expect(within(expanded).getByText('Visão de prazos por projeto')).toBeInTheDocument();
+
+    await userEvent.click(
+      within(expanded).getByRole('button', { name: 'Editar entrega Visão de prazos por projeto' }),
+    );
     expect(actions.onEditDeliverable).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ title: 'Visão de prazos por projeto' }),
     );
+
+    await userEvent.type(
+      within(expanded).getByRole('textbox', { name: 'Filtrar itens' }),
+      'termo-que-nao-existe',
+    );
+    expect(
+      within(expanded).getByText('Nenhum item encontrado com este filtro.'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(expanded).getByRole('button', { name: 'Fechar' }));
   });
 
   // feliz

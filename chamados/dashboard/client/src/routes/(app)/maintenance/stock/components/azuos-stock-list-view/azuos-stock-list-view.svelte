@@ -160,7 +160,7 @@
 
 <DataView
   data={{
-    title: 'Estoque',
+    title: 'Depósito',
     description: 'Quanto há de cada produto. Entrada soma, saída tira — e o número se explica.',
     noun: ['produto', 'produtos'],
     cards: summaryCards,
@@ -174,7 +174,7 @@
     paging: view.paging,
     empty: {
       title: 'Nenhum produto para guardar ainda',
-      description: 'O estoque conta os produtos de Máquinas. Cadastre o primeiro por lá.',
+      description: 'O depósito conta os produtos do inventário. Cadastre o primeiro por lá.',
     },
   }}
   ui={{ emptyIcon: Package }}
@@ -190,7 +190,7 @@
 >
   {#snippet emptyAction()}
     <!-- Depósito vazio é inventário vazio: o produto nasce lá, e só depois ganha estoque. -->
-    <ActionButton data={{ label: 'Abrir Máquinas' }} actions={{ onClick: actions.onOpenInventory }} />
+    <ActionButton data={{ label: 'Abrir o inventário' }} actions={{ onClick: actions.onOpenInventory }} />
   {/snippet}
 
   {#snippet notice()}

@@ -207,7 +207,7 @@
 
         {#if !expanded}
           <ActionButton
-            data={{ label: 'Expandir' }}
+            data={{ label: 'Tela cheia' }}
             ui={{ variant: 'ghost', size: 'sm', icon: Maximize2 }}
             actions={{ onClick: () => (isExpanded = true) }}
           />

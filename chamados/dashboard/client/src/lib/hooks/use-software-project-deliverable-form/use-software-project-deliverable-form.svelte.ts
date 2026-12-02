@@ -16,6 +16,7 @@ import { toFieldState } from '$lib/hooks/use-form-projection/use-form-projection
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { useNotice } from '$lib/hooks/use-notice/use-notice';
 import { SOFTWARE_PROJECTS_QUERY_KEY } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
+import { TICKETS_QUERY_KEY } from '$lib/hooks/use-ticket-list/use-ticket-list.svelte';
 import { type FormFieldState } from '$lib/types/form-field.type';
 
 export type SoftwareProjectDeliverableField = keyof SoftwareProjectDeliverableForm;
@@ -111,11 +112,12 @@ export function useSoftwareProjectDeliverableFormModel({
   const notice = useNotice();
   const isEdit = deliverable !== null;
 
+  /* Só quem atende o módulo Sistema (admins de Sistema + super-admins), igual a Chamados. */
   const people = mirrorStore(
     createQuery(
       writable({
-        queryKey: ['tickets', 'people-options'],
-        queryFn: () => ticketsApi.peopleOptions(),
+        queryKey: [...TICKETS_QUERY_KEY, 'assignee-options', 'sistema'],
+        queryFn: () => ticketsApi.assigneeOptions('sistema'),
         staleTime: 5 * 60_000,
       }),
     ),
