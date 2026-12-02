@@ -118,19 +118,35 @@ describe('project-map-layouts.util', () => {
   });
 
   // feliz
-  it('computes Roadmap Gantt weekly grid, today marker, duration bars and undated bucket', () => {
+  it('computes Roadmap Gantt with 1m/2m/3m/custom window filtering and duration bars', () => {
     const view = buildFixtureView();
-    const gantt = buildGanttData(view, TODAY);
+    const oneMonth = buildGanttData(view, { todayIso: TODAY, preset: '1m' });
 
-    expect(gantt.rows).toHaveLength(2);
-    expect(gantt.ticks.length).toBeGreaterThanOrEqual(4);
-    expect(gantt.todayPct).not.toBeNull();
-    expect(gantt.datedCount).toBeGreaterThan(0);
+    expect(oneMonth.rows).toHaveLength(2);
+    expect(oneMonth.ticks.length).toBeGreaterThanOrEqual(4);
+    expect(oneMonth.todayPct).not.toBeNull();
+    expect(oneMonth.datedCount).toBeGreaterThan(0);
+    /* A entrega de 18/12 fica fora da janela padrão de 1 mês (centrada em 01/12). */
+    expect(oneMonth.outsideWindowCount).toBe(2);
+
+    /* Em 3 meses a entrega de 18/12 entra na linha do tempo. */
+    const threeMonths = buildGanttData(view, { todayIso: TODAY, preset: '3m' });
+    expect(threeMonths.outsideWindowCount).toBe(0);
+    expect(threeMonths.datedCount).toBeGreaterThan(oneMonth.datedCount);
+
+    /* Período personalizado aceita qualquer intervalo, inclusive janelas curtas ou longas. */
+    const custom = buildGanttData(view, {
+      todayIso: TODAY,
+      preset: 'custom',
+      customRange: { from: '2026-12-01', to: '2026-12-20' },
+    });
+    expect(custom.startIso).toBe('2026-12-01');
+    expect(custom.endIso).toBe('2026-12-20');
 
     /* A tarefa com startDate e dueDate diferentes vira barra de duração, não marco pontual. */
-    const taskBar = gantt.rows[0]!.bars.find((bar) => bar.item.kind === 'task')!;
+    const taskBar = oneMonth.rows[0]!.bars.find((bar) => bar.item.kind === 'task')!;
     expect(taskBar.isMilestone).toBe(false);
-    expect(taskBar.widthPct).toBeGreaterThan(2.5);
+    expect(taskBar.widthPct).toBeGreaterThan(3);
   });
 
   // triste

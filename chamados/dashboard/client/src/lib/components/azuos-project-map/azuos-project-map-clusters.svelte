@@ -1,9 +1,9 @@
 <!--
   @component
   VISÃO EM CLUSTERS — grade leve e instantânea de cartões por projeto (ou por faixa de prazo).
-  Cada cartão exibe uma prévia compacta (até `CLUSTER_PREVIEW_LIMIT` itens) alinhada pelo topo para
-  evitar espaços em branco grandes entre vizinhos de tamanhos diferentes, e traz o botão "Expandir"
-  para abrir o projeto/faixa completo em tela cheia (`AzuosProjectMapClusterDetail`).
+  Todos os cartões de cada linha compartilham a mesma altura (`items-stretch` + `h-full` + rodapé
+  fixado na base do `AzuosContentCard`), exibem prévia compacta (até `CLUSTER_PREVIEW_LIMIT` itens)
+  e abrem o projeto/faixa completo em tela cheia (`AzuosProjectMapClusterDetail`).
 -->
 <script lang="ts" module>
   import { type ProjectMapDeliverable } from '@template/shared/schemas/project-map.schema';
@@ -99,6 +99,7 @@
   }
 
   function previewSummaryOf(shown: number, total: number): string {
+    if (total === 0) return 'Nenhum item neste filtro';
     if (total > shown) return `Mostrando ${shown} de ${total} itens`;
 
     return `${total} ${total === 1 ? 'item' : 'itens'}`;
@@ -113,7 +114,7 @@
 </script>
 
 {#if data.groupBy === 'project'}
-  <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+  <div class="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
     {#each data.clusters as cluster (cluster.project.id)}
       {@const alertText = alertSummaryOf(cluster)}
       {@const previewItems = cluster.items.slice(0, CLUSTER_PREVIEW_LIMIT)}
@@ -122,11 +123,15 @@
           label: `Projeto ${cluster.project.name}`,
           title: cluster.project.name,
           meta: clusterMetaOf(cluster),
+          footer: {
+            title: previewSummaryOf(previewItems.length, cluster.items.length),
+          },
         }}
         ui={{
           icon: FolderCode,
           iconTone: cluster.tone,
-          className: 'min-w-0',
+          className: 'h-full min-w-0',
+          isBodyFilling: true,
           slot: 'project-map-cluster',
         }}
       >
@@ -162,7 +167,7 @@
         {/snippet}
 
         {#snippet body()}
-          <div class="flex flex-col gap-3">
+          <div class="flex flex-1 flex-col gap-3">
             <div class="flex flex-wrap items-center gap-3">
               <ProgressBar
                 data={{
@@ -204,11 +209,11 @@
             {/if}
 
             {#if previewItems.length === 0}
-              <p class="text-muted-foreground py-4 text-center text-xs">
+              <p class="text-muted-foreground flex flex-1 items-center justify-center py-4 text-center text-xs">
                 Nenhum item neste filtro para este projeto.
               </p>
             {:else}
-              <ul class="divide-border divide-y">
+              <ul class="divide-border flex-1 divide-y">
                 {#each previewItems as item (item.key)}
                   <li class="py-0.5">
                     <ItemRow
@@ -227,30 +232,29 @@
                   </li>
                 {/each}
               </ul>
-
-              <div class="border-border flex items-center justify-between gap-2 border-t pt-2.5">
-                <span class="text-muted-foreground text-xs tabular-nums">
-                  {previewSummaryOf(previewItems.length, cluster.items.length)}
-                </span>
-                <ActionButton
-                  data={{ label: expandButtonLabelOf(cluster.items.length, 'projeto') }}
-                  ui={{ variant: 'secondary', size: 'sm', icon: Maximize2 }}
-                  actions={{
-                    onClick: () => {
-                      expandedGroupKey = null;
-                      expandedProjectId = cluster.project.id;
-                    },
-                  }}
-                />
-              </div>
             {/if}
           </div>
+        {/snippet}
+
+        {#snippet footerActions()}
+          {#if cluster.items.length > 0}
+            <ActionButton
+              data={{ label: expandButtonLabelOf(cluster.items.length, 'projeto') }}
+              ui={{ variant: 'secondary', size: 'sm', icon: Maximize2 }}
+              actions={{
+                onClick: () => {
+                  expandedGroupKey = null;
+                  expandedProjectId = cluster.project.id;
+                },
+              }}
+            />
+          {/if}
         {/snippet}
       </ContentCard>
     {/each}
   </div>
 {:else}
-  <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+  <div class="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
     {#each data.deadlineGroups as group (group.key)}
       {@const previewItems = group.items.slice(0, CLUSTER_PREVIEW_LIMIT)}
       <ContentCard
@@ -258,11 +262,15 @@
           label: `Faixa ${group.label}`,
           title: group.label,
           meta: group.hint,
+          footer: {
+            title: previewSummaryOf(previewItems.length, group.items.length),
+          },
         }}
         ui={{
           icon: CalendarClock,
           iconTone: group.tone,
-          className: 'min-w-0',
+          className: 'h-full min-w-0',
+          isBodyFilling: true,
           slot: 'project-map-deadline-group',
         }}
       >
@@ -277,47 +285,44 @@
 
         {#snippet body()}
           {#if previewItems.length === 0}
-            <p class="text-muted-foreground py-4 text-center text-xs">
+            <p class="text-muted-foreground flex flex-1 items-center justify-center py-4 text-center text-xs">
               Nenhum item nesta faixa de prazo.
             </p>
           {:else}
-            <div class="flex flex-col gap-3">
-              <ul class="divide-border divide-y">
-                {#each previewItems as item (item.key)}
-                  <li class="py-0.5">
-                    <ItemRow
-                      data={{ item, showProject: true }}
-                      ui={{ variant: 'row' }}
-                      state={{
-                        isHighlighted: hoveredKey === item.key,
-                        isRelated: relatedSet.has(item.key),
-                        canEditDeliverable: clusterState?.canEdit,
-                      }}
-                      actions={{
-                        onHover: (key) => (hoveredKey = key),
-                        onEditDeliverable: actions?.onEditDeliverable,
-                      }}
-                    />
-                  </li>
-                {/each}
-              </ul>
+            <ul class="divide-border flex-1 divide-y">
+              {#each previewItems as item (item.key)}
+                <li class="py-0.5">
+                  <ItemRow
+                    data={{ item, showProject: true }}
+                    ui={{ variant: 'row' }}
+                    state={{
+                      isHighlighted: hoveredKey === item.key,
+                      isRelated: relatedSet.has(item.key),
+                      canEditDeliverable: clusterState?.canEdit,
+                    }}
+                    actions={{
+                      onHover: (key) => (hoveredKey = key),
+                      onEditDeliverable: actions?.onEditDeliverable,
+                    }}
+                  />
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {/snippet}
 
-              <div class="border-border flex items-center justify-between gap-2 border-t pt-2.5">
-                <span class="text-muted-foreground text-xs tabular-nums">
-                  {previewSummaryOf(previewItems.length, group.items.length)}
-                </span>
-                <ActionButton
-                  data={{ label: expandButtonLabelOf(group.items.length, 'faixa') }}
-                  ui={{ variant: 'secondary', size: 'sm', icon: Maximize2 }}
-                  actions={{
-                    onClick: () => {
-                      expandedProjectId = null;
-                      expandedGroupKey = group.key;
-                    },
-                  }}
-                />
-              </div>
-            </div>
+        {#snippet footerActions()}
+          {#if group.items.length > 0}
+            <ActionButton
+              data={{ label: expandButtonLabelOf(group.items.length, 'faixa') }}
+              ui={{ variant: 'secondary', size: 'sm', icon: Maximize2 }}
+              actions={{
+                onClick: () => {
+                  expandedProjectId = null;
+                  expandedGroupKey = group.key;
+                },
+              }}
+            />
           {/if}
         {/snippet}
       </ContentCard>

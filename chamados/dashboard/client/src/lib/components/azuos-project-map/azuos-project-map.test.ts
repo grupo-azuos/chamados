@@ -111,7 +111,9 @@ describe('AzuosProjectMap', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Por prazo' }));
     expect(actions.onGroupByChange).toHaveBeenCalledWith('deadline');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Atrasados' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: /^Atrasados \d+: filtrar a lista$/ }),
+    );
     expect(actions.onStatusFilterChange).toHaveBeenCalledWith('overdue');
 
     await userEvent.click(screen.getByRole('button', { name: 'Copiar link' }));
@@ -161,10 +163,12 @@ describe('AzuosProjectMap', () => {
         },
       },
     });
-    expect(
-      within(timeline.container).getByRole('region', { name: 'Canvas da visão Timeline Fluxo' }),
-    ).toBeInTheDocument();
-    expect(within(timeline.container).getByRole('button', { name: 'Caminho crítico' })).toBeInTheDocument();
+    const timelineRegion = within(timeline.container).getByRole('region', {
+      name: 'Canvas da visão Timeline Fluxo',
+    });
+    expect(timelineRegion).toBeInTheDocument();
+    expect(within(timelineRegion).getByRole('button', { name: 'Caminho crítico' })).toBeInTheDocument();
+    expect(within(timelineRegion).getByRole('button', { name: 'Tela cheia' })).toBeInTheDocument();
     timeline.unmount();
 
     const tree = setup({ mapMode: 'tree' });
@@ -181,10 +185,14 @@ describe('AzuosProjectMap', () => {
   });
 
   // feliz
-  it('renders Roadmap Gantt, opens the right inspector drawer and triggers 1-click deliverable status update', async () => {
+  it('renders Roadmap Gantt with period presets (1m/2m/3m/Personalizado), opens inspector and updates status', async () => {
     const actions = setup({ mapMode: 'gantt' });
 
     expect(screen.getByRole('region', { name: 'Roadmap Gantt dos projetos' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1 mês' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 meses' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '3 meses' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Personalizado' })).toBeInTheDocument();
     expect(screen.getByText('Hoje')).toBeInTheDocument();
 
     const barButton = screen.getByRole('button', {
@@ -206,6 +214,9 @@ describe('AzuosProjectMap', () => {
         name: 'Detalhes de Entrega atrasada de integração',
       }),
     ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Personalizado' }));
+    expect(screen.getByText('Período do Gantt')).toBeInTheDocument();
   });
 
   // feliz
