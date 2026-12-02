@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createSoftwareProjectDeliverableSchema,
   createSoftwareProjectSchema,
-  softwareProjectColorSchema,
-  softwareProjectStatusSchema,
-  softwareProjectSchema,
   createSoftwareProjectStatusSchema,
+  softwareProjectColorSchema,
+  softwareProjectSchema,
+  softwareProjectStatusSchema,
+  updateSoftwareProjectDeliverableSchema,
 } from './software-project.schema';
 
 describe('software-project.schema', () => {
@@ -71,5 +73,40 @@ describe('software project messages', () => {
     );
     const color = softwareProjectColorSchema.safeParse('roxo-escuro');
     expect(color.success ? '' : color.error.issues[0]?.message).toBe('Escolha uma cor');
+  });
+
+  // feliz
+  it('validates targetDate, currentFocus and project deliverables with partial updates', () => {
+    const createdProject = createSoftwareProjectSchema.parse({
+      name: 'Portal Operacional',
+      repositoryUrl: 'acme/portal',
+      status: 'active',
+      targetDate: '2026-12-20',
+      currentFocus: 'Finalizando entregas de relatórios',
+    });
+    expect(createdProject.targetDate).toBe('2026-12-20');
+    expect(createdProject.currentFocus).toBe('Finalizando entregas de relatórios');
+
+    const deliverable = createSoftwareProjectDeliverableSchema.parse({
+      title: 'Exportação em PDF',
+      dueDate: '2026-12-10',
+    });
+    expect(deliverable.status).toBe('planned');
+    expect(updateSoftwareProjectDeliverableSchema.parse({ status: 'in_progress' })).toEqual({
+      status: 'in_progress',
+    });
+  });
+
+  // triste
+  it('refuses invalid deliverable title, status or dates', () => {
+    expect(createSoftwareProjectDeliverableSchema.safeParse({ title: '  ' }).success).toBe(false);
+    expect(
+      createSoftwareProjectDeliverableSchema.safeParse({ title: 'Entrega', status: 'desconhecido' })
+        .success,
+    ).toBe(false);
+    expect(
+      createSoftwareProjectDeliverableSchema.safeParse({ title: 'Entrega', dueDate: '31/12/2026' })
+        .success,
+    ).toBe(false);
   });
 });
