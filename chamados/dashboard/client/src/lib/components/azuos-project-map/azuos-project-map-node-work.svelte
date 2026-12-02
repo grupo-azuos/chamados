@@ -59,8 +59,13 @@
   <Handle type="target" id="left" position={Position.Left} class="opacity-0" isConnectable={false} />
   <Handle type="source" id="left" position={Position.Left} class="opacity-0" isConnectable={false} />
 
-  <div class={cn('flex min-h-0 flex-1 flex-col justify-between gap-1.5 px-3 py-2.5', data.isDimmed && 'opacity-40')}>
-    <div class="flex items-center justify-between gap-1.5">
+  <div
+    class={cn(
+      'flex min-h-0 flex-1 flex-col justify-between gap-2 px-3.5 py-3',
+      data.isDimmed && 'opacity-40',
+    )}
+  >
+    <div class="flex shrink-0 items-center justify-between gap-1.5">
       <span class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
         <span
           aria-hidden="true"
@@ -84,11 +89,11 @@
       </span>
     </div>
 
-    <p class="text-foreground line-clamp-2 text-xs leading-snug font-semibold">
+    <p class="text-foreground line-clamp-2 shrink-0 text-xs leading-4 font-semibold break-words">
       {item.title}
     </p>
 
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex shrink-0 items-center justify-between gap-2">
       <div class="flex min-w-0 items-center gap-1.5">
         {#if item.deadlineLabel}
           <StatusBadge
