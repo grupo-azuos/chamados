@@ -6,11 +6,13 @@
   à Rastreabilidade: a pessoa e o departamento viram o ponto de partida; o resto abre num diálogo.
 -->
 <script lang="ts" module>
+  import Archive from '@lucide/svelte/icons/archive';
   import Building2 from '@lucide/svelte/icons/building-2';
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import Monitor from '@lucide/svelte/icons/monitor';
   import Package from '@lucide/svelte/icons/package';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import User from '@lucide/svelte/icons/user';
   import type { LucideIcon } from '@lucide/svelte';
   import { type TraceabilityNodeKind } from '@template/shared/schemas/traceability.schema';
@@ -23,6 +25,8 @@
     person: { icon: User, tone: 'plum' },
     ticket: { icon: LifeBuoy, tone: 'red' },
     part: { icon: Package, tone: 'copper' },
+    inventory: { icon: Archive, tone: 'green' },
+    disposal: { icon: Trash2, tone: 'slate' },
     task: { icon: ListChecks, tone: 'yellow' },
   };
 </script>

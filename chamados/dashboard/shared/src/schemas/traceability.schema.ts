@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
 /**
- * O MAPA DE RASTREABILIDADE da Infraestrutura — usuário, computador e departamento, e o que
- * passou pela máquina (chamados, peças, tarefas).
+ * O MAPA DE RASTREABILIDADE da Infraestrutura — usuário, computador e departamento, e tudo o que
+ * está vinculado a eles (máquinas, chamados, estoque, patrimônio, descartes e tarefas).
  *
  * O ponto de partida é UM item: um computador, um departamento ou uma pessoa. O que está em
- * aberto (chamado aberto, tarefa pendente) vem marcado `isPending`: a tela desenha a ligação
- * tracejada e animada, como algo que ainda está acontecendo.
+ * aberto (chamado aberto, tarefa pendente, item reservado) vem marcado `isPending`: a tela desenha
+ * a ligação tracejada e animada, como algo que ainda está acontecendo.
  */
 export const TRACEABILITY_FOCUSES = ['computer', 'department', 'person'] as const;
 export type TraceabilityFocus = (typeof TRACEABILITY_FOCUSES)[number];
@@ -17,6 +17,8 @@ export const TRACEABILITY_NODE_KINDS = [
   'department',
   'ticket',
   'part',
+  'inventory',
+  'disposal',
   'task',
 ] as const;
 export type TraceabilityNodeKind = (typeof TRACEABILITY_NODE_KINDS)[number];
