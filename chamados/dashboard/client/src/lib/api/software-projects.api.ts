@@ -1,10 +1,13 @@
 import { drillParam } from '@template/shared/schemas/board-drill.schema';
 import {
+  type CreateSoftwareProjectDeliverableInput,
   type CreateSoftwareProjectInput,
   type SoftwareProject,
+  type SoftwareProjectDeliverable,
   type SoftwareProjectListQuery,
-  type UpdateSoftwareProjectInput,
   type SoftwareProjectStatusOption,
+  type UpdateSoftwareProjectDeliverableInput,
+  type UpdateSoftwareProjectInput,
 } from '@template/shared/schemas/software-project.schema';
 import { type Paginated } from '@template/shared/schemas/pagination.schema';
 
@@ -78,6 +81,33 @@ export const softwareProjectsApi = {
 
   restore: (id: number) =>
     apiRequest<SoftwareProject>(`/software-projects/${id}/restore`, { method: 'POST' }),
+
+  listDeliverables: (projectId: number) =>
+    apiRequest<SoftwareProjectDeliverable[]>(`/software-projects/${projectId}/deliverables`),
+
+  createDeliverable: (projectId: number, input: CreateSoftwareProjectDeliverableInput) =>
+    apiRequest<SoftwareProjectDeliverable>(`/software-projects/${projectId}/deliverables`, {
+      method: 'POST',
+      body: input,
+    }),
+
+  updateDeliverable: (
+    projectId: number,
+    deliverableId: number,
+    input: UpdateSoftwareProjectDeliverableInput,
+  ) =>
+    apiRequest<SoftwareProjectDeliverable>(
+      `/software-projects/${projectId}/deliverables/${deliverableId}`,
+      {
+        method: 'PATCH',
+        body: input,
+      },
+    ),
+
+  removeDeliverable: (projectId: number, deliverableId: number) =>
+    apiRequest<void>(`/software-projects/${projectId}/deliverables/${deliverableId}`, {
+      method: 'DELETE',
+    }),
 
   syncGithub: (id: number) =>
     apiRequest<{ synced: number; message: string }>(`/software-projects/${id}/sync-github`, {

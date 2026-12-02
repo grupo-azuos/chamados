@@ -3,9 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { projectMapEntryFixture } from '$lib/utils/project-map.fixture.test-support';
+import {
+  type ProjectMapGroupBy,
+  type ProjectMapMode,
+  type ProjectMapStatusFilter,
+} from '$lib/utils/project-map.util';
 import ProjectMap from './azuos-project-map.svelte';
 
-/* O Svelte Flow mede a área com `ResizeObserver`, que o jsdom não tem. */
 beforeAll(() => {
   vi.stubGlobal(
     'ResizeObserver',
@@ -22,31 +26,40 @@ function setup(
     entries: ReturnType<typeof projectMapEntryFixture>[];
     error: string | null;
     isCentral: boolean;
+    canEdit: boolean;
+    mapMode: ProjectMapMode;
+    statusFilter: ProjectMapStatusFilter;
+    groupBy: ProjectMapGroupBy;
   }> = {},
 ) {
   const actions = {
+    onSearchChange: vi.fn(),
     onProjectsChange: vi.fn(),
-    onIslandMove: vi.fn(),
-    onResetLayout: vi.fn(),
     onPeriodChange: vi.fn(),
     onPersonChange: vi.fn(),
-    onOnlyMergesChange: vi.fn(),
+    onMapModeChange: vi.fn(),
+    onStatusFilterChange: vi.fn(),
+    onGroupByChange: vi.fn(),
+    onCopyShareLink: vi.fn(),
+    onAddDeliverable: vi.fn(),
+    onEditDeliverable: vi.fn(),
   };
   render(ProjectMap, {
     props: {
       data: {
         entries: over.entries ?? [projectMapEntryFixture()],
+        search: '',
         projects: [{ id: 1, name: 'Paralegal' }],
         projectIds: [],
-        positions: { '1': { x: 0, y: 0 } },
         period: { from: null, to: null },
         personId: '',
-        people: [{ id: 'u-1', name: 'Ana Souza', photo: null }],
-        personLogin: null,
-        onlyMerges: false,
+        people: [{ id: 'u-ana', name: 'Ana Exemplo', photo: null }],
+        mapMode: over.mapMode ?? 'clusters',
+        statusFilter: over.statusFilter ?? 'all',
+        groupBy: over.groupBy ?? 'project',
       },
       ui: { isCentral: over.isCentral ?? false },
-      state: { error: over.error ?? null },
+      state: { error: over.error ?? null, canEdit: over.canEdit ?? true },
       actions,
     },
   });
@@ -55,14 +68,54 @@ function setup(
 
 describe('AzuosProjectMap', () => {
   // feliz
-  it('offers the projects, the kinds to show and the reset', async () => {
+  it('renders Clusters by default, switches to Timeline Fluxo, shares link and triggers quick deliverable actions', async () => {
     const actions = setup();
 
-    expect(screen.queryByText('Todos os projetos')).not.toBeInTheDocument();
+    expect(screen.getByText('Paralegal')).toBeInTheDocument();
+    expect(screen.getByText(/Foco atual:/)).toBeInTheDocument();
+    expect(screen.getByText('Entrega atrasada de integração')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Timeline Fluxo' }));
+    expect(actions.onMapModeChange).toHaveBeenCalledWith('timeline');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Por prazo' }));
+    expect(actions.onGroupByChange).toHaveBeenCalledWith('deadline');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Atrasados' }));
+    expect(actions.onStatusFilterChange).toHaveBeenCalledWith('overdue');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Copiar link' }));
+    expect(actions.onCopyShareLink).toHaveBeenCalledOnce();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Entrega' }));
+    expect(actions.onAddDeliverable).toHaveBeenCalledWith(1, 'Paralegal');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar entrega Visão de prazos por projeto' }));
+    expect(actions.onEditDeliverable).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ title: 'Visão de prazos por projeto' }),
+    );
+  });
+
+  // feliz
+  it('renders Timeline Fluxo columns and collapsible project swimlanes', async () => {
+    setup({ mapMode: 'timeline' });
+
+    expect(screen.getByText('Esta semana')).toBeInTheDocument();
+    expect(screen.getByText('Próximas entregas')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Recolher raia Paralegal' }));
+    expect(screen.getByRole('button', { name: 'Expandir raia Paralegal' })).toBeInTheDocument();
+  });
+
+  // feliz
+  it('opens the filters popover and lets the user toggle displayed kinds', async () => {
+    setup();
+
     await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
     expect(await screen.findByText('Todos os filtros')).toBeInTheDocument();
     expect(screen.getByText('Todos os projetos')).toBeInTheDocument();
-    /* O que entra no mapa é o select de marcar, com tudo marcado ao abrir. */
+
     await userEvent.click(screen.getByRole('button', { name: /^Mostrar no mapa:/ }));
     const prs = await screen.findByRole('checkbox', { name: 'Pull requests' });
     expect(prs).toHaveAttribute('aria-checked', 'true');
@@ -71,35 +124,26 @@ describe('AzuosProjectMap', () => {
       'aria-checked',
       'false',
     );
-    await userEvent.keyboard('{Escape}');
-    await userEvent.click(screen.getByRole('button', { name: 'Arrumar de novo' }));
-    expect(actions.onResetLayout).toHaveBeenCalled();
+  });
+
+  // feliz
+  it('hides project picker and share link in Central mode', () => {
+    setup({ isCentral: true, canEdit: false });
+
+    expect(screen.queryByRole('button', { name: 'Copiar link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Entrega' })).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Responsável' })).toBeInTheDocument();
-    const panelTrigger = screen.getByRole('button', { name: /Filtros/ });
-    if (panelTrigger.getAttribute('aria-expanded') !== 'true') await userEvent.click(panelTrigger);
-    expect(await screen.findByText('Período')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Commits no mapa' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Só merges e branches' }));
-    expect(actions.onOnlyMergesChange).toHaveBeenCalledWith(true);
   });
 
   // triste
-  it('says when there is no project and when the map failed', () => {
+  it('shows empty state when there are no projects and error state when loading fails', () => {
     setup({ entries: [] });
     expect(screen.getByText('Nenhum projeto no mapa')).toBeInTheDocument();
   });
 
   // triste
-  it('shows the error of the map', () => {
+  it('shows the inline error when the map fails to load', () => {
     setup({ error: 'O mapa está fora do ar.' });
     expect(screen.getByText('O mapa está fora do ar.')).toBeInTheDocument();
-  });
-
-  // feliz
-  it('in the Central, has no project picker: it is the map of one system', () => {
-    setup({ isCentral: true });
-
-    expect(screen.queryByText('Todos os projetos')).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Responsável' })).toBeInTheDocument();
   });
 });

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  deadlineDaysDiff,
   formatScheduleEventTime,
   parseGitHubRepo,
+  projectDeadlineStateOf,
+  projectDeliverableStatusLabel,
+  projectDeliverableStatusTone,
   SCHEDULE_END_BEFORE_START,
   SCHEDULE_END_TIME_REQUIRED,
   scheduleEndTimeError,
@@ -68,5 +72,21 @@ describe('software-project.util', () => {
     expect(
       scheduleEndTimeError({ kind: 'appointment', startTime: '16:00', endTime: '16:00' }),
     ).toBe(SCHEDULE_END_BEFORE_START);
+  });
+
+  it('classifies deliverable statuses and deadline urgency states', () => {
+    // feliz
+    expect(projectDeliverableStatusLabel('in_progress')).toBe('Em andamento');
+    expect(projectDeliverableStatusTone('blocked')).toBe('danger');
+    expect(deadlineDaysDiff('2026-12-05', '2026-12-01')).toBe(4);
+    expect(projectDeadlineStateOf('2026-11-28', false, '2026-12-01')).toBe('overdue');
+    expect(projectDeadlineStateOf('2026-12-01', false, '2026-12-01')).toBe('today');
+    expect(projectDeadlineStateOf('2026-12-06', false, '2026-12-01')).toBe('soon');
+    expect(projectDeadlineStateOf('2026-12-20', false, '2026-12-01')).toBe('upcoming');
+    expect(projectDeadlineStateOf('2026-11-20', true, '2026-12-01')).toBe('done');
+
+    // triste
+    expect(projectDeadlineStateOf(null, false, '2026-12-01')).toBe('none');
+    expect(deadlineDaysDiff('invalid', '2026-12-01')).toBe(0);
   });
 });

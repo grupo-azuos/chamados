@@ -11,6 +11,7 @@ import { SoftwareTimelineController } from './controller/software-timeline.contr
 import { SupportSystemsController } from './controller/support-systems.controller';
 import { SoftwareDashboardRepository } from './repository/software-dashboard.repository';
 import { SoftwareGitRepository } from './repository/software-git.repository';
+import { SoftwareProjectDeliverablesRepository } from './repository/software-project-deliverables.repository';
 import { SoftwareProjectsRepository } from './repository/software-projects.repository';
 import { SoftwareScheduleRepository } from './repository/software-schedule.repository';
 import { SoftwareTimelineRepository } from './repository/software-timeline.repository';
@@ -35,6 +36,7 @@ import { SoftwareTimelineService } from './service/software-timeline.service';
   ],
   providers: [
     SoftwareProjectsRepository,
+    SoftwareProjectDeliverablesRepository,
     SoftwareTimelineRepository,
     SoftwareScheduleRepository,
     SoftwareDashboardRepository,

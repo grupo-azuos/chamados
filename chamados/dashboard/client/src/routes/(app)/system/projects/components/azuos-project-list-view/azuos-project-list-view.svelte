@@ -129,6 +129,12 @@
   } from '$lib/components/azuos-view-mode-toggle/azuos-view-mode-toggle.svelte';
   import { useMediaQuery, XL_BREAKPOINT } from '$lib/hooks/use-media-query/use-media-query.svelte';
   import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
+  import {
+    deadlineToneOf,
+    formatDeadlineLabel,
+    localTodayIso,
+  } from '$lib/utils/project-map.util';
+  import { projectDeadlineStateOf } from '@template/shared/domain/software-project.util';
   import ProjectTable, {
     projectStatusTone,
     repositoryHrefOf,
@@ -136,6 +142,8 @@
   } from '../azuos-project-table/azuos-project-table.svelte';
 
   let { data, state, actions, map }: AzuosProjectListViewProps = $props();
+
+  const todayIso = localTodayIso();
 
   const tableView = useTableViewModel();
   const narrow = useMediaQuery(XL_BREAKPOINT);
@@ -309,6 +317,8 @@
 
     {#snippet cards()}
       {#each data.visibleItems as project (project.id)}
+        {@const deadlineState = projectDeadlineStateOf(project.targetDate, false, todayIso)}
+        {@const deadlineLabel = formatDeadlineLabel(project.targetDate, deadlineState, todayIso)}
         <!-- O cartão de registro: o card inteiro abre a página do sistema ("Ver sistema"). -->
         <ContentCard
           data={{
@@ -317,6 +327,7 @@
             code: repositoryLabelOf(project),
             codeHref: repositoryHrefOf(project),
             status: { label: softwareProjectStatusLabel(project.status), tone: projectStatusTone(project) },
+            tags: deadlineLabel ? [{ label: `Previsão: ${deadlineLabel}`, tone: deadlineToneOf(deadlineState) }] : undefined,
             metrics: [
               { key: 'tickets', label: 'Chamados', value: String(project.openTicketsCount), tone: 'blue', isOn: project.openTicketsCount > 0 },
               { key: 'prs', label: 'PRs', value: String(project.pullRequestsCount), tone: 'plum', isOn: project.pullRequestsCount > 0 },
@@ -335,7 +346,14 @@
           actions={{ onOpen: () => actions.onViewTimeline(project), onMenuSelect: (id) => chooseAction(id, project) }}
         >
           {#snippet body()}
-            <p class="text-muted-foreground line-clamp-2 text-xs">{project.description || 'Sem descrição cadastrada.'}</p>
+            <div class="flex flex-col gap-1.5">
+              {#if project.currentFocus}
+                <p class="text-foreground line-clamp-1 text-xs font-medium">
+                  Agora: {project.currentFocus}
+                </p>
+              {/if}
+              <p class="text-muted-foreground line-clamp-2 text-xs">{project.description || 'Sem descrição cadastrada.'}</p>
+            </div>
           {/snippet}
         </ContentCard>
       {/each}
