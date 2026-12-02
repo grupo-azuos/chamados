@@ -33,7 +33,7 @@
       /** A última data aceita, em ISO. */
       max?: string;
     };
-    ui?: { placeholder?: string; className?: string };
+    ui?: { placeholder?: string; className?: string; isLabelHidden?: boolean };
     state?: { error?: string | null; isDisabled?: boolean };
     actions: { onChange: (value: AzuosDateRange) => void };
   };
@@ -118,8 +118,13 @@
   }
 </script>
 
-<div class={cn('flex flex-col gap-1.5', ui?.className)}>
-  <label for={triggerId} class="text-ink-700 text-sm font-medium">{data.label}</label>
+<div class={cn('flex flex-col', !ui?.isLabelHidden && 'gap-1.5', ui?.className)}>
+  <label
+    for={triggerId}
+    class={cn('text-ink-700 text-sm font-medium', ui?.isLabelHidden && 'sr-only')}
+  >
+    {data.label}
+  </label>
   <input type="hidden" name={`${data.name}From`} value={data.value.from ?? ''} />
   <input type="hidden" name={`${data.name}To`} value={data.value.to ?? ''} />
   <Popover.Root bind:open={() => isOpen, changeOpen}>
