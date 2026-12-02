@@ -6,7 +6,10 @@ import { computerTransfers } from './schema/computer-transfers.schema';
 import { computers } from './schema/computers.schema';
 import { computerResponsibleHistory } from './schema/computer-responsible-history.schema';
 import { dashboardBoards, savedFilters } from './schema/dashboard-boards.schema';
+import { disposalItems } from './schema/disposal-items.schema';
+import { disposalReasons } from './schema/disposal-reasons.schema';
 import { history } from './schema/history.schema';
+import { notifications, notificationSettings } from './schema/notifications.schema';
 import { internalRoles } from './schema/internal-roles.schema';
 import { superAdmins } from './schema/super-admins.schema';
 import { inventoryItems } from './schema/inventory-items.schema';
@@ -16,9 +19,12 @@ import { maintenanceQuotes } from './schema/maintenance-quotes.schema';
 import { maintenanceSchedules } from './schema/maintenance-schedules.schema';
 import { maintenances } from './schema/maintenances.schema';
 import { networkEvents } from './schema/network-events.schema';
+import { partCategories } from './schema/part-categories.schema';
 import { partMovements } from './schema/part-movements.schema';
 import { parts } from './schema/parts.schema';
 import { softwareProjects } from './schema/software-projects.schema';
+import { softwareProjectDeliverables } from './schema/software-project-deliverables.schema';
+import { softwareProjectStatuses } from './schema/software-project-statuses.schema';
 import { softwareBranches, softwareCommits, softwareTags } from './schema/software-git.schema';
 import { softwareTimelineEvents } from './schema/software-timeline-events.schema';
 import { softwareScheduleEvents } from './schema/software-schedule-events.schema';
@@ -71,6 +77,8 @@ export const drizzleSchema = {
   whatsappConversations,
   whatsappInboundMessages,
   softwareProjects,
+  softwareProjectDeliverables,
+  softwareProjectStatuses,
   softwareTimelineEvents,
   softwareCommits,
   softwareBranches,
@@ -93,7 +101,10 @@ export const drizzleSchema = {
   maintenances,
   maintenanceSchedules,
   parts,
+  partCategories,
   partMovements,
+  disposalItems,
+  disposalReasons,
   inventoryItems,
   inventoryItemEvents,
   inventoryMovements,
@@ -102,6 +113,8 @@ export const drizzleSchema = {
   internalRoles,
   superAdmins,
   history,
+  notifications,
+  notificationSettings,
 };
 
 export type DrizzleSchema = typeof drizzleSchema;

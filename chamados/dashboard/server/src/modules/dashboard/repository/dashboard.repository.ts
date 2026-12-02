@@ -312,7 +312,7 @@ export class DashboardRepository {
           outOfStock: sql<number>`count(*) filter (where ${parts.balance} = 0)::int`,
         })
         .from(parts),
-      'resumir o depósito',
+      'resumir o estoque',
     );
 
     return { kinds: row?.kinds ?? 0, items: row?.items ?? 0, outOfStock: row?.outOfStock ?? 0 };

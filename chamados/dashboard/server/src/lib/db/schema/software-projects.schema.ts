@@ -1,9 +1,8 @@
 import {
   SOFTWARE_PROJECT_COLORS,
-  SOFTWARE_PROJECT_STATUSES,
 } from '@template/shared/domain/software-project.util';
 import { sql } from 'drizzle-orm';
-import { check, index, serial, text, timestamp } from 'drizzle-orm/pg-core';
+import { check, date, index, serial, text, timestamp } from 'drizzle-orm/pg-core';
 
 import { archiveColumns } from '../archive.util';
 import { softwareSchema } from './schemas.schema';
@@ -24,8 +23,8 @@ export const softwareProjects = softwareSchema.table(
     name: text('name').notNull(),
     description: text('description'),
     repositoryUrl: text('repository_url').notNull(),
-    status: text('status', { enum: SOFTWARE_PROJECT_STATUSES }).notNull().default('active'),
-    color: text('color', { enum: SOFTWARE_PROJECT_COLORS }).notNull().default('blue'),
+    status: text('status').notNull(),
+    color: text('color').notNull().default('blue'),
     githubRepoOwner: text('github_repo_owner'),
     githubRepoName: text('github_repo_name'),
     /**
@@ -35,6 +34,10 @@ export const softwareProjects = softwareSchema.table(
      */
     responsibleId: text('responsible_id'),
     responsibleName: text('responsible_name'),
+    /** Previsão de entrega do projeto (`YYYY-MM-DD`). */
+    targetDate: date('target_date', { mode: 'string' }),
+    /** Frase curta do foco atual do projeto para acompanhamento rápido da gestão. */
+    currentFocus: text('current_focus'),
 
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     createdBy: text('created_by').notNull(),
@@ -47,12 +50,8 @@ export const softwareProjects = softwareSchema.table(
     index('software_projects_status_idx').on(table.status),
     index('software_projects_name_idx').on(table.name),
     check(
-      'software_projects_status_valid',
-      sql`${table.status} in (${valuesFor(SOFTWARE_PROJECT_STATUSES)})`,
-    ),
-    check(
       'software_projects_color_valid',
-      sql`${table.color} in (${valuesFor(SOFTWARE_PROJECT_COLORS)})`,
+      sql`${table.color} in (${valuesFor(SOFTWARE_PROJECT_COLORS)}) or ${table.color} ~ '^#[0-9a-fA-F]{6}$'`,
     ),
   ],
 );

@@ -21,6 +21,8 @@
     githubRepoName: 'portal-cliente',
     responsibleId: 'u-ana',
     responsibleName: 'Ana Lima',
+    targetDate: '2026-12-20',
+    currentFocus: 'Finalizando novo mapa em Clusters e Timeline para o gestor',
     status: 'active',
     color: 'blue',
     openTicketsCount: 1,

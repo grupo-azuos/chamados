@@ -39,6 +39,8 @@ export const partMovements = inventorySchema.table(
       .references(() => parts.id, { onDelete: 'restrict' }),
 
     type: text('type', { enum: PART_MOVEMENT_KINDS }).notNull(),
+    /* Motivo cadastrável do descarte da Infraestrutura, quando lançado pelo Descarte. */
+    disposalType: text('disposal_type'),
     /* Por que a peça foi para o descarte — só no descarte, e nele sempre. */
     reason: text('reason', { enum: DISPOSAL_REASONS }),
     quantity: integer('quantity').notNull(),

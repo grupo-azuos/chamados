@@ -7,7 +7,7 @@ import Harness from './use-part-form-harness.test.svelte';
 import { type PartFormModel } from './use-part-form.svelte';
 
 vi.mock('$lib/api/parts.api', () => ({
-  partsApi: { create: vi.fn(), update: vi.fn() },
+  partsApi: { create: vi.fn(), update: vi.fn(), categories: vi.fn(), createCategory: vi.fn() },
 }));
 
 const { partsApi } = await import('$lib/api/parts.api');
@@ -40,6 +40,14 @@ describe('usePartFormModel', () => {
   beforeEach(() => {
     vi.mocked(partsApi.create).mockResolvedValue(part());
     vi.mocked(partsApi.update).mockResolvedValue(part());
+    vi.mocked(partsApi.categories).mockResolvedValue([
+      { value: 'ssd', label: 'SSD' },
+      { value: 'Monitor 75HZ FHD', label: 'Monitor 75HZ FHD' },
+    ]);
+    vi.mocked(partsApi.createCategory).mockResolvedValue({
+      value: 'Monitor 75HZ FHD',
+      label: 'Monitor 75HZ FHD',
+    });
   });
 
   // feliz
@@ -95,6 +103,15 @@ describe('usePartFormModel', () => {
 
     await waitFor(() => expect(partsApi.update).toHaveBeenCalled());
     expect(vi.mocked(partsApi.update).mock.calls[0]?.[1]).not.toHaveProperty('initialQuantity');
+  });
+
+  it('registers a custom category via combobox and selects it on the form', async () => {
+    const model = mountModel();
+
+    model.actions.onCreateCategory('Monitor 75HZ FHD');
+
+    await waitFor(() => expect(partsApi.createCategory).toHaveBeenCalledWith('Monitor 75HZ FHD'));
+    await waitFor(() => expect(model.data.fields.category.value).toBe('Monitor 75HZ FHD'));
   });
 
   // triste

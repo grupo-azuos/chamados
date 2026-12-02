@@ -146,10 +146,10 @@ describe('AzuosMaintenanceFormDialog', () => {
       },
     });
 
-    expect(screen.getByText('Carregando as máquinas do inventário…')).toBeInTheDocument();
+    expect(screen.getByText('Carregando as máquinas…')).toBeInTheDocument();
   });
 });
-/** Escolhe uma opção num seletor do projeto: pastilhas quando há poucas opções, lista com busca quando há muitas. */
+/** Escolhe uma opção num seletor do projeto: pastilhas quando há poucas opções, lista com busca quando há muitas, diálogo de busca para o equipamento. */
 async function choose(label: string, option: string) {
   const group = screen.queryByRole('group', { name: label });
   if (group) {
@@ -157,8 +157,9 @@ async function choose(label: string, option: string) {
     return;
   }
   await userEvent.click(screen.getByRole('button', { name: label }));
+  /* O equipamento abre o diálogo de busca; os outros, o balão. */
   const popup = await waitFor(() => {
-    const open = [...document.querySelectorAll('[data-slot="popover-content"]')].at(-1);
+    const open = [...document.querySelectorAll('[data-slot="popover-content"], [role="dialog"]')].at(-1);
     expect(open).toBeTruthy();
     return open as HTMLElement;
   });
@@ -177,10 +178,12 @@ describe('AzuosMaintenanceFormDialog — every field reports to the model', () =
       },
     });
 
-    await choose('Equipamento', 'Recepção — balcão (RECEPCAO-01)');
+    await userEvent.click(screen.getByRole('button', { name: 'Equipamento' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Recepção/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(actions.onChange).toHaveBeenCalledWith('computerId', '1');
-    /* O tipo são pastilhas lado a lado: as seis cabem, e escolher é um toque. */
-    await userEvent.click(screen.getByRole('button', { name: 'Limpeza' }));
+    /* O tipo é um seletor: as pastilhas cortavam os últimos tipos. */
+    await choose('Tipo de manutenção', 'Limpeza');
     expect(actions.onChange).toHaveBeenCalledWith('type', 'cleaning');
 
     await userEvent.type(screen.getByRole('textbox', { name: /Qual equipamento/ }), 'I');

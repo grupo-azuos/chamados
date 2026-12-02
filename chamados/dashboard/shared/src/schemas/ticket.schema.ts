@@ -327,6 +327,12 @@ export type CreateTicketProblemTypeInput = z.infer<typeof createTicketProblemTyp
 export const ticketAssigneeOptionsQuerySchema = z.object({ area: ticketAreaSchema });
 
 /**
+ * A equipe de um módulo (o "Responsável" e os "Participantes" da tarefa, o filtro de responsável):
+ * com `area`, quem tem aquele módulo liberado; sem ela, quem tem algum.
+ */
+export const ticketTeamOptionsQuerySchema = z.object({ area: ticketAreaSchema.optional() });
+
+/**
  * O desfecho de um aviso por WhatsApp. `queued` é o caminho feliz: o aviso entrou na fila de
  * saída e o servidor o entrega em seguida (ver `whatsapp-notice.schema`). `sent` sobra para a
  * mensagem que saiu na hora. Os demais dizem por que nem entrou na fila — e a tela oferece o

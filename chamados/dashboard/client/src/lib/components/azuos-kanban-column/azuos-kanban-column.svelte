@@ -69,6 +69,7 @@
      rola por dentro e a página não cresce para baixo. Num quadro sem altura, nada muda. -->
 <section
   aria-label={data.title}
+  data-slot="kanban-column"
   class={cn(
     'bg-mantle rounded-surface flex max-h-full min-h-0 w-72 shrink-0 flex-col transition-colors sm:w-80',
     isOver && 'bg-accent',

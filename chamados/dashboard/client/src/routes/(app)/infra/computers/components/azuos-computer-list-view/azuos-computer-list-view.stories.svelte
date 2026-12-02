@@ -2,10 +2,15 @@
   import { defineMeta } from '@storybook/addon-svelte-csf';
   import { type ComputerListItem } from '@template/shared/schemas/computer.schema';
 
-  import ComputerListView, {
-    type ComputerListFilter,
-    type ComputerSummary,
-  } from './azuos-computer-list-view.svelte';
+  import { fn } from 'storybook/test';
+
+  import ComputerListView from './azuos-computer-list-view.svelte';
+  import {
+    dataViewActionsOf,
+    dataViewPagingOf,
+    dataViewStateOf,
+    SETTLED_DATA_VIEW,
+  } from '$lib/utils/data-view.fixture.test-support';
 
   const GB = 1024 ** 3;
 
@@ -131,63 +136,31 @@
     notes: null,
   });
 
-  const summary: ComputerSummary = {
-    total: 8,
-    online: 3,
-    offline: 5,
-    withAlerts: 2,
-    cpuHigh: 1,
-    memoryHigh: 2,
-    critical: 2,
-    attention: 1,
-    neverSeen: 1,
-    needsUpgrade: 2,
+  const view = dataViewStateOf({
+    paging: dataViewPagingOf('card', computers.length),
+    cardCounts: { online: 2, critical: 1, attention: 1, alerts: 1 },
+    indicatorCounts: { offline: 1, upgrade: 1, cpu: 1, memory: 0, 'never-seen': 0, preventive: 1 },
+  });
+  const data = {
+    computers,
+    visibleComputers: computers,
+    total: computers.length,
+    fetched: computers.length,
+    neverSeen: 0,
+    scheduledFor: {},
+    departmentOptions: [],
+    responsibleOptions: [],
+    sort: { field: 'number' as const, direction: 'asc' as const },
+    view,
   };
-
-  const emptyFilter: ComputerListFilter = {
-    search: '',
-    departmentId: '',
-    healthStatus: '',
-    kind: '',
-    includeArchived: false,
-    responsibleId: '',
-    upgrade: '',
-    onlyOnline: false,
-    onlyOffline: false,
-    alert: '',
-    resourceCondition: '',
-    preventive: '',
-  };
-
+  const none = { ...data, computers: [], visibleComputers: [], total: 0, fetched: 0 };
   const actions = {
-    onSearchChange: () => {},
-    onDepartmentChange: () => {},
-    onHealthStatusChange: () => {},
-    onArchivedChange: () => {},
-    onResponsibleChange: () => {},
-    onUpgradeChange: () => {},
-    onOnlineChange: () => {},
-    onOfflineChange: () => {},
-    onKindChange: () => {},
-    onAlertChange: () => {},
-    onResourceConditionChange: () => {},
-    onPreventiveChange: () => {},
-    onClearFilters: () => {},
-    onClearShortcuts: () => {},
-    onSortChange: () => {},
-    onPageChange: () => {},
-    onRetry: () => {},
-    onOpen: () => {},
-    onRegister: () => {},
-    onExportReport: () => {},
-  };
-
-  const settled = {
-    isLoading: false,
-    isEmpty: false,
-    isFilteredOut: false,
-    isTruncated: false,
-    error: null,
+    ...dataViewActionsOf(fn),
+    onSortChange: fn(),
+    onRetry: fn(),
+    onOpen: fn(),
+    onRegister: fn(),
+    onExportReport: fn(),
   };
 
   const { Story } = defineMeta({
@@ -196,238 +169,30 @@
   });
 </script>
 
-<script lang="ts">
-  let onlyOnline = $state(false);
-  const onlineFilter = $derived({ ...emptyFilter, onlyOnline });
-  const visibleComputers = $derived(onlyOnline ? computers.filter((computer) => computer.isOnline) : computers);
-  const onlineActions = {
-    ...actions,
-    onOnlineChange: (value: boolean) => (onlyOnline = value),
-    onClearFilters: () => (onlyOnline = false),
-  };
-</script>
+<!-- O padrão: os números do parque, os selos, a barra e as máquinas em cards. -->
+<Story name="Default" args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<Story name="OnlineFilter" asChild>
-  <ComputerListView
-    data={{ computers: visibleComputers, total: visibleComputers.length, summary, filter: onlineFilter }}
-    state={settled}
-    actions={onlineActions}
-  />
-</Story>
+<!-- A lista: a tabela que rola e ordena, com a linha inteira abrindo a ficha. -->
+<Story name="Table" args={{ data: { ...data, view: { ...view, paging: dataViewPagingOf('table', computers.length) } }, state: SETTLED_DATA_VIEW, actions }} />
 
-<Story name="OnlineFilterMobile" globals={{ viewport: { value: 'celular' } }} asChild>
-  <ComputerListView
-    data={{ computers: visibleComputers, total: visibleComputers.length, summary, filter: onlineFilter }}
-    state={settled}
-    actions={onlineActions}
-  />
-</Story>
-
-<!-- Vinda do endereço antigo da Inteligência: só quem precisa de upgrade, com o cartão marcado. -->
+<!-- O card "Saúde crítica" escolhido e um selo marcado. -->
 <Story
-  name="UpgradeFilter"
-  args={{
-    data: { computers, total: computers.length, summary, filter: { ...emptyFilter, upgrade: 'any' } },
-    state: settled,
-    actions,
-  }}
+  name="Filtered"
+  args={{ data: { ...data, view: { ...view, cardKey: 'critical', indicatorKeys: ['cpu'] } }, state: { ...SETTLED_DATA_VIEW, hasFilter: true }, actions }}
 />
 
-<!-- Filtrada por responsável: o campo de pessoa com a foto e a etiqueta com o nome. -->
-<Story
-  name="ResponsibleFilter"
-  args={{
-    data: {
-      computers,
-      total: computers.length,
-      summary,
-      filter: { ...emptyFilter, responsibleId: 'p-1' },
-      responsibleOptions: [
-        { id: 'p-1', name: 'Camila Duarte', photo: 'https://i.pravatar.cc/64?img=47' },
-        { id: 'p-2', name: 'Gabriel Moura', photo: null },
-      ],
-    },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- Caso limite: o nome que não cabe no card. -->
+<Story name="LongName" args={{ data: { ...data, computers: [longNamed], visibleComputers: [longNamed] }, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- "Mais filtros" nasce aberto quando a lista chega filtrada: aqui, só quem precisa de
-     manutenção — no computador e no celular, onde os grupos ficam um embaixo do outro. -->
-<Story
-  name="NeedsMaintenanceFilter"
-  args={{
-    data: { computers, total: computers.length, summary, filter: { ...emptyFilter, preventive: 'needed' } },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="Celular" globals={{ viewport: { value: 'celular' } }} args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<Story
-  name="NeedsMaintenanceFilterMobile"
-  globals={{ viewport: { value: 'celular' } }}
-  args={{
-    data: { computers, total: computers.length, summary, filter: { ...emptyFilter, preventive: 'needed' } },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="Loading" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isLoading: true }, actions }} />
 
-<Story
-  name="Default"
-  args={{
-    data: { computers, total: computers.length, summary, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="Empty" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isEmpty: true }, actions }} />
 
-<!-- A MESMA tela em 400px: a tabela sai de cena e entra o cartão empilhado (skill `ui-standards`). -->
-<Story
-  name="Celular"
-  globals={{ viewport: { value: 'celular' } }}
-  args={{
-    data: { computers, total: computers.length, summary, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="FilteredOut" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isFilteredOut: true, hasFilter: true }, actions }} />
 
-<Story
-  name="Loading"
-  args={{
-    data: { computers: [], total: 0, summary: null, filter: emptyFilter },
-    state: { ...settled, isLoading: true, isSummaryLoading: true },
-    actions,
-  }}
-/>
+<Story name="Error" args={{ data: none, state: { ...SETTLED_DATA_VIEW, error: 'O servidor tropeçou.' }, actions }} />
 
-<!-- O cartão "Memória elevada" ligado: ele aparece marcado e o filtro de alertas, escolhido. -->
-<Story
-  name="MemoryAlertFilter"
-  args={{
-    data: { computers, total: computers.length, summary, filter: { ...emptyFilter, alert: 'memory' } },
-    state: settled,
-    actions,
-  }}
-/>
-
-<!-- Nenhuma máquina ainda: o próximo passo é cadastrar a primeira. -->
-<Story
-  name="Empty"
-  args={{
-    data: {
-      computers: [],
-      total: 0,
-      summary: { total: 0, online: 0, offline: 0, withAlerts: 0, cpuHigh: 0, memoryHigh: 0, critical: 0, attention: 0, neverSeen: 0, needsUpgrade: 0 },
-      filter: emptyFilter,
-    },
-    state: { ...settled, isEmpty: true },
-    actions,
-  }}
-/>
-
-<!-- Existem máquinas, mas o filtro escondeu todas: o próximo passo é outro. -->
-<Story
-  name="Filtered out"
-  args={{
-    data: {
-      computers: [],
-      total: 0,
-      summary,
-      filter: { ...emptyFilter, search: 'máquina do porão', healthStatus: 'critical' },
-    },
-    state: { ...settled, isFilteredOut: true },
-    actions,
-  }}
-/>
-
-<Story
-  name="Error"
-  args={{
-    data: { computers: [], total: 0, summary: null, filter: emptyFilter },
-    state: { ...settled, error: 'Não consegui falar com o servidor. Confira se ele está rodando.' },
-    actions,
-  }}
-/>
-
-<!-- Lista cortada: a tela diz o tamanho real, em vez de truncar calada. -->
-<Story
-  name="Truncated"
-  args={{
-    data: { computers, total: 240, summary, filter: emptyFilter },
-    state: { ...settled, isTruncated: true },
-    actions,
-  }}
-/>
-
-<!-- O PDF está sendo gerado: só o botão dele gira, os outros ficam desabilitados. -->
-<Story
-  name="ExportingReport"
-  args={{
-    data: { computers, total: computers.length, summary, filter: emptyFilter },
-    state: { ...settled, exportingFormat: 'pdf' },
-    actions,
-  }}
-/>
-
-<!-- O relatório falhou: o inventário continua normal, só o aviso aparece acima dele. -->
-<Story
-  name="ExportError"
-  args={{
-    data: { computers, total: computers.length, summary, filter: emptyFilter },
-    state: { ...settled, exportError: 'Não consegui gerar o relatório.' },
-    actions,
-  }}
-/>
-
-<!-- CASO LIMITE: uma máquina só, com nome comprido em todos os campos. -->
-<Story
-  name="Long names"
-  args={{
-    data: { computers: [longNamed], total: 1, summary, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
-
-
-<Story
-  name="Maintenance signals"
-  args={{
-    data: {
-      computers: [
-        computer({ id: 21, displayName: 'Recepção — avaliar recursos e manutenção', healthScore: 100,
-          activeAlerts: 2, preventiveStatus: 'due', lastPreventiveAt: '2026-04-01T12:00:00.000Z' }),
-        computer({ id: 22, displayName: 'Fiscal — sem preventiva registrada', isOnline: false,
-          preventiveStatus: 'never', lastPreventiveAt: null }),
-        computer({ id: 23, displayName: 'Atendimento — alerta em andamento', activeAlerts: 1, activeAlertMetrics: ['cpu'] }),
-        computer({ id: 24, displayName: 'Financeiro — preventiva em dia' }),
-      ],
-      total: 4, summary: { total: 4, online: 3, offline: 1, withAlerts: 1, cpuHigh: 1, memoryHigh: 0, critical: 0, attention: 0, neverSeen: 0, needsUpgrade: 0 }, filter: emptyFilter,
-    },
-    state: settled, actions,
-  }}
-/>
-
-<!-- Muitas máquinas no modo cards: a grade pagina (página 2 de 2) e a tabela rola. -->
-<Story
-  name="Paged cards"
-  globals={{ viewport: { value: 'celular' } }}
-  args={{
-    data: {
-      computers: Array.from({ length: 30 }, (_, index) =>
-        computer({ id: 100 + index, name: `MAQ-D${String(index + 1).padStart(2, '0')}`, displayName: null,
-          activeAlerts: index % 7 === 0 ? 1 : 0 }),
-      ),
-      total: 30,
-      summary,
-      filter: emptyFilter,
-      paging: { page: 2, pageSize: 24, total: 30 },
-      sort: { field: 'number', direction: 'asc' },
-    },
-    state: settled,
-    actions,
-  }}
-/>
-
+<!-- Caso limite: o parque passou do teto — a tela avisa. -->
+<Story name="Truncated" args={{ data: { ...data, total: 340 }, state: { ...SETTLED_DATA_VIEW, isTruncated: true }, actions }} />

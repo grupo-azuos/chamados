@@ -215,3 +215,33 @@ describe('TicketAssigneesService.listStaff', () => {
     expect(ids).not.toContain('u-lost');
   });
 });
+
+describe('TicketAssigneesService.listModuleMembers', () => {
+  // feliz
+  /* O "Responsável" da tarefa de Infraestrutura: quem tem o módulo da Infraestrutura, em qualquer
+     papel (o gestor também), e o super-admin. */
+  it('lists who has the module of the area, in any role, and the super-admin', async () => {
+    const infra = await makeService().listModuleMembers('infra');
+
+    expect(infra.map((person) => person.id)).toEqual(['u-both', 'u-infra', 'u-manager', 'u-super']);
+  });
+
+  // feliz
+  it('lists who has any module when no area is given', async () => {
+    const team = await makeService().listModuleMembers();
+
+    expect(team.map((person) => person.id)).toEqual(['u-both', 'u-infra', 'u-manager', 'u-super']);
+  });
+
+  // triste
+  /* O diretório inteiro não entra: quem não tem o módulo, o banido e a linha de outra pessoa com
+     um e-mail que hoje é de alguém daqui ficam de fora. */
+  it('leaves out who has no module of the area, the banned and an e-mail that belongs to someone else', async () => {
+    const system = await makeService().listModuleMembers('sistema');
+    const maintenance = await makeService().listModuleMembers('manutencao');
+
+    expect(system.map((person) => person.id)).toEqual(['u-both', 'u-super']);
+    expect(maintenance.map((person) => person.id)).toEqual(['u-super']);
+    expect((await makeService().listModuleMembers()).map((person) => person.id)).not.toContain('u-plain');
+  });
+});

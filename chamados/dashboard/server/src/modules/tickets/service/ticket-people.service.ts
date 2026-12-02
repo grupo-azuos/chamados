@@ -8,7 +8,10 @@ import { type TicketRow } from '../../../lib/db/schema/tickets.schema';
 import { toUpdateHistory, type HistoryAuthor } from '../mapper/ticket-histories.mapper';
 import { toTicketPerson } from '../mapper/tickets.mapper';
 import { TicketHistoriesRepository } from '../repository/ticket-histories.repository';
-import { TicketWatchersRepository, type WatcherToAdd } from '../repository/ticket-watchers.repository';
+import {
+  TicketWatchersRepository,
+  type WatcherToAdd,
+} from '../repository/ticket-watchers.repository';
 
 /**
  * AS PESSOAS DE UM CHAMADO — quem abriu e quem está VINCULADO (a "OS com envolvidos" do Tasy).
@@ -54,7 +57,7 @@ export class TicketPeopleService {
 
   /** Todas as pessoas ativas do admin-console, em ordem alfabética — o seletor de vínculo. */
   async options(): Promise<TicketPerson[]> {
-    const users = await this.directory.listUsers();
+    const users = await this.directory.listAllUsers();
 
     return users
       .filter((user) => !user.banned)
@@ -94,7 +97,9 @@ export class TicketPeopleService {
     const candidates: TicketPerson[] = [
       ...(ticket.requesterId ? [{ id: ticket.requesterId, name: ticket.requesterName }] : []),
       ...watchers,
-      ...(ticket.assigneeId ? [{ id: ticket.assigneeId, name: ticket.assignee ?? 'Responsável' }] : []),
+      ...(ticket.assigneeId
+        ? [{ id: ticket.assigneeId, name: ticket.assignee ?? 'Responsável' }]
+        : []),
     ];
     const seen = new Set<string>([authorId]);
 
@@ -110,7 +115,11 @@ export class TicketPeopleService {
    * Vincula as pessoas na ABERTURA. Quem abriu não entra na própria lista: ele já é do
    * chamado por ter aberto, e aparecer duas vezes confundiria quem lê.
    */
-  async attachOnOpening(ticket: TicketRow, ids: readonly string[], createdBy: string): Promise<void> {
+  async attachOnOpening(
+    ticket: TicketRow,
+    ids: readonly string[],
+    createdBy: string,
+  ): Promise<void> {
     const people = await this.resolve(ids.filter((id) => id !== ticket.requesterId));
 
     await this.watchers.add(ticket.id, people, createdBy);
@@ -129,8 +138,12 @@ export class TicketPeopleService {
     const current = await this.watchersOf(ticket.id);
     const wanted = await this.resolve(ids.filter((id) => id !== ticket.requesterId));
 
-    const added = wanted.filter((person) => !current.some((watcher) => watcher.id === person.userId));
-    const removed = current.filter((watcher) => !wanted.some((person) => person.userId === watcher.id));
+    const added = wanted.filter(
+      (person) => !current.some((watcher) => watcher.id === person.userId),
+    );
+    const removed = current.filter(
+      (watcher) => !wanted.some((person) => person.userId === watcher.id),
+    );
     if (added.length === 0 && removed.length === 0) return current;
 
     await this.watchers.add(ticket.id, added, author.email);
@@ -175,8 +188,10 @@ export function describeChange(
   removed: readonly TicketPerson[],
 ): string {
   const parts: string[] = [];
-  if (added.length > 0) parts.push(`Vinculou: ${added.map((person) => person.userName).join(', ')}.`);
-  if (removed.length > 0) parts.push(`Desvinculou: ${removed.map((person) => person.name).join(', ')}.`);
+  if (added.length > 0)
+    parts.push(`Vinculou: ${added.map((person) => person.userName).join(', ')}.`);
+  if (removed.length > 0)
+    parts.push(`Desvinculou: ${removed.map((person) => person.name).join(', ')}.`);
 
   return parts.join(' ');
 }

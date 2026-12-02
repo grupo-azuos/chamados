@@ -25,6 +25,7 @@ import { type TicketAssigneesService } from './ticket-assignees.service';
 import { type TicketAttachmentsService } from './ticket-attachments.service';
 import { type TicketHistoriesService } from './ticket-histories.service';
 import { signTicketAccess, signTicketInvite } from './ticket-invite.util';
+import { type TicketNotificationsService } from './ticket-notifications.service';
 import { type TicketWhatsappNotifierService } from './ticket-whatsapp-notifier.service';
 import { type GithubService } from '../../software-projects/service/github.service';
 import { type SoftwareProjectsService } from '../../software-projects/service/software-projects.service';
@@ -1048,6 +1049,11 @@ function makeAssigneeService(options: { attends?: boolean; areas?: string[] } = 
     notices: vi.fn().mockResolvedValue([{ id: 4, status: 'failed' }]),
     retry: vi.fn().mockResolvedValue({ id: 4, status: 'pending' }),
   };
+  /* O sininho tem serviço e testes próprios (`ticket-notifications.service.test`). */
+  const notices = {
+    opened: vi.fn().mockResolvedValue(undefined),
+    assigned: vi.fn().mockResolvedValue(undefined),
+  };
   const tickets = repository as unknown as TicketsRepository;
   const service = new TicketsService(
     tickets,
@@ -1062,9 +1068,16 @@ function makeAssigneeService(options: { attends?: boolean; areas?: string[] } = 
     assignees as unknown as TicketAssigneesService,
     notifier as unknown as TicketWhatsappNotifierService,
     { BOT_API_TOKEN: LINK_SECRET } as Env,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    notices as unknown as TicketNotificationsService,
   );
 
-  return { service, repository, assignees, notifier };
+  return { service, repository, assignees, notifier, notices };
 }
 
 describe('TicketsService.create with a chosen assignee', () => {
@@ -1163,12 +1176,47 @@ describe('TicketsService.update of the assignee', () => {
   });
 
   it('leaves the assignee alone when the edit does not mention it', async () => {
-    const { service, repository, assignees } = makeAssigneeService();
+    const { service, repository, assignees, notices } = makeAssigneeService();
 
     await service.update(adminUser, 7, { priority: 'high' });
 
     expect(assignees.resolve).not.toHaveBeenCalled();
     expect(repository.update.mock.calls[0]?.[1]).not.toHaveProperty('assigneeId');
+    /* Ninguém novo no chamado: nada no sininho. */
+    expect(notices.assigned).not.toHaveBeenCalled();
+  });
+});
+
+describe('TicketsService — the bell', () => {
+  // feliz
+  it('rings the bell of the team when a ticket is opened', async () => {
+    const { service, notices } = makeAssigneeService();
+
+    await service.create({ ...openInput, assigneeId: 'u-ana' });
+
+    expect(notices.opened).toHaveBeenCalledWith(expect.objectContaining({ assigneeId: 'u-ana' }));
+  });
+
+  // feliz
+  it('tells the new assignee, with the super admin as the author of the change', async () => {
+    const { service, notices } = makeAssigneeService();
+
+    await service.update(rootUser, 7, { assigneeId: 'u-ana' });
+
+    expect(notices.assigned).toHaveBeenCalledWith(
+      expect.objectContaining({ assigneeId: 'u-ana' }),
+      rootUser.id,
+    );
+  });
+
+  // triste
+  it('rings nothing when the opening is refused', async () => {
+    const { service, notices } = makeAssigneeService({ attends: false });
+
+    await expect(service.create({ ...openInput, assigneeId: 'u-outro' })).rejects.toThrow(
+      UnprocessableEntityException,
+    );
+    expect(notices.opened).not.toHaveBeenCalled();
   });
 });
 

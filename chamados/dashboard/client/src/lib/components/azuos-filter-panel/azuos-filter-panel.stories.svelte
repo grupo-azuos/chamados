@@ -135,3 +135,20 @@
     actions,
   }}
 />
+
+<!-- Na tela de dados: a busca, o destaque e o botão "Filtros" que abre o painel flutuante "Todos os
+     filtros", em duas colunas, com o "Limpar tudo". -->
+<Story
+  name="FloatingPanel"
+  args={{
+    data: {
+      search,
+      primary,
+      fields: [{ ...personField, value: 'p-1' }, ...fields],
+      activeCount: 1,
+      canClear: true,
+    },
+    ui: { layout: 'popover' },
+    actions: { ...actions, onClearPanel: fn() },
+  }}
+/>

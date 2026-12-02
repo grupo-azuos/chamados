@@ -25,7 +25,6 @@ import {
   computerPicks,
   departmentPicks,
   filterPicks,
-  onlyResponsibles,
   personPicks,
   type TraceabilityPick,
 } from '$lib/utils/traceability-pick.util';
@@ -37,7 +36,6 @@ import {
  * última escolha fica salva para quem entra sem nada no endereço.
  */
 export type TraceabilityPrefs = { focus: TraceabilityFocus; id: string };
-export type TraceabilityPersonScope = 'responsibles' | 'all';
 
 export type TraceabilityModel = {
   data: {
@@ -55,18 +53,20 @@ export type TraceabilityModel = {
       search: string;
       department: string;
       departments: { value: string; label: string }[];
-      /** Na pessoa: só quem responde por PC, ou todo o escritório. */
-      personScope: TraceabilityPersonScope;
     };
   };
-  state: { isLoading: boolean; error: string | null; isPickerLoading: boolean };
+  state: {
+    isLoading: boolean;
+    error: string | null;
+    isPickerLoading: boolean;
+    pickerError: string | null;
+  };
   actions: {
     onFocusChange: (focus: TraceabilityFocus) => void;
     onOpenPicker: () => void;
     onClosePicker: () => void;
     onSearch: (value: string) => void;
     onDepartmentChange: (value: string) => void;
-    onPersonScopeChange: (scope: TraceabilityPersonScope) => void;
     onPick: (id: string) => void;
     onCloseRecord: () => void;
   };
@@ -112,7 +112,6 @@ export function useTraceabilityModel(): TraceabilityModel {
   const choice = writable<TraceabilityPrefs>(DEFAULTS);
 
   let picker = $state({ isOpen: false, search: '', department: '' });
-  let personScope = $state<TraceabilityPersonScope>('responsibles');
   const go = (search: string, replaceState = false) =>
     void goto(`?${search}`, { ...NAVIGATE, replaceState });
   /* Aberto daqui (um clique no mapa): fechar é voltar no histórico. Aberto por um link colado:
@@ -148,15 +147,21 @@ export function useTraceabilityModel(): TraceabilityModel {
         queryKey: ['traceability', value.focus, value.id],
         queryFn: () => traceabilityApi.graph(value.focus, value.id),
         enabled: value.id !== '',
+        notifyOnChangeProps: 'all' as const,
       })),
     ),
   );
+  /* `notifyOnChangeProps: 'all'`: o diálogo de escolha abre DEPOIS da página montar. Sem isto,
+     se a consulta terminar enquanto o diálogo ainda está fechado (ninguém leu `data`/`error`
+     ainda), o observador do svelte-query não avisa o `mirrorStore`, e o diálogo abre travado no
+     esqueleto de carregamento. */
   const computers = mirrorStore(
     createQuery(
       writable({
         queryKey: ['traceability', 'computer-options'],
         queryFn: () => computersApi.list({ page: 1, pageSize: MAX_PAGE_SIZE }),
         staleTime: 60_000,
+        notifyOnChangeProps: 'all' as const,
       }),
     ),
   );
@@ -165,7 +170,8 @@ export function useTraceabilityModel(): TraceabilityModel {
       writable({
         queryKey: ['traceability', 'people'],
         queryFn: () => traceabilityApi.people(),
-        staleTime: 5 * 60_000,
+        staleTime: 60_000,
+        notifyOnChangeProps: 'all' as const,
       }),
     ),
   );
@@ -176,9 +182,7 @@ export function useTraceabilityModel(): TraceabilityModel {
     if (current.focus === 'department')
       return departmentPicks(departments.officialOptions, machines);
 
-    const everyone = personPicks(people.current.data ?? []);
-
-    return personScope === 'responsibles' ? onlyResponsibles(everyone) : everyone;
+    return personPicks(people.current.data ?? []);
   });
 
   return {
@@ -208,7 +212,6 @@ export function useTraceabilityModel(): TraceabilityModel {
           search: picker.search,
           department: picker.department,
           departments: departments.officialOptions,
-          personScope,
         };
       },
     },
@@ -221,6 +224,11 @@ export function useTraceabilityModel(): TraceabilityModel {
       },
       get isPickerLoading() {
         return current.focus === 'person' ? people.current.isPending : computers.current.isPending;
+      },
+      get pickerError() {
+        return readError(
+          current.focus === 'person' ? people.current.error : computers.current.error,
+        );
       },
     },
     actions: {
@@ -235,7 +243,6 @@ export function useTraceabilityModel(): TraceabilityModel {
       onClosePicker: () => (picker = { ...picker, isOpen: false }),
       onSearch: (search) => (picker = { ...picker, search }),
       onDepartmentChange: (department) => (picker = { ...picker, department }),
-      onPersonScopeChange: (scope) => (personScope = scope),
       onPick: (id) => {
         picker = { isOpen: false, search: '', department: '' };
         go(searchOf({ focus: current.focus, id }));

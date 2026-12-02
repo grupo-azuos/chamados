@@ -23,7 +23,7 @@ export const HISTORY_TARGET_LABELS: Record<string, string> = {
   'task-stages': 'Etapa de tarefa',
   computers: 'Máquina',
   maintenances: 'Manutenção',
-  parts: 'Peça do depósito',
+  parts: 'Peça do estoque',
   network: 'Rede',
   budget: 'Orçamento',
   traceability: 'Rastreabilidade',
@@ -39,6 +39,7 @@ export const HISTORY_TARGET_LABELS: Record<string, string> = {
   'dashboard-boards': 'Painel',
   integrations: 'Integração',
   support: 'Central de suporte',
+  notifications: 'O que notificar',
 };
 
 /**
@@ -64,6 +65,7 @@ export const HISTORY_SHARED_TARGETS = [
   'dashboard-boards',
   'integrations',
   'support',
+  'notifications',
 ] as const;
 
 /** Os recursos que o histórico de um módulo mostra — os dele, os por área e os de fora. */
@@ -87,6 +89,76 @@ export function historyTargetLabel(type: string | null | undefined): string {
  * Também é vocabulário: cada sistema troca.
  */
 export const HISTORY_SEARCH_PLACEHOLDER = 'Protocolo, nome da máquina, produto ou sistema';
+
+/** Os campos da API têm nomes próprios para quem lê o histórico. */
+export const HISTORY_FIELD_LABELS: Record<string, string> = {
+  computerId: 'Máquina',
+  otherMachine: 'Outro equipamento',
+  type: 'Tipo',
+  kind: 'Tipo',
+  description: 'Descrição',
+  performedByIds: 'Quem fez',
+  performedById: 'Quem fez',
+  performedAt: 'Data do serviço',
+  name: 'Nome',
+  displayName: 'Apelido',
+  responsibleId: 'Responsável',
+  assigneeId: 'Responsável',
+  requesterId: 'Solicitante',
+  watcherIds: 'Quem acompanha',
+  participantIds: 'Participantes',
+  userId: 'Responsável',
+  userName: 'Nome do responsável',
+  departmentId: 'Departamento',
+  department: 'Departamento',
+  status: 'Situação',
+  priority: 'Urgência',
+  problemType: 'Tipo de problema',
+  area: 'Área',
+  title: 'Título',
+  note: 'Observação',
+  notes: 'Observações',
+  reason: 'Motivo',
+  disposalReason: 'Motivo do descarte',
+  disposalType: 'Tipo de descarte',
+  disposedAt: 'Data do descarte',
+  quantity: 'Quantidade',
+  balance: 'Saldo',
+  category: 'Categoria',
+  unit: 'Medida',
+  location: 'Local',
+  code: 'Código',
+  files: 'Arquivos',
+  date: 'Data',
+  startTime: 'Horário inicial',
+  endTime: 'Horário final',
+  dueAt: 'Prazo',
+  dueDate: 'Prazo',
+  targetDate: 'Previsão de entrega',
+  currentFocus: 'Foco atual',
+  ownerId: 'Responsável',
+  projectId: 'Sistema',
+  ticketId: 'Chamado',
+  partId: 'Peça',
+  itemId: 'Produto',
+  contactPhone: 'Telefone',
+  notifyWhatsapp: 'Avisar no WhatsApp',
+  anydeskId: 'AnyDesk',
+  githubAction: 'Ação no GitHub',
+  repositoryName: 'Repositório',
+  githubNumber: 'Número no GitHub',
+  githubUrl: 'Link no GitHub',
+  sourceBranch: 'Branch de origem',
+  targetBranch: 'Branch de destino',
+  commitCount: 'Commits recebidos',
+  widgets: 'Blocos do painel',
+  layout: 'Organização do painel',
+  filters: 'Filtros do painel',
+};
+
+export function historyFieldLabel(field: string): string {
+  return HISTORY_FIELD_LABELS[field] ?? (/^[A-ZÀ-Ú]/u.test(field) ? field : 'Informação alterada');
+}
 
 export const HISTORY_KINDS = ['created', 'updated', 'archived', 'restored'] as const;
 
@@ -128,6 +200,8 @@ export const historyChangeSchema = z.object({
   field: z.string(),
   from: z.string().nullable(),
   to: z.string().nullable(),
+  fromPeople: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+  toPeople: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 });
 
 export type HistoryChange = z.infer<typeof historyChangeSchema>;
@@ -137,7 +211,11 @@ export const historyEntrySchema = z.object({
   id: z.string(),
   action: z.string(),
   kind: z.enum(HISTORY_KINDS),
-  target: z.object({ type: z.string().nullable(), id: z.string().nullable(), label: z.string().nullable() }),
+  target: z.object({
+    type: z.string().nullable(),
+    id: z.string().nullable(),
+    label: z.string().nullable(),
+  }),
   changes: z.array(historyChangeSchema),
   /** Nulo é máquina: o bot do WhatsApp, o webhook da rede, o agente dos computadores. */
   actor: z.object({ id: z.string().nullable(), name: z.string().nullable() }),

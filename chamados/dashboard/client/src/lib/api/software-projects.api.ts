@@ -1,8 +1,12 @@
 import { drillParam } from '@template/shared/schemas/board-drill.schema';
 import {
+  type CreateSoftwareProjectDeliverableInput,
   type CreateSoftwareProjectInput,
   type SoftwareProject,
+  type SoftwareProjectDeliverable,
   type SoftwareProjectListQuery,
+  type SoftwareProjectStatusOption,
+  type UpdateSoftwareProjectDeliverableInput,
   type UpdateSoftwareProjectInput,
 } from '@template/shared/schemas/software-project.schema';
 import { type Paginated } from '@template/shared/schemas/pagination.schema';
@@ -11,6 +15,8 @@ import { type ProjectMap, type SupportSystem } from '@template/shared/schemas/pr
 import { apiRequest } from './http-client';
 
 export const softwareProjectsApi = {
+  statusOptions: () => apiRequest<SoftwareProjectStatusOption[]>('/software-projects/statuses'),
+  registerStatus: (name: string) => apiRequest<SoftwareProjectStatusOption>('/software-projects/statuses', { method: 'POST', body: { name } }),
   /** O mapa dos projetos (os escolhidos, ou todos os em uso), no período e da pessoa. */
   map: (
     ids: readonly string[] = [],
@@ -75,6 +81,33 @@ export const softwareProjectsApi = {
 
   restore: (id: number) =>
     apiRequest<SoftwareProject>(`/software-projects/${id}/restore`, { method: 'POST' }),
+
+  listDeliverables: (projectId: number) =>
+    apiRequest<SoftwareProjectDeliverable[]>(`/software-projects/${projectId}/deliverables`),
+
+  createDeliverable: (projectId: number, input: CreateSoftwareProjectDeliverableInput) =>
+    apiRequest<SoftwareProjectDeliverable>(`/software-projects/${projectId}/deliverables`, {
+      method: 'POST',
+      body: input,
+    }),
+
+  updateDeliverable: (
+    projectId: number,
+    deliverableId: number,
+    input: UpdateSoftwareProjectDeliverableInput,
+  ) =>
+    apiRequest<SoftwareProjectDeliverable>(
+      `/software-projects/${projectId}/deliverables/${deliverableId}`,
+      {
+        method: 'PATCH',
+        body: input,
+      },
+    ),
+
+  removeDeliverable: (projectId: number, deliverableId: number) =>
+    apiRequest<void>(`/software-projects/${projectId}/deliverables/${deliverableId}`, {
+      method: 'DELETE',
+    }),
 
   syncGithub: (id: number) =>
     apiRequest<{ synced: number; message: string }>(`/software-projects/${id}/sync-github`, {

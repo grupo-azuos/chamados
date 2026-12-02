@@ -7,7 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { type Department } from '@template/shared/domain/department.util';
-import { preventiveStatusOf } from '@template/shared/domain/maintenance.util';
+import { maintenanceTypeLabel, preventiveStatusOf } from '@template/shared/domain/maintenance.util';
 import {
   type CreateMaintenanceInput,
   type Maintenance,
@@ -42,6 +42,7 @@ import {
   type MaintenanceWithComputer,
   type PreventiveRow,
 } from '../repository/maintenances.repository';
+import { NotificationsService } from '../../notifications/service/notifications.service';
 import { TasksService } from '../../tasks/service/tasks.service';
 
 /** O histórico só sabe filtrar a tabela das manutenções: só o recorte dela vale aqui. */
@@ -70,6 +71,7 @@ export class MaintenancesService {
     @Optional()
     @Inject(USER_DIRECTORY_PROVIDER)
     private readonly directory?: UserDirectoryProvider,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   /**
@@ -143,6 +145,7 @@ export class MaintenancesService {
     /* A tarefa da máquina se atualiza no nome de quem fez — e conta na produtividade dele. */
     await this.registerOnTask(user, saved);
     await this.followTasks(input.computerId);
+    await this.ringDone(user, saved);
 
     return saved;
   }
@@ -229,7 +232,7 @@ export class MaintenancesService {
     input: SaveMaintenanceScheduleInput,
   ): Promise<MaintenanceSchedule> {
     assertCanCreate(user.role, 'manutenções agendadas');
-    await this.requireActiveComputer(computerId);
+    const computer = await this.requireActiveComputer(computerId);
 
     await this.repository.upsertSchedule(
       computerId,
@@ -241,7 +244,10 @@ export class MaintenancesService {
     if (!saved) throw new NotFoundException(COMPUTER_NOT_FOUND);
 
     await this.followTasks(computerId);
-    return toMaintenanceSchedule(saved);
+    const schedule = toMaintenanceSchedule(saved);
+    await this.ringScheduled(user, computer.responsibleId, schedule);
+
+    return schedule;
   }
 
   /** Cancela. Sem agendamento, não há erro: o resultado pedido — nada marcado — já é o atual. */
@@ -280,9 +286,66 @@ export class MaintenancesService {
     return toMaintenanceSchedule(restored);
   }
 
-  private async requireActiveComputer(computerId: number): Promise<void> {
+  private async requireActiveComputer(
+    computerId: number,
+  ): Promise<{ id: number; responsibleId: string | null }> {
     const computer = await this.repository.findActiveComputer(computerId);
     if (!computer) throw new NotFoundException(COMPUTER_NOT_FOUND);
+
+    return computer;
+  }
+
+  /**
+   * O sininho de quem USA a máquina: foi marcado um dia para abri-la. Remarcar é outro fato
+   * (a data entra na chave). Quem agendou não é avisado do que acabou de fazer.
+   */
+  private async ringScheduled(
+    user: RequestUser,
+    responsibleId: string | null,
+    schedule: MaintenanceSchedule,
+  ): Promise<void> {
+    if (!this.notifications || !responsibleId) return;
+
+    const machine = machineLabelOf(schedule);
+    await this.notifications.notify({
+      topic: 'maintenance.scheduled',
+      recipients: [responsibleId],
+      exceptId: user.id,
+      title: `Manutenção de ${machine} marcada para ${brazilianDate(schedule.scheduledFor)}`,
+      body: schedule.note?.trim() || 'Manutenção preventiva da sua máquina.',
+      action: null,
+      dedupeKey: `maintenance-schedule:${schedule.id}:${schedule.scheduledFor}`,
+    });
+  }
+
+  /**
+   * O sininho de uma manutenção registrada: quem usa a máquina fica sabendo do que foi feito,
+   * e quem fez o serviço (escolhido em "Quem fez") vê o registro no nome dele — com o link da
+   * ficha da máquina. Equipamento de fora (sem máquina do inventário) não tem a quem avisar.
+   */
+  private async ringDone(user: RequestUser, saved: Maintenance): Promise<void> {
+    if (!this.notifications || !saved.computerId) return;
+
+    const computer = await this.repository.findActiveComputer(saved.computerId);
+    const message = {
+      topic: 'maintenance.done' as const,
+      exceptId: user.id,
+      title: `Manutenção feita em ${machineLabelOf(saved)}`,
+      body: [maintenanceTypeLabel(saved.type), saved.description?.trim()]
+        .filter(Boolean)
+        .join(': '),
+      dedupeKey: `maintenance:${saved.id}:done`,
+    };
+    await this.notifications.notify({
+      ...message,
+      recipients: saved.performedByIds ?? [],
+      action: { label: 'Abrir a máquina', to: `/infra/computers/${saved.computerId}` },
+    });
+    await this.notifications.notify({
+      ...message,
+      recipients: [computer?.responsibleId],
+      action: null,
+    });
   }
 
   /**
@@ -345,4 +408,19 @@ function byUrgency(a: PreventiveDue, b: PreventiveDue): number {
   if (!a.lastDoneAt || !b.lastDoneAt) return a.computerName.localeCompare(b.computerName, 'pt-BR');
 
   return Date.parse(a.lastDoneAt) - Date.parse(b.lastDoneAt);
+}
+
+/** O nome que a equipe reconhece: o apelido da máquina, ou o nome de rede. */
+function machineLabelOf(record: {
+  computerName: string | null;
+  computerDisplayName: string | null;
+}): string {
+  return record.computerDisplayName || record.computerName || 'sua máquina';
+}
+
+/** `2026-11-05` → `05/11/2026`: o dia agendado, como a pessoa lê. */
+function brazilianDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-');
+
+  return `${day}/${month}/${year}`;
 }

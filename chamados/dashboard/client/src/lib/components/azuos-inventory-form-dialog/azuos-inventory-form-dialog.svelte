@@ -117,15 +117,12 @@
   const isEdit = $derived(data.mode === 'edit');
   const fields = $derived(data.fields);
 
-  function buildDepartmentOptions(departments: string[] | undefined, current: string) {
+  function buildDepartmentOptions(departments: string[] | undefined) {
     const list = departments ?? [];
     const options = [
       { value: '', label: '(Nenhum)' },
       ...list.map((dep) => ({ value: dep, label: dep })),
     ];
-    if (current && !list.includes(current)) {
-      options.splice(1, 0, { value: current, label: current });
-    }
     return options;
   }
 
@@ -157,7 +154,7 @@
   });
 
   const departmentOptions = $derived(
-    buildDepartmentOptions(data.departments, fields.department?.value?.trim() ?? ''),
+    buildDepartmentOptions(data.departments),
   );
 
   const userPeople = $derived(
@@ -312,16 +309,12 @@
               options: departmentOptions,
             }}
             ui={{
-              placeholder: 'Selecione ou digite um departamento',
-              searchPlaceholder: 'Buscar ou digitar departamento…',
-              createLabel: 'Usar',
+              placeholder: 'Selecione o departamento',
+              searchPlaceholder: 'Buscar departamento…',
               ariaLabel: 'Departamento',
             }}
             state={{ isDisabled: dialogState.isSubmitting }}
-            actions={{
-              onChange: (value: string) => actions.onChange('department', value),
-              onCreate: (value: string) => actions.onChange('department', value),
-            }}
+            actions={{ onChange: (value: string) => actions.onChange('department', value) }}
           />
           {#if fields.department?.error}
             <p class="text-destructive text-xs">{fields.department.error}</p>

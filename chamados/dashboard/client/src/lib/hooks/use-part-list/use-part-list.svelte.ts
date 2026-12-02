@@ -1,243 +1,143 @@
-import { createQuery } from '@tanstack/svelte-query';
-import {
-  PART_CATEGORIES,
-  PART_CONDITIONS,
-  type PartCategory,
-  type PartCondition,
-} from '@template/shared/domain/part-catalog.util';
+import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
 import { type Part } from '@template/shared/schemas/part.schema';
-import { derived, writable } from 'svelte/store';
+import { derived, get, writable } from 'svelte/store';
 
+import { page } from '$app/state';
 import { readError } from '$lib/api/http-client';
 import { partsApi } from '$lib/api/parts.api';
-import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
-import { persistedFilterStore } from '$lib/hooks/use-persisted-filters/use-persisted-filters.svelte';
 import {
-  fieldParser,
-  isFlag,
-  isText,
-  oneOf,
-  urlParser,
-  type FieldGuards,
-} from '$lib/utils/filter-fields.util';
+  dataViewListStateOf,
+  type DataViewActions,
+  type DataViewData,
+  type DataViewListState,
+  serverSearchOf,
+  useDataView,
+} from '$lib/hooks/use-data-view/use-data-view.svelte';
+import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 
-export type PartListFilter = {
-  search: string;
-  category: PartCategory | '';
-  condition: PartCondition | '';
-  /** Só o que tem peça na prateleira — o que se pergunta antes de sair comprando. */
-  inStockOnly: boolean;
-  /** Só o que está com a prateleira vazia — a lista do que pode precisar de compra. Nunca
-   * vale junto com `inStockOnly`: ligar um desliga o outro. */
-  outOfStockOnly: boolean;
-};
+import { partDataViewConfig, shelfUnitsOf } from './part-data-view.util';
 
-/** Os três números do topo: o depósito de relance. */
-export type PartSummary = {
-  /** Quantas linhas de peça existem no cadastro. */
-  kinds: number;
-  /** Quantas peças, somando tudo que está na prateleira. */
-  items: number;
-  /** Cadastradas e com a prateleira vazia — é por elas que se descobre o que comprar. */
-  outOfStock: number;
-};
+/** O que a barra, o painel, os cards e os indicadores estão mostrando (o `useDataView`). */
+export type PartListView = Omit<DataViewData<Part>, 'rows' | 'visibleRows'>;
 
 export type PartListModel = {
   data: {
+    /** As que passaram na busca, nos filtros, no card e nos indicadores. */
     parts: Part[];
+    /** O pedaço que vai para a tela: a página dos cards, ou o que a tabela já rolou. */
+    visibleParts: Part[];
+    /** Quantas existem no servidor — pode ser mais do que as que vieram. */
     total: number;
-    summary: PartSummary | null;
-    filter: PartListFilter;
+    /** Quantas vieram (até `MAX_PAGE_SIZE`). */
+    fetched: number;
+    /** Quantas peças há na prateleira, somando as que passaram nos recortes. */
+    shelfUnits: number;
+    view: PartListView;
   };
-  state: {
-    isLoading: boolean;
-    isRefetching: boolean;
-    isEmpty: boolean;
-    isFilteredOut: boolean;
-    isTruncated: boolean;
-    isSummaryLoading: boolean;
-    error: string | null;
-  };
-  actions: {
-    onSearchChange: (search: string) => void;
-    onCategoryChange: (category: PartCategory | '') => void;
-    onConditionChange: (condition: PartCondition | '') => void;
-    onInStockOnlyChange: (inStockOnly: boolean) => void;
-    onOutOfStockOnlyChange: (outOfStockOnly: boolean) => void;
-    onClearFilters: () => void;
-    onRetry: () => void;
-  };
-};
-
-const EMPTY_FILTER: PartListFilter = {
-  search: '',
-  category: '',
-  condition: '',
-  inStockOnly: false,
-  outOfStockOnly: false,
-};
-
-/** Cada campo do filtro conferido sozinho: um campo salvo que não serve volta ao padrão. */
-const FILTER_GUARDS: FieldGuards<PartListFilter> = {
-  search: isText,
-  category: oneOf('', ...PART_CATEGORIES),
-  condition: oneOf('', ...PART_CONDITIONS),
-  inStockOnly: isFlag,
-  outOfStockOnly: isFlag,
+  state: DataViewListState & { error: string | null };
+  actions: DataViewActions & { onRetry: () => void };
 };
 
 export const PARTS_QUERY_KEY = ['parts'] as const;
 
-function scopeOf(filter: PartListFilter) {
-  return {
-    search: filter.search.trim() || undefined,
-    category: filter.category || undefined,
-    condition: filter.condition || undefined,
-    inStockOnly: filter.inStockOnly || undefined,
-    outOfStockOnly: filter.outOfStockOnly || undefined,
-  };
+/**
+ * O endereço que abre o depósito já filtrado: o "Sem estoque" do Painel leva a
+ * `?outOfStockOnly=true` (e `?inStockOnly=true` para o contrário) — viram o card escolhido.
+ */
+export function partCardFromUrl(params: URLSearchParams): string | null {
+  if (params.get('outOfStockOnly') === 'true') return 'out-of-stock';
+  if (params.get('inStockOnly') === 'true') return 'in-stock';
+
+  return null;
+}
+
+/** A categoria e a condição do endereço viram os filtros da abertura. */
+export function partFiltersFromUrl(params: URLSearchParams): Record<string, string> | null {
+  const values = Object.fromEntries(
+    ['category', 'condition'].flatMap((key) => {
+      const value = params.get(key);
+
+      return value ? [[key, value]] : [];
+    }),
+  );
+
+  return Object.keys(values).length > 0 ? values : null;
 }
 
 /**
- * O resumo do depósito.
+ * Estado, consultas e handlers do depósito. ZERO marcação — a view recebe tudo por props e não sabe
+ * de onde o dado veio (CONTRIBUTING §3).
  *
- * Exportado e puro para ter teste próprio: "quantas peças temos" e "quantos tipos de peça
- * temos" são perguntas diferentes, e trocar uma pela outra faria alguém comprar o que já tem.
- */
-export function summarizeParts(parts: readonly Part[]): PartSummary {
-  return {
-    kinds: parts.length,
-    items: parts.reduce((total, part) => total + part.balance, 0),
-    outOfStock: parts.filter((part) => part.balance === 0).length,
-  };
-}
-
-/**
- * O que a lista mostra, depois do filtro de "sem estoque".
- *
- * Este filtro é aplicado AQUI, e não no servidor: a consulta já traz a lista inteira (é dela
- * que sai o resumo do topo), então separar o que está com saldo zero não precisa de outra ida
- * ao servidor. Exportado e puro para ter teste próprio.
- */
-/**
- * Estado, consultas e handlers do depósito. ZERO marcação — a view recebe tudo por props e
- * não sabe de onde o dado veio (CONTRIBUTING §3).
+ * TELA DE DADOS (skill `ui-standards`): o depósito vem inteiro da API (até `MAX_PAGE_SIZE`), e a
+ * busca avançada, a categoria, os filtros do painel, os cards e os indicadores são aplicados aqui,
+ * pelo `useDataView`, com a definição de `part-data-view.util.ts`. As contagens saem da mesma lista
+ * — nenhuma consulta a mais. Quando o depósito passa do teto, o termo mais longo da busca vai
+ * também ao servidor, para achar o que ficou além do corte.
  *
  * Cadastrar peça e movimentar NÃO estão aqui: cada um tem view-model próprio, porque são
  * formulários e formulário morre junto com o diálogo que o abriu.
  */
 export function usePartListModel(): PartListModel {
-  /* O filtro mora numa STORE, e não num `$state`: esta versão do @tanstack/svelte-query
-     recebe as opções como store e é ela quem decide quando refazer a busca. */
-  const filterStore = persistedFilterStore<PartListFilter>({
-    screen: 'infra-parts',
-    defaults: EMPTY_FILTER,
-    parse: fieldParser(EMPTY_FILTER, FILTER_GUARDS),
-    fromUrl: urlParser(EMPTY_FILTER, FILTER_GUARDS),
-  });
-  const filter = mirrorStore(filterStore);
+  /* "Agora" fica parado enquanto a tela está aberta: a peça não muda de card no meio da leitura. */
+  const now = Date.now();
+  /* A busca que vai ao servidor — só quando o depósito chegou cortado. Uma STORE, e não `$state`:
+     esta versão do @tanstack/svelte-query recebe as opções como store. */
+  const serverSearch = writable('');
 
   const list = mirrorStore(
     createQuery(
-      derived(filterStore, (current) => ({
-        queryKey: [...PARTS_QUERY_KEY, 'list', scopeOf(current)],
-        queryFn: () => partsApi.list({ ...scopeOf(current), page: 1, pageSize: MAX_PAGE_SIZE }),
+      derived(serverSearch, (search) => ({
+        queryKey: [...PARTS_QUERY_KEY, 'list', { search }],
+        queryFn: () =>
+          partsApi.list({ search: search || undefined, page: 1, pageSize: MAX_PAGE_SIZE }),
+        /* Trocar a busca do servidor não apaga a lista da tela enquanto a nova não chega. */
+        placeholderData: keepPreviousData,
       })),
     ),
   );
 
-  /* O resumo NÃO recebe o filtro: "quantas peças temos no depósito" é uma pergunta sobre o
-     depósito, não sobre a busca. Ele mudar enquanto a pessoa procura uma peça faria o
-     estoque parecer estar sumindo. */
-  const summary = mirrorStore(
-    createQuery(
-      writable({
-        queryKey: [...PARTS_QUERY_KEY, 'summary'],
-        queryFn: () => partsApi.list({ page: 1, pageSize: MAX_PAGE_SIZE }),
-      }),
-    ),
-  );
+  const items = () => list.current.data?.items ?? [];
+  const dataView = useDataView(items, partDataViewConfig(now), {
+    persist: { screen: 'infra-parts', fromUrl: partFiltersFromUrl },
+    initialCardKey: partCardFromUrl(page.url.searchParams),
+    onChange: (next) =>
+      serverSearch.set(
+        serverSearchOf({
+          search: next.search,
+          isTruncated: (list.current.data?.total ?? 0) > items().length,
+          current: get(serverSearch),
+        }),
+      ),
+  });
 
   return {
     /* `get` em vez de valor: o objeto é montado uma vez e a tela lê dele a cada mudança. */
     get data() {
+      const { rows, visibleRows, ...view } = dataView.data;
+
       return {
-        /* "Sem estoque" é filtrado no SQL, como os outros: a lista e o total vêm do servidor. */
-        parts: list.current.data?.items ?? [],
+        parts: rows,
+        visibleParts: visibleRows,
         total: list.current.data?.total ?? 0,
-        summary: summary.current.data ? summarizeParts(summary.current.data.items) : null,
-        filter: filter.current,
+        fetched: items().length,
+        shelfUnits: shelfUnitsOf(rows),
+        view,
       };
     },
     get state() {
       return {
-        ...buildListState(list.current, filter.current),
-        isSummaryLoading: summary.current.isPending,
+        ...dataViewListStateOf({
+          query: list.current,
+          filteredCount: dataView.data.rows.length,
+          hasFilter: dataView.state.hasFilter,
+        }),
+        error: readError(list.current.error),
       };
     },
     actions: {
-      onSearchChange: (search) => filterStore.update((current) => ({ ...current, search })),
-      onCategoryChange: (category) => filterStore.update((current) => ({ ...current, category })),
-      onConditionChange: (condition) =>
-        filterStore.update((current) => ({ ...current, condition })),
-      /* "Só com estoque" e "sem estoque" são opostos: ligar um desliga o outro. */
-      onInStockOnlyChange: (inStockOnly) =>
-        filterStore.update((current) => ({
-          ...current,
-          inStockOnly,
-          outOfStockOnly: inStockOnly ? false : current.outOfStockOnly,
-        })),
-      onOutOfStockOnlyChange: (outOfStockOnly) =>
-        filterStore.update((current) => ({
-          ...current,
-          outOfStockOnly,
-          inStockOnly: outOfStockOnly ? false : current.inStockOnly,
-        })),
-      onClearFilters: () => filterStore.clear(),
-      onRetry: () => {
-        void list.current.refetch();
-        void summary.current.refetch();
-      },
+      ...dataView.actions,
+      onRetry: () => void list.current.refetch(),
     },
-  };
-}
-
-type PartPage = { items: Part[]; total: number } | undefined;
-
-type ListQueryLike = {
-  isPending: boolean;
-  isSuccess: boolean;
-  isRefetching: boolean;
-  error: unknown;
-  data: PartPage;
-};
-
-function hasAnyFilter(filter: PartListFilter): boolean {
-  if (filter.search.trim() !== '') return true;
-
-  if (filter.inStockOnly || filter.outOfStockOnly) return true;
-
-  return filter.category !== '' || filter.condition !== '';
-}
-
-function buildListState(
-  list: ListQueryLike,
-  filter: PartListFilter,
-): Omit<PartListModel['state'], 'isSummaryLoading'> {
-  const count = list.data?.items.length ?? 0;
-  /* Vazio só é vazio DEPOIS que a consulta terminou. Dizer "nenhuma peça" durante o
-     carregamento faz a pessoa achar que o depósito sumiu — e recarregar. */
-  const isSettledEmpty = list.isSuccess && count === 0;
-  const filtered = hasAnyFilter(filter);
-
-  return {
-    isLoading: list.isPending,
-    isRefetching: list.isRefetching,
-    isEmpty: isSettledEmpty && !filtered,
-    isFilteredOut: isSettledEmpty && filtered,
-    /* Veio menos do que casou: a tela precisa dizer, nunca truncar calada. */
-    isTruncated: (list.data?.total ?? 0) > count,
-    error: readError(list.error),
   };
 }

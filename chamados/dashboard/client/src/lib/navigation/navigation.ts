@@ -100,11 +100,11 @@ export const INFRA_NAV_ITEMS: readonly NavItem[] = [
   navItem('infra', 'tickets', 'Chamados', LifeBuoy),
   /* Chamados e manutenções viram tarefa; a produtividade da Infraestrutura mora aqui. */
   navItem('infra', 'tasks', 'Tarefas', ListChecks),
-  navItem('infra', 'computers', 'Inventário', Boxes),
+  navItem('infra', 'computers', 'Máquinas', Boxes),
   /* Quem usa cada máquina, de que departamento, e o que passou por ela. */
   navItem('infra', 'traceability', 'Rastreabilidade', Network),
   navItem('infra', 'maintenance', 'Manutenção', Wrench),
-  navItem('infra', 'parts', 'Depósito', Package),
+  navItem('infra', 'parts', 'Estoque', Package),
   navItem('infra', 'disposal', 'Descarte', Trash2),
   navItem('infra', 'network', 'Rede', Wifi),
   navItem('infra', 'budget', 'Orçamento', FileText),

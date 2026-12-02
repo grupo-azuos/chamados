@@ -19,9 +19,11 @@
     PART_CATEGORY_LABELS,
     PART_CONDITIONS,
     PART_CONDITION_LABELS,
+    partCategoryLabel,
     partConditionTone,
   } from '@template/shared/domain/part-catalog.util';
 
+  import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
   import { type FormFieldState } from '$lib/types/form-field.type';
 
   export type PartFormField = 'name' | 'category' | 'condition' | 'initialQuantity';
@@ -30,11 +32,19 @@
     data: {
       mode: 'create' | 'edit';
       fields: Record<PartFormField, FormFieldState>;
+      categoryOptions?: AzuosComboboxFieldOption[];
     };
-    state: { isOpen: boolean; isSubmitting?: boolean; error?: string | null };
+    state: {
+      isOpen: boolean;
+      isSubmitting?: boolean;
+      isCreatingCategory?: boolean;
+      error?: string | null;
+      categoryError?: string | null;
+    };
     actions: {
       onChange: (field: PartFormField, value: string) => void;
       onBlur: (field: PartFormField) => void;
+      onCreateCategory?: (name: string) => void;
       onSubmit: () => void;
       onClose: () => void;
     };
@@ -42,7 +52,7 @@
 
   const CATEGORY_OPTIONS = PART_CATEGORIES.map((category) => ({
     value: category,
-    label: PART_CATEGORY_LABELS[category],
+    label: PART_CATEGORY_LABELS[category] ?? category,
   }));
 
   const CONDITION_OPTIONS = PART_CONDITIONS.map((condition) => ({
@@ -62,6 +72,7 @@
     DialogTitle,
   } from '$lib/components/ui/dialog';
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import ComboboxField from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
   import SubmitButton from '$lib/components/azuos-submit-button/azuos-submit-button.svelte';
@@ -71,6 +82,16 @@
 
   const isEdit = $derived(data.mode === 'edit');
   const fields = $derived(data.fields);
+  const categoryOptions = $derived.by(() => {
+    const base =
+      data.categoryOptions && data.categoryOptions.length > 0
+        ? data.categoryOptions
+        : CATEGORY_OPTIONS;
+    const current = fields.category.value;
+    if (!current || base.some((option) => option.value === current)) return base;
+
+    return [...base, { value: current, label: partCategoryLabel(current) }];
+  });
 
   function handleSubmit(event: SubmitEvent): void {
     event.preventDefault();
@@ -115,12 +136,33 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div class="flex flex-col gap-1.5">
           <span class="text-ink-700 text-sm font-medium">Categoria</span>
-          <OptionPicker
-            data={{ value: fields.category.value, options: CATEGORY_OPTIONS }}
-            ui={{ ariaLabel: 'Categoria', fullWidth: true }}
-            state={{ isDisabled: dialogState.isSubmitting }}
-            actions={{ onChange: (value: string) => actions.onChange('category', value) }}
+          <ComboboxField
+            data={{ value: fields.category.value, options: categoryOptions }}
+            ui={{
+              ariaLabel: 'Categoria',
+              placeholder: 'Escolha ou cadastre uma categoria',
+              searchPlaceholder: 'Buscar ou cadastrar categoria…',
+              createLabel: 'Cadastrar',
+              emptyLabel: 'Nenhuma categoria encontrada',
+              className: 'w-full',
+            }}
+            state={{
+              isDisabled: dialogState.isSubmitting || dialogState.isCreatingCategory,
+              isInvalid: Boolean(fields.category.error || dialogState.categoryError),
+            }}
+            actions={{
+              onChange: (value: string) => actions.onChange('category', value),
+              onCreate: actions.onCreateCategory,
+            }}
           />
+          {#if dialogState.isCreatingCategory}
+            <p class="text-muted-foreground text-xs" role="status">Cadastrando categoria…</p>
+          {/if}
+          {#if fields.category.error || dialogState.categoryError}
+            <p class="text-destructive text-xs" role="alert">
+              {fields.category.error ?? dialogState.categoryError}
+            </p>
+          {/if}
         </div>
 
         <div class="flex flex-col gap-1.5">

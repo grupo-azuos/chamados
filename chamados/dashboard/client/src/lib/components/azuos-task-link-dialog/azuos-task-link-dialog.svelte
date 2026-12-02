@@ -15,7 +15,7 @@
     data: {
       kind: TaskLinkKind;
       term: string;
-      options: { id: number; label: string }[];
+      options: { id: number; label: string; hostname?: string; department?: string | null; responsibleName?: string | null; isOnline?: boolean }[];
       selectedIds: number[];
       /** Os tipos do módulo (em Sistema, só chamado). @default todos */
       kinds?: readonly TaskLinkKind[];
@@ -50,12 +50,35 @@
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
+  import ComputersDialog from '$lib/components/azuos-ticket-computers-dialog/azuos-ticket-computers-dialog.svelte';
 
   let { data, state: dialogState, actions }: AzuosTaskLinkDialogProps = $props();
 
   const count = $derived(data.selectedIds.length);
+  let department = $state('');
+  const departments = $derived([...new Set(data.options.map((option) => option.department).filter((value): value is string => Boolean(value)))]
+    .map((value) => ({ value, label: value })));
 </script>
 
+{#if data.kind === 'computer'}
+  <ComputersDialog
+    data={{ computers: data.options.filter((option) => !department || option.department === department).map((option) => ({
+      ...option, hostname: option.hostname ?? '', responsibleName: option.responsibleName ?? null, department: option.department ?? null,
+    })), selectedIds: data.selectedIds, search: data.term, department, departments }}
+    ui={{ title: 'Máquinas da tarefa', description: 'Marque as máquinas que a tarefa envolve e aplique. Nada muda antes de aplicar.' }}
+    state={{ isOpen: dialogState.isOpen, isLoading: dialogState.isSearching, isSaving: dialogState.isSaving, error: dialogState.error, isApplyDisabled: count === 0 }}
+    actions={{ onSearch: actions.onSearch, onDepartmentChange: (value) => (department = value), onToggle: actions.onToggle,
+      onClearSelection: () => data.selectedIds.forEach(actions.onToggle), onApply: actions.onConfirm, onClose: actions.onClose }}
+  >
+    {#snippet beforeFilters()}
+      <SegmentedControl
+        data={{ value: data.kind, options: TASK_LINK_KIND_OPTIONS.filter((option) => !data.kinds || data.kinds.includes(option.value)) }}
+        ui={{ ariaLabel: 'O que vincular' }} state={{ isDisabled: dialogState.isSaving }}
+        actions={{ onChange: (kind) => actions.onKindChange(kind as TaskLinkKind) }}
+      />
+    {/snippet}
+  </ComputersDialog>
+{:else}
 <Dialog
   open={dialogState.isOpen}
   onOpenChange={(open: boolean) => (open || dialogState.isSaving ? undefined : actions.onClose())}
@@ -128,3 +151,4 @@
     </form>
   </DialogContent>
 </Dialog>
+{/if}

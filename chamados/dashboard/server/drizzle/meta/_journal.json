@@ -330,6 +330,69 @@
       "when": 1795799560964,
       "tag": "0046_remaining_table_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796023505500,
+      "tag": "0047_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796023506383,
+      "tag": "0048_notifications_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796025886732,
+      "tag": "0049_notifications_realtime_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796072240440,
+      "tag": "0050_project-status-catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796097400000,
+      "tag": "0051_infra_disposal_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796130000000,
+      "tag": "0052_part_category_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796134000000,
+      "tag": "0053_disposal_reasons_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796168174404,
+      "tag": "0054_many_spacker_dave",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796192248921,
+      "tag": "0055_previous_wendell_vaughn",
+      "breakpoints": true
     }
   ]
 }

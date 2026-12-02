@@ -51,12 +51,23 @@
 </script>
 
 <script lang="ts">
-  import { personPhotoOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
+  import {
+    personDisplayNameOf,
+    personIdByEmail,
+    personPhotoOf,
+  } from '$lib/hooks/use-people-directory/people-directory.svelte';
   import { cn } from '$lib/utils/cn';
 
   let { name, avatarUrl, personId, email, ui }: AzuosPersonAvatarProps = $props();
 
-  const photo = $derived(avatarUrl || personPhotoOf({ id: personId, name, email }));
+  const resolvedEmail = $derived(email ?? (name.includes('@') ? name : null));
+  const resolvedId = $derived(personId ?? personIdByEmail(resolvedEmail));
+  const resolvedName = $derived(
+    personDisplayNameOf({ id: resolvedId, email: resolvedEmail, name }) || name,
+  );
+  const photo = $derived(
+    avatarUrl || personPhotoOf({ id: resolvedId, name: resolvedName, email: resolvedEmail }),
+  );
   const size = $derived(ui?.size ?? 'sm');
   /* A foto que falhou ao carregar. Guardada pelo endereço: trocou de pessoa, tenta a foto nova. */
   let failedPhoto = $state<string | null>(null);
@@ -75,12 +86,12 @@
     ui?.className,
   )}
 >
-  <span data-slot="avatar-fallback" aria-hidden={isPhotoShown || undefined}>{initialsOf(name)}</span>
+  <span data-slot="avatar-fallback" aria-hidden={isPhotoShown || undefined}>{initialsOf(resolvedName)}</span>
   {#if isPhotoShown}
     <img
       data-slot="avatar-image"
       src={photo}
-      alt={name}
+      alt={resolvedName}
       class="absolute inset-0 size-full rounded-full object-cover"
       onerror={() => (failedPhoto = photo)}
     />

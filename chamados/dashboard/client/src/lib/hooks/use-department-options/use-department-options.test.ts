@@ -18,7 +18,7 @@ describe('useDepartmentOptionsModel', () => {
   beforeEach(() => vi.clearAllMocks());
 
   // feliz
-  it('offers the HR departments first and the local ones after a divider', async () => {
+  it('offers only the HR departments, without the fixed local ones', async () => {
     vi.mocked(departmentsApi.catalog).mockResolvedValue({
       rh: ['Contábil', 'Fiscal'],
       rhOptions: [
@@ -35,7 +35,6 @@ describe('useDepartmentOptionsModel', () => {
     expect(model.options).toEqual([
       { value: 'Contábil', label: 'Contábil' },
       { value: 'Fiscal', label: 'Fiscal' },
-      { value: 'ANALYZE', label: 'ANALYZE', separatorBefore: true },
     ]);
     expect(model.isRhAvailable).toBe(true);
     expect(model.officialOptions).toEqual([
@@ -46,7 +45,7 @@ describe('useDepartmentOptionsModel', () => {
   });
 
   // triste
-  it('says HR is unavailable and keeps the local departments to choose from', async () => {
+  it('says HR is unavailable and offers no department instead of the fixed ones', async () => {
     vi.mocked(departmentsApi.catalog).mockResolvedValue({
       rh: [],
       rhOptions: [],
@@ -57,16 +56,17 @@ describe('useDepartmentOptionsModel', () => {
 
     await waitFor(() => expect(model.isRhAvailable).toBe(false));
 
-    expect(model.options.map((option) => option.value)).toEqual(['ANALYZE', 'CERTIFICADO', 'RECEPÇÃO']);
+    expect(model.options).toEqual([]);
     expect(model.officialOptions).toEqual([]);
   });
 
-  it('offers the local departments while the list is still loading', () => {
+  // triste
+  it('offers nothing while the HR list is still loading', () => {
     vi.mocked(departmentsApi.catalog).mockReturnValue(new Promise(() => {}));
     const model = mount();
 
     expect(model.isLoading).toBe(true);
     expect(model.isRhAvailable).toBe(true);
-    expect(model.options.map((option) => option.value)).toEqual(['ANALYZE', 'CERTIFICADO', 'RECEPÇÃO']);
+    expect(model.options).toEqual([]);
   });
 });

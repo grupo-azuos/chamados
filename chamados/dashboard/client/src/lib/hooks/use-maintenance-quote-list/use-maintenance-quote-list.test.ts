@@ -1,6 +1,7 @@
 import { boardDrillSchema, drillParam } from '@template/shared/schemas/board-drill.schema';
 import { type MaintenanceQuote } from '@template/shared/schemas/maintenance-quote.schema';
 import { render, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '$lib/api/http-client';
@@ -23,7 +24,14 @@ vi.mock('$app/state', () => ({
   },
 }));
 
-const DRILL = boardDrillSchema.parse({ source: 'quotes', groupBy: 'status', filterId: null, key: 'pending', label: 'Pendente', title: 'Orçamentos por situação' });
+const DRILL = boardDrillSchema.parse({
+  source: 'quotes',
+  groupBy: 'status',
+  filterId: null,
+  key: 'pending',
+  label: 'Pendente',
+  title: 'Orçamentos por situação',
+});
 
 function openFromBoard() {
   address.search = `?drill=${encodeURIComponent(drillParam(DRILL))}`;
@@ -74,33 +82,41 @@ describe('useMaintenanceQuoteListModel', () => {
     const model = mountModel();
 
     await waitFor(() => expect(model.data.quotes).toHaveLength(2));
-    expect(model.data.total).toBe(2);
     expect(model.data.amountCents).toBe(450000);
   });
 
-  it('asks the API again with every filter together', async () => {
-    const model = mountModel();
-    await waitFor(() => expect(maintenanceQuotesApi.list).toHaveBeenCalled());
-
-    model.actions.onSearchChange('  clima ');
-    model.actions.onStatusChange('pending');
-    model.actions.onKindChange('service');
-
-    await waitFor(() =>
-      expect(maintenanceQuotesApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ search: 'clima', status: 'pending', kind: 'service' }),
-      ),
+  it('filters on screen by the card, the kind and the search, adding up only what is left', async () => {
+    vi.mocked(maintenanceQuotesApi.list).mockResolvedValue(
+      page([quote(), quote({ id: 2, amountCents: 354000, status: 'approved', kind: 'product' })]),
     );
+    const model = mountModel();
+    await waitFor(() => expect(model.data.quotes).toHaveLength(2));
+
+    model.actions.onCardToggle('approved');
+    flushSync();
+    expect(model.data.quotes.map((row) => row.id)).toEqual([2]);
+    expect(model.data.amountCents).toBe(354000);
+
+    model.actions.onClearAll();
+    model.actions.onFeaturedChange('product');
+    flushSync();
+    expect(model.data.quotes.map((row) => row.id)).toEqual([2]);
+    expect(maintenanceQuotesApi.list).toHaveBeenCalledTimes(1);
   });
 
-  it('clears every filter at once', async () => {
+  it('also searches the server when the list came cut', async () => {
+    vi.mocked(maintenanceQuotesApi.list).mockResolvedValue(page([quote()], 300));
     const model = mountModel();
-    model.actions.onStatusChange('approved');
-    await waitFor(() => expect(model.data.filter.status).toBe('approved'));
+    await waitFor(() => expect(model.state.isTruncated).toBe(true));
 
-    model.actions.onClearFilters();
+    model.actions.onSearchChange('ar condicionado');
+    flushSync();
 
-    await waitFor(() => expect(model.data.filter).toEqual({ search: '', status: '', kind: '' }));
+    await waitFor(() =>
+      expect(maintenanceQuotesApi.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'condicionado' }),
+      ),
+    );
   });
 
   /* Excluir é irreversível: primeiro a pergunta, só depois a chamada. */
@@ -145,10 +161,14 @@ describe('useMaintenanceQuoteListModel', () => {
     await waitFor(() => expect(model.state.isEmpty).toBe(true));
     expect(model.state.isFilteredOut).toBe(false);
 
-    model.actions.onStatusChange('rejected');
+    vi.mocked(maintenanceQuotesApi.list).mockResolvedValue(page([quote()]));
+    const filtered = mountModel();
+    await waitFor(() => expect(filtered.data.quotes).toHaveLength(1));
+    filtered.actions.onCardToggle('rejected');
+    flushSync();
 
-    await waitFor(() => expect(model.state.isFilteredOut).toBe(true));
-    expect(model.state.isEmpty).toBe(false);
+    expect(filtered.state.isFilteredOut).toBe(true);
+    expect(filtered.state.isEmpty).toBe(false);
   });
 
   it('says when the list came shorter than what matched', async () => {
@@ -226,7 +246,9 @@ describe('with a board cut', () => {
     const model = mountModel();
 
     await waitFor(() => expect(maintenanceQuotesApi.list).toHaveBeenCalled());
-    expect(vi.mocked(maintenanceQuotesApi.list).mock.calls[0]?.[0]).toMatchObject({ drill: undefined });
+    expect(vi.mocked(maintenanceQuotesApi.list).mock.calls[0]?.[0]).toMatchObject({
+      drill: undefined,
+    });
     expect(model.data.drillBanner).toBeNull();
   });
 });

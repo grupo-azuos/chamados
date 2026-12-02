@@ -124,7 +124,7 @@ const CHECK_MESSAGES: Record<string, string> = {
   inventory_items_category_valid: 'A categoria do produto precisa ser uma das opções da lista.',
   inventory_items_unit_valid: 'A medida do produto precisa ser uma das opções da lista.',
   inventory_items_balance_not_negative:
-    'Não há essa quantidade no depósito. Recarregue a tela para ver o saldo atual.',
+    'Não há essa quantidade no estoque. Recarregue a tela para ver o saldo atual.',
   inventory_movements_type_valid: 'O movimento precisa ser entrada, saída ou descarte.',
   inventory_movements_quantity_positive: 'A quantidade precisa ser pelo menos 1.',
   inventory_movements_reason_matches_type:
@@ -133,8 +133,7 @@ const CHECK_MESSAGES: Record<string, string> = {
   maintenance_quotes_status_valid: 'A situação do orçamento precisa ser uma das opções da lista.',
   maintenance_quotes_amount_not_negative: 'O valor do orçamento não pode ser negativo.',
   computers_disposal_complete:
-    'Um descarte precisa dizer o tipo e o motivo. Recarregue a tela e tente de novo.',
-  computers_disposal_type_valid: 'O tipo do descarte precisa ser defeito ou lixo.',
+    'Um descarte precisa informar o motivo. Recarregue a tela e tente de novo.',
   parts_category_valid: 'A categoria da peça precisa ser uma das da lista.',
   parts_condition_valid: 'A peça precisa ser nova ou usada.',
   parts_balance_not_negative:
@@ -142,11 +141,14 @@ const CHECK_MESSAGES: Record<string, string> = {
   part_movements_type_valid: 'A movimentação precisa ser entrada ou saída.',
   part_movements_quantity_positive: 'A quantidade da movimentação precisa ser pelo menos 1.',
   maintenances_machine_required:
-    'A manutenção precisa dizer em qual equipamento foi feita: escolha uma máquina do inventário ou escreva o nome do equipamento.',
+    'A manutenção precisa dizer em qual equipamento foi feita: escolha uma máquina cadastrada ou escreva o nome do equipamento.',
   computer_transfers_real_move:
     'A máquina já está nesse departamento. Escolha um departamento diferente do atual.',
   computer_transfers_from_valid: 'O departamento de origem precisa ser um dos da lista.',
   computer_transfers_to_valid: 'O departamento de destino precisa ser um dos da lista.',
+  software_project_deliverables_status_valid:
+    'A situação da entrega precisa ser uma das opções da lista.',
+  software_project_deliverables_title_not_blank: 'Informe o título da entrega.',
 };
 
 /** Códigos SQLSTATE. A lista do Postgres é estável há décadas; os nomes vão nos comentários. */

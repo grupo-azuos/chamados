@@ -5,6 +5,7 @@ import { formatTicketProtocol } from '@template/shared/domain/ticket-protocol.ut
 import { createTaskSchema, type Task } from '@template/shared/schemas/task.schema';
 
 import { computersApi } from '$lib/api/computers.api';
+import { computerDepartmentLabel } from '$lib/utils/computer-place.util';
 import { readError } from '$lib/api/http-client';
 import { inventoryItemsApi } from '$lib/api/inventory-items.api';
 import { partsApi } from '$lib/api/parts.api';
@@ -27,7 +28,7 @@ export type TaskFormField =
 
 export type TaskFormStep = { id?: number; label: string };
 export type TaskFormLink = { kind: TaskLinkKind; targetId: number; label: string };
-export type TaskLinkOption = { id: number; label: string };
+export type TaskLinkOption = { id: number; label: string; hostname?: string; department?: string | null; responsibleName?: string | null; isOnline?: boolean };
 
 export type TaskFormModel = {
   data: {
@@ -74,6 +75,10 @@ export async function searchLinkOptions(
     return page.items.map((computer) => ({
       id: computer.id,
       label: computer.displayName ?? computer.name,
+      hostname: computer.name,
+      department: computerDepartmentLabel(computer),
+      responsibleName: computer.responsibleName,
+      isOnline: computer.isOnline,
     }));
   }
   if (kind === 'part') {

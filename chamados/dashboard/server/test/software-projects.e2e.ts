@@ -89,7 +89,7 @@ describe.skipIf(!testDatabaseUrl)('Software projects API (e2e)', () => {
     api()
       .post('/api/v1/software-projects')
       .set(who)
-      .send({ name: 'Chamados', repositoryUrl: 'https://github.com/org/chamados', ...body });
+      .send({ name: 'Chamados', status: 'active', repositoryUrl: 'https://github.com/org/chamados', ...body });
 
   const linkGithub = (userId: string, token: string) =>
     started.db.insert(githubConnections).values({
@@ -143,6 +143,7 @@ describe.skipIf(!testDatabaseUrl)('Software projects API (e2e)', () => {
       'software_schedule_events',
       'software_timeline_events',
       'software_projects',
+      'software_project_statuses',
       'github_connections',
       'tickets',
     );
@@ -159,6 +160,21 @@ describe.skipIf(!testDatabaseUrl)('Software projects API (e2e)', () => {
   });
 
   describe('projects', () => {
+    // feliz
+    it('persists a custom status, reuses its spelling and accepts it on a system', async () => {
+      const first = await api().post('/api/v1/software-projects/statuses').set(asDora())
+        .send({ name: 'Em homologação', createdBy: 'forged' }).expect(201);
+      expect(first.body).toEqual({ value: 'Em homologação', label: 'Em homologação' });
+      const repeated = await api().post('/api/v1/software-projects/statuses').set(asDora())
+        .send({ name: 'em homologação' }).expect(201);
+      expect(repeated.body).toEqual(first.body);
+      const options = await api().get('/api/v1/software-projects/statuses').set(asDora()).expect(200);
+      expect(options.body).toEqual([first.body]);
+      const created = await registerProject({ status: first.body.value }).expect(201);
+      expect(created.body.status).toBe('Em homologação');
+      await api().get(`/api/v1/software-projects/${created.body.id}`).set(asDora()).expect(200)
+        .expect((response) => expect(response.body.status).toBe('Em homologação'));
+    });
     // feliz
     it('registers the system, reading owner and repository from the GitHub link', async () => {
       const created = await registerProject({ description: '  O sistema de chamados.  ' }).expect(
@@ -506,7 +522,7 @@ describe.skipIf(!testDatabaseUrl)('Software projects API (e2e)', () => {
         .send({ name: 'x' })
         .expect(404);
       await api().delete('/api/v1/software-projects/999999').set(asDora()).expect(404);
-      await registerProject({ status: 'inventado' }).expect(400);
+      await registerProject({ status: '  ' }).expect(400);
     });
 
     it('keeps the role per module: readers consult, Infra admins do not enter', async () => {

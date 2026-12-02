@@ -126,4 +126,20 @@ describe('AzuosPersonAvatar', () => {
     );
     expect(screen.getByText('GS')).toBeVisible();
   });
+
+  // feliz
+  it('uses the resolved person name from the directory for initials and alt when only e-mail is passed', () => {
+    setPeopleDirectory([
+      {
+        id: 'gs',
+        name: 'Guilherme Siqueira',
+        email: 'guisiqueiracorretor@gmail.com',
+        avatarUrl: null,
+      },
+    ]);
+
+    render(PersonAvatar, { props: { name: 'guisiqueiracorretor@gmail.com' } });
+
+    expect(screen.getByText('GS')).toBeInTheDocument();
+  });
 });

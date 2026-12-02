@@ -1,13 +1,12 @@
 import { type Part } from '@template/shared/schemas/part.schema';
 import { render, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { page } from '$app/state';
 import { ApiError } from '$lib/api/http-client';
 import Harness from './use-part-list-harness.test.svelte';
-import {
-  summarizeParts,
-  type PartListModel,
-} from './use-part-list.svelte';
+import { partCardFromUrl, partFiltersFromUrl, type PartListModel } from './use-part-list.svelte';
 
 vi.mock('$lib/api/parts.api', () => ({
   partsApi: { list: vi.fn(), movements: vi.fn(), create: vi.fn() },
@@ -30,7 +29,7 @@ function part(over: Partial<Part> = {}): Part {
   };
 }
 
-function page(items: Part[], total = items.length) {
+function listOf(items: Part[], total = items.length) {
   return { items, total, page: 1, pageSize: 200 };
 }
 
@@ -48,156 +47,123 @@ async function mountLoadedModel(): Promise<PartListModel> {
   return model;
 }
 
-describe('summarizeParts', () => {
-  // feliz
-  /* "Quantas peças temos" e "quantos tipos de peça temos" são perguntas diferentes, e
-     trocar uma pela outra faria alguém comprar o que já tem. */
-  it('counts the kinds and the items separately', () => {
-    const summary = summarizeParts([part({ balance: 3 }), part({ id: 2, balance: 2 })]);
+const PARTS = [
+  part(),
+  part({ id: 2, name: 'Memória DDR4', category: 'memory', balance: 0, condition: 'used' }),
+];
 
-    expect(summary.kinds).toBe(2);
-    expect(summary.items).toBe(5);
-  });
-
-  it('counts the parts whose shelf is empty', () => {
-    const summary = summarizeParts([part({ balance: 0 }), part({ id: 2, balance: 4 })]);
-
-    expect(summary.outOfStock).toBe(1);
-  });
-
-  // triste
-  it('counts an empty storeroom as zero, not as missing', () => {
-    expect(summarizeParts([])).toEqual({ kinds: 0, items: 0, outOfStock: 0 });
-  });
+beforeEach(() => {
+  vi.mocked(partsApi.list).mockReset().mockResolvedValue(listOf(PARTS));
+  window.localStorage.clear();
+  page.url = new URL('http://localhost:5173/infra/parts');
 });
 
 describe('usePartListModel', () => {
-  beforeEach(() => {
-    vi.mocked(partsApi.list).mockResolvedValue(page([part()]));
+  // feliz
+  it('brings the whole storeroom once and counts each card from it', async () => {
+    const model = await mountLoadedModel();
+
+    expect(partsApi.list).toHaveBeenCalledTimes(1);
+    expect(partsApi.list).toHaveBeenCalledWith({ search: undefined, page: 1, pageSize: 200 });
+    expect(model.data.parts).toHaveLength(2);
+    expect(model.data.view.cardCounts['in-stock']).toBe(1);
+    expect(model.data.view.cardCounts['out-of-stock']).toBe(1);
+    expect(model.data.shelfUnits).toBe(3);
   });
 
   // feliz
-  it('brings the storeroom translated into the contract', async () => {
+  it('filters on screen by the card, the category and the search, without asking the API again', async () => {
     const model = await mountLoadedModel();
 
+    model.actions.onCardToggle('out-of-stock');
+    flushSync();
+    expect(model.data.parts.map((item) => item.id)).toEqual([2]);
+
+    model.actions.onCardToggle('out-of-stock');
+    model.actions.onFeaturedChange('ssd');
+    flushSync();
+    expect(model.data.parts.map((item) => item.id)).toEqual([1]);
+
+    model.actions.onSearchChange('kingston');
+    flushSync();
     expect(model.data.parts).toHaveLength(1);
-    expect(model.data.parts[0]?.balance).toBe(3);
-  });
-
-  it('asks the API again when the category filter changes', async () => {
-    const model = await mountLoadedModel();
-
-    model.actions.onCategoryChange('memory');
-
-    await waitFor(() =>
-      expect(partsApi.list).toHaveBeenCalledWith(expect.objectContaining({ category: 'memory' })),
-    );
+    expect(partsApi.list).toHaveBeenCalledTimes(1);
   });
 
   // feliz
-  /* "Sem estoque" é filtrado no SQL: a tela pede ao servidor, não corta o que veio. */
-  it('asks the server for the empty shelves when the out-of-stock filter is on', async () => {
+  it('opens with the card the Panel asked for in the address', async () => {
+    page.url = new URL('http://localhost:5173/infra/parts?outOfStockOnly=true');
     const model = await mountLoadedModel();
 
-    model.actions.onOutOfStockOnlyChange(true);
+    expect(model.data.view.cardKey).toBe('out-of-stock');
+    expect(model.data.parts.map((item) => item.id)).toEqual([2]);
+  });
+
+  // feliz
+  it('also searches the server when the storeroom came cut', async () => {
+    vi.mocked(partsApi.list).mockResolvedValue(listOf(PARTS, 500));
+    const model = await mountLoadedModel();
+    expect(model.state.isTruncated).toBe(true);
+
+    model.actions.onSearchChange('ssd kingston');
+    flushSync();
 
     await waitFor(() =>
-      expect(partsApi.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({ outOfStockOnly: true, inStockOnly: undefined }),
-      ),
+      expect(partsApi.list).toHaveBeenLastCalledWith({
+        search: 'kingston',
+        page: 1,
+        pageSize: 200,
+      }),
     );
   });
 
   // triste
-  it('does not ask for the empty shelves while the filter is off', async () => {
-    await mountLoadedModel();
-
-    expect(partsApi.list).toHaveBeenCalledWith(
-      expect.objectContaining({ outOfStockOnly: undefined }),
-    );
-  });
-
-  /* O filtro de estoque só entra na consulta quando alguém pede: a pergunta padrão da tela
-     é "o que existe cadastrado", e não "o que dá para pegar agora". */
-  it('only asks for what is in stock when the filter is turned on', async () => {
-    const model = await mountLoadedModel();
-
-    expect(partsApi.list).toHaveBeenCalledWith(
-      expect.objectContaining({ inStockOnly: undefined }),
-    );
-
-    model.actions.onInStockOnlyChange(true);
-
-    await waitFor(() =>
-      expect(partsApi.list).toHaveBeenCalledWith(expect.objectContaining({ inStockOnly: true })),
-    );
-  });
-
-  // triste
-  it('hands the screen the reason the storeroom did not load', async () => {
-    vi.mocked(partsApi.list).mockRejectedValue(new ApiError(500, 'O servidor tropeçou.'));
-
+  it('hands the screen the reason the storeroom did not load, and asks again on retry', async () => {
+    vi.mocked(partsApi.list).mockRejectedValue(new ApiError(503, 'Banco fora do ar.'));
     const model = mountModel();
 
-    await waitFor(() => expect(model.state.error).toBe('O servidor tropeçou.'));
+    await waitFor(() => expect(model.state.error).toBe('Banco fora do ar.'));
+    model.actions.onRetry();
+    await waitFor(() => expect(partsApi.list).toHaveBeenCalledTimes(2));
   });
 
+  // triste
   it('separates an empty storeroom from a filter that hid everything', async () => {
-    vi.mocked(partsApi.list).mockResolvedValue(page([]));
+    vi.mocked(partsApi.list).mockResolvedValue(listOf([]));
+    const empty = await mountLoadedModel();
+    expect(empty.state.isEmpty).toBe(true);
 
-    const model = await mountLoadedModel();
-    expect(model.state.isEmpty).toBe(true);
-
-    model.actions.onSearchChange('placa de vídeo');
-
-    await waitFor(() => expect(model.state.isFilteredOut).toBe(true));
-    expect(model.state.isEmpty).toBe(false);
+    vi.mocked(partsApi.list).mockResolvedValue(listOf(PARTS));
+    const filtered = await mountLoadedModel();
+    filtered.actions.onSearchChange('impressora');
+    flushSync();
+    expect(filtered.state.isEmpty).toBe(false);
+    expect(filtered.state.isFilteredOut).toBe(true);
   });
 
-  /* Vazio só é vazio DEPOIS que a consulta terminou. */
+  // triste
   it('does not call the storeroom empty while it is still loading', () => {
+    vi.mocked(partsApi.list).mockReturnValue(new Promise(() => {}));
     const model = mountModel();
 
     expect(model.state.isLoading).toBe(true);
     expect(model.state.isEmpty).toBe(false);
   });
-
-  it('says the list was cut when more parts matched than came back', async () => {
-    vi.mocked(partsApi.list).mockResolvedValue(page([part()], 240));
-
-    const model = await mountLoadedModel();
-
-    expect(model.state.isTruncated).toBe(true);
-  });
 });
 
-describe('usePartListModel — condition, clearing and the two stock filters', () => {
+describe('the address of the storeroom', () => {
   // feliz
-  it('filters by condition, turns one stock filter off when the other goes on, and clears everything', async () => {
-    const model = await mountLoadedModel();
-
-    model.actions.onConditionChange('used');
-    await waitFor(() => expect(model.data.filter.condition).toBe('used'));
-    model.actions.onOutOfStockOnlyChange(true);
-    await waitFor(() => expect(model.data.filter.outOfStockOnly).toBe(true));
-    model.actions.onInStockOnlyChange(true);
-    await waitFor(() => expect(model.data.filter.inStockOnly).toBe(true));
-    expect(model.data.filter.outOfStockOnly).toBe(false);
-    model.actions.onOutOfStockOnlyChange(true);
-    await waitFor(() => expect(model.data.filter.inStockOnly).toBe(false));
-
-    model.actions.onClearFilters();
-    await waitFor(() => expect(model.data.filter.condition).toBe(''));
-    expect(model.data.filter.outOfStockOnly).toBe(false);
+  it('turns the stock flags into the card and the category into the filter', () => {
+    expect(partCardFromUrl(new URLSearchParams('inStockOnly=true'))).toBe('in-stock');
+    expect(partFiltersFromUrl(new URLSearchParams('category=ssd&condition=used'))).toEqual({
+      category: 'ssd',
+      condition: 'used',
+    });
   });
 
-  // feliz
-  it('asks the server for the list and the summary again on retry', async () => {
-    const model = await mountLoadedModel();
-    vi.mocked(partsApi.list).mockClear();
-
-    model.actions.onRetry();
-
-    await waitFor(() => expect(partsApi.list).toHaveBeenCalled());
+  // triste
+  it('opens clean without anything in the address', () => {
+    expect(partCardFromUrl(new URLSearchParams(''))).toBeNull();
+    expect(partFiltersFromUrl(new URLSearchParams('page=2'))).toBeNull();
   });
 });

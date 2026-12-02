@@ -6,7 +6,15 @@
 
   import { type TicketDashboard } from '$lib/api/tickets.api';
   import TicketKanbanBoard from '$lib/components/azuos-ticket-kanban-board/azuos-ticket-kanban-board.svelte';
-  import TicketListView, { type TicketListFilter } from './azuos-ticket-list-view.svelte';
+  import { fn } from 'storybook/test';
+
+  import TicketListView from './azuos-ticket-list-view.svelte';
+  import {
+    dataViewActionsOf,
+    dataViewPagingOf,
+    dataViewStateOf,
+    SETTLED_DATA_VIEW,
+  } from '$lib/utils/data-view.fixture.test-support';
 
   function ticket(over: Partial<Ticket> = {}): Ticket {
     return {
@@ -90,34 +98,25 @@
     ],
   };
 
-  const emptyFilter: TicketListFilter = {
-    search: '',
-    status: '',
-    priority: '',
-    department: '',
-    problemType: '',
+  const view = dataViewStateOf({
+    paging: dataViewPagingOf('card', tickets.length),
+    indicatorCounts: { unassigned: 2, high: 1, recent: 3, cancelled: 0 },
+  });
+  const data = {
+    area: 'infra' as const,
+    tickets,
+    visibleTickets: tickets,
+    total: tickets.length,
+    fetched: tickets.length,
+    dashboard,
+    departmentOptions: [],
+    assigneeOptions: [],
+    projectOptions: [],
+    queueView: 'list' as const,
+    view,
   };
-
-  const actions = {
-    onSearchChange: () => {},
-    onStatusChange: () => {},
-    onPriorityChange: () => {},
-    onDepartmentChange: () => {},
-    onProblemTypeChange: () => {},
-    onClearFilters: () => {},
-    onRetry: () => {},
-    onAnswer: () => {},
-    onExportReport: () => {},
-    onPageChange: () => {},
-  };
-
-  const settled = {
-    isLoading: false,
-    isEmpty: false,
-    isFilteredOut: false,
-    isTruncated: false,
-    error: null,
-  };
+  const none = { ...data, tickets: [], visibleTickets: [], total: 0, fetched: 0 };
+  const actions = { ...dataViewActionsOf(fn), onRetry: fn(), onAnswer: fn(), onExportReport: fn() };
 
   /* O quadro como a fila o entrega: cada chamado na coluna do estágio dele. */
   const boardColumns = TICKET_KANBAN_COLUMNS.map((column) => ({
@@ -138,21 +137,17 @@
   });
 </script>
 
-<Story
-  name="Default"
-  args={{
-    data: { area: 'infra', tickets, total: tickets.length, dashboard, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- O padrão: os números da área, os selos, a barra e os chamados em cards. -->
+<Story name="Default" args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- O MODO QUADRO: os mesmos números, gráficos e filtros, e no lugar da tabela o quadro por
-     etapas — sem páginas. A troca ao lado dos filtros marca "Ver em quadro". -->
+<!-- A lista: a tabela que rola, com a linha inteira abrindo a ficha. -->
+<Story name="Table" args={{ data: { ...data, view: { ...view, paging: dataViewPagingOf('table', tickets.length) } }, state: SETTLED_DATA_VIEW, actions }} />
+
+<!-- O MODO QUADRO: os mesmos números e filtros, e no lugar da lista o quadro por etapas. -->
 <Story name="KanbanView" asChild>
   <TicketListView
-    data={{ area: 'sistema', tickets, total: tickets.length, dashboard, filter: emptyFilter, view: 'kanban' }}
-    state={settled}
+    data={{ ...data, area: 'sistema', queueView: 'kanban' }}
+    state={SETTLED_DATA_VIEW}
     actions={{ ...actions, onViewChange: () => {} }}
   >
     {#snippet board()}
@@ -161,161 +156,27 @@
   </TicketListView>
 </Story>
 
-<!-- A fila de SISTEMA filtrada por um sistema: o filtro que era do antigo Kanban de Sistema. -->
+<!-- A fila de SISTEMA: o filtro "Sistema" aparece no painel. -->
 <Story
-  name="SystemQueueBySystem"
-  args={{
-    data: {
-      area: 'sistema',
-      tickets,
-      total: tickets.length,
-      dashboard,
-      filter: { ...emptyFilter, projectId: '7' },
-      projectOptions: [
-        { value: '7', label: 'Portal do cliente' },
-        { value: '8', label: 'ERP' },
-      ],
-    },
-    state: settled,
-    actions,
-  }}
+  name="SystemQueue"
+  args={{ data: { ...data, area: 'sistema', projectOptions: [{ value: '7', label: 'Portal do cliente' }] }, state: SETTLED_DATA_VIEW, actions }}
 />
 
-<!-- A fila de MANUTENÇÃO: a mesma tela, com o filtro de tipo de problema mais curto — só os
-     tipos da área (ar-condicionado, mobiliário, iluminação…). -->
+<Story name="Celular" globals={{ viewport: { value: 'celular' } }} args={{ data, state: SETTLED_DATA_VIEW, actions }} />
+
+<Story name="Loading" args={{ data: { ...none, dashboard: null }, state: { ...SETTLED_DATA_VIEW, isLoading: true, isDashboardLoading: true }, actions }} />
+
+<Story name="Empty" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isEmpty: true }, actions }} />
+
+<!-- Um card escolhido e um selo marcado. -->
 <Story
-  name="MaintenanceQueue"
-  args={{
-    data: { area: 'manutencao', tickets, total: tickets.length, dashboard, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
+  name="Filtered"
+  args={{ data: { ...data, view: { ...view, cardKey: 'open', indicatorKeys: ['unassigned'] } }, state: { ...SETTLED_DATA_VIEW, hasFilter: true }, actions }}
 />
 
-<!-- A MESMA tela em 400px: a tabela sai de cena e entra o cartão empilhado (skill `ui-standards`). -->
-<Story
-  name="Celular"
-  globals={{ viewport: { value: 'celular' } }}
-  args={{
-    data: { area: 'infra', tickets, total: tickets.length, dashboard, filter: emptyFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="FilteredOut" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isFilteredOut: true, hasFilter: true }, actions }} />
 
-<Story
-  name="Loading"
-  args={{
-    data: { area: 'infra', tickets: [], total: 0, dashboard: null, filter: emptyFilter },
-    state: { ...settled, isLoading: true, isDashboardLoading: true },
-    actions,
-  }}
-/>
+<Story name="Error" args={{ data: none, state: { ...SETTLED_DATA_VIEW, error: 'Banco fora do ar.' }, actions }} />
 
-<!-- Nenhum chamado ainda: nada de errado, só ninguém pediu nada. -->
-<Story
-  name="Empty"
-  args={{
-    data: {
-      area: 'infra',
-      tickets: [],
-      total: 0,
-      dashboard: { ...dashboard, total: 0, open: 0, inProgress: 0, resolved: 0, cancelled: 0, averageResolutionHours: null, byProblemType: [], byDepartment: [] },
-      filter: emptyFilter,
-    },
-    state: { ...settled, isEmpty: true },
-    actions,
-  }}
-/>
-
-<!-- Existem chamados, mas o filtro escondeu todos: o próximo passo é limpar o filtro. -->
-<!-- Filtro por responsável ligado: a etiqueta diz quem, e o campo mostra a foto. -->
-<Story
-  name="FilteredByAssignee"
-  args={{
-    data: {
-      area: 'infra',
-      tickets,
-      total: tickets.length,
-      dashboard,
-      filter: { ...emptyFilter, assigneeId: 'u-ana' },
-      assigneeOptions: [
-        { value: 'none', label: '(Sem responsável)' },
-        { value: 'u-ana', label: 'Ana Lima', avatar: { name: 'Ana Lima', url: null }, separatorBefore: true },
-        { value: 'u-bia', label: 'Bia Costa', avatar: { name: 'Bia Costa', url: null } },
-      ],
-    },
-    state: settled,
-    actions,
-  }}
-/>
-
-<Story
-  name="FilteredOut"
-  args={{
-    data: {
-      area: 'infra',
-      tickets: [],
-      total: 0,
-      dashboard,
-      filter: { ...emptyFilter, status: 'resolved', department: 'rh' },
-    },
-    state: { ...settled, isFilteredOut: true },
-    actions,
-  }}
-/>
-
-<Story
-  name="Error"
-  args={{
-    data: { area: 'infra', tickets: [], total: 0, dashboard: null, filter: emptyFilter },
-    state: { ...settled, error: 'Não consegui falar com o servidor.' },
-    actions,
-  }}
-/>
-
-<!-- Truncar calado é mentir sobre o tamanho da fila. -->
-<Story
-  name="Truncated"
-  args={{
-    data: { area: 'infra', tickets, total: 240, dashboard, filter: emptyFilter },
-    state: { ...settled, isTruncated: true },
-    actions,
-  }}
-/>
-
-<!-- O Excel está sendo gerado: só o botão dele gira, os outros ficam desabilitados. -->
-<Story
-  name="ExportingReport"
-  args={{
-    data: { area: 'infra', tickets, total: tickets.length, dashboard, filter: emptyFilter },
-    state: { ...settled, exportingFormat: 'xlsx' },
-    actions,
-  }}
-/>
-
-<!-- O relatório falhou: a fila continua normal, só o aviso aparece acima dela. -->
-<Story
-  name="ExportError"
-  args={{
-    data: { area: 'infra', tickets, total: tickets.length, dashboard, filter: emptyFilter },
-    state: { ...settled, exportError: 'Não consegui gerar o relatório.' },
-    actions,
-  }}
-/>
-
-<!-- Caso limite: nada resolvido ainda, então o tempo médio não existe — e não é zero. -->
-<Story
-  name="NothingResolvedYet"
-  args={{
-    data: {
-      area: 'infra',
-      tickets: [ticket()],
-      total: 1,
-      dashboard: { ...dashboard, total: 1, open: 1, inProgress: 0, resolved: 0, cancelled: 0, averageResolutionHours: null },
-      filter: emptyFilter,
-    },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- Caso limite: a fila passou do teto — a tela avisa. -->
+<Story name="Truncated" args={{ data: { ...data, total: 900 }, state: { ...SETTLED_DATA_VIEW, isTruncated: true }, actions }} />

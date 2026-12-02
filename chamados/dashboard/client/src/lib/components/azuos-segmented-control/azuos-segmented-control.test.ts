@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -66,5 +66,55 @@ describe('AzuosSegmentedControl — the prominent variant', () => {
     const group = screen.getByRole('group', { name: 'Situação' });
     expect(group).toHaveClass('bg-transparent');
     expect(screen.getByRole('button', { name: 'Abertos' })).toHaveClass('control-lg');
+  });
+});
+
+describe('AzuosSegmentedControl — muitas opções', () => {
+  const many = [
+    { value: 'preventive', label: 'Preventiva' },
+    { value: 'corrective', label: 'Corretiva' },
+    { value: 'part_replacement', label: 'Troca de peça' },
+    { value: 'reinstall', label: 'Reinstalação' },
+    { value: 'cleaning', label: 'Limpeza' },
+    { value: 'other', label: 'Outro' },
+  ];
+
+  // feliz
+  /* Numa linha só: o que não cabe rola por dentro, e a seta da ponta diz que há mais. */
+  it('keeps one line, scrolls inside and shows the arrow on the side with hidden options', async () => {
+    render(SegmentedControl, {
+      props: { data: { value: 'preventive', options: many }, ui: { ariaLabel: 'Tipo' }, actions: { onChange: vi.fn() } },
+    });
+    const group = screen.getByRole('group', { name: 'Tipo' });
+    expect(group).toHaveClass('flex-nowrap');
+    expect(group).toHaveClass('overflow-x-auto');
+    expect(group).not.toHaveClass('flex-wrap');
+
+    Object.defineProperty(group, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(group, 'scrollWidth', { configurable: true, value: 640 });
+    await fireEvent.scroll(group);
+
+    const next = screen.getByRole('button', { name: 'Ver as opções da direita' });
+    expect(next).toHaveAttribute('tabindex', '-1');
+    expect(screen.queryByRole('button', { name: 'Ver as opções da esquerda' })).toBeNull();
+    await userEvent.click(next);
+    await fireEvent.scroll(group);
+
+    expect(group.scrollLeft).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Ver as opções da esquerda' })).toBeInTheDocument();
+  });
+
+  // triste
+  /* Tudo cabendo, nenhuma seta; na variante de destaque, nunca. */
+  it('shows no arrow when the options fit, nor in the prominent variant', async () => {
+    render(SegmentedControl, {
+      props: { data: { value: 'open', options }, ui: { ariaLabel: 'Recorte' }, actions: { onChange: vi.fn() } },
+    });
+    const group = screen.getByRole('group', { name: 'Recorte' });
+    Object.defineProperty(group, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(group, 'scrollWidth', { configurable: true, value: 300 });
+    await fireEvent.scroll(group);
+
+    expect(screen.queryByRole('button', { name: /Ver as opções/ })).toBeNull();
   });
 });

@@ -58,7 +58,7 @@ export class TicketComputersRepository {
 
     const rows = await runQuery(
       this.db.select({ id: computers.id }).from(computers).where(inArray(computers.id, [...ids])),
-      'conferir as máquinas do inventário',
+      'conferir as máquinas cadastradas',
     );
 
     return rows.map((row) => row.id);

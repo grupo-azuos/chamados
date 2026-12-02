@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -52,5 +53,30 @@ describe('AzuosSupportNavbar', () => {
 
     expect(screen.queryByRole('link', { name: /meu perfil/i })).toBeNull();
     expect(screen.getByRole('button', { name: 'Sair' })).toBeTruthy();
+  });
+});
+
+describe('AzuosSupportNavbar — the bell', () => {
+  // feliz
+  it('draws the bell it was given, before the theme', () => {
+    const bell = createRawSnippet(() => ({ render: () => '<button type="button">sino</button>' }));
+    render(AzuosSupportNavbar, {
+      data: { activeHref: '/support', person, theme: 'light' },
+      ui: { notifications: bell },
+      actions: { onToggleTheme: vi.fn(), onSignOut: vi.fn() },
+    });
+
+    const theme = screen.getByRole('button', { name: 'Usar tema escuro' });
+    expect(
+      screen.getByRole('button', { name: 'sino' }).compareDocumentPosition(theme) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  // triste
+  it('draws no bell when none was given', () => {
+    renderNavbar();
+
+    expect(screen.queryByRole('button', { name: 'sino' })).toBeNull();
   });
 });

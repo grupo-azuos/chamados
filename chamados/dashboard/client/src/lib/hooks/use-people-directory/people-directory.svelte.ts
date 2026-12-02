@@ -24,11 +24,15 @@ const state = $state<{
   byEmail: Record<string, string>;
   byName: Record<string, string>;
   nameById: Record<string, string>;
+  nameByEmail: Record<string, string>;
+  idByEmail: Record<string, string>;
 }>({
   byId: {},
   byEmail: {},
   byName: {},
   nameById: {},
+  nameByEmail: {},
+  idByEmail: {},
 });
 
 /** O nome comparável: sem acento, sem diferença de maiúscula e com um espaço só. */
@@ -41,27 +45,79 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+function emailOf(person: { email?: string | null; name?: string | null }): string | null {
+  if (person.email) return person.email;
+  return person.name?.includes('@') ? person.name : null;
+}
+
 export function setPeopleDirectory(people: readonly DirectoryPerson[]): void {
   const byId: Record<string, string> = {};
   const byEmail: Record<string, string> = {};
   const byName: Record<string, string> = {};
   const nameById: Record<string, string> = {};
+  const nameByEmail: Record<string, string> = {};
+  const idByEmail: Record<string, string> = {};
+
   for (const person of people) {
     nameById[person.id] = person.name;
+    const normalizedEmail = person.email ? normalizeEmail(person.email) : null;
+    if (normalizedEmail) {
+      nameByEmail[normalizedEmail] = person.name;
+      idByEmail[normalizedEmail] = person.id;
+    }
     if (!person.avatarUrl) continue;
     byId[person.id] = person.avatarUrl;
     byName[normalizePersonName(person.name)] = person.avatarUrl;
-    if (person.email) byEmail[normalizeEmail(person.email)] = person.avatarUrl;
+    if (normalizedEmail) byEmail[normalizedEmail] = person.avatarUrl;
   }
+
   state.byId = byId;
   state.byEmail = byEmail;
   state.byName = byName;
   state.nameById = nameById;
+  state.nameByEmail = nameByEmail;
+  state.idByEmail = idByEmail;
 }
 
 /** O nome de hoje da pessoa, pelo id — para o registro que guardou o id e não o nome. */
 export function personNameOf(id: string | null | undefined): string | null {
   return id ? (state.nameById[id] ?? null) : null;
+}
+
+/** O id da pessoa pelo e-mail — para o registro de auditoria que só guardou o login. */
+export function personIdByEmail(email: string | null | undefined): string | null {
+  return email ? (state.idByEmail[normalizeEmail(email)] ?? null) : null;
+}
+
+/**
+ * O nome legível da pessoa: resolve pelo id ou pelo e-mail no diretório; fora dele, devolve
+ * o texto gravado no registro (nunca deixa o campo em branco).
+ */
+export function personDisplayNameOf(person: {
+  id?: string | null;
+  email?: string | null;
+  name?: string | null;
+}): string {
+  const byId = person.id ? state.nameById[person.id] : undefined;
+  if (byId) return byId;
+
+  const email = emailOf(person);
+  const byEmail = email ? state.nameByEmail[normalizeEmail(email)] : undefined;
+  if (byEmail) return byEmail;
+
+  return person.name?.trim() || person.email?.trim() || '';
+}
+
+function photoByEmail(email: string): string | null {
+  const normalized = normalizeEmail(email);
+  const direct = state.byEmail[normalized];
+  if (direct) return direct;
+
+  const resolvedId = state.idByEmail[normalized];
+  if (resolvedId && state.byId[resolvedId]) return state.byId[resolvedId];
+
+  const resolvedName = state.nameByEmail[normalized];
+  return resolvedName ? (state.byName[normalizePersonName(resolvedName)] ?? null) : null;
 }
 
 /**
@@ -75,10 +131,10 @@ export function personPhotoOf(person: {
 }): string | null {
   const byId = person.id ? state.byId[person.id] : undefined;
   if (byId) return byId;
-  const email = person.email ?? (person.name?.includes('@') ? person.name : null);
-  const byEmail = email ? state.byEmail[normalizeEmail(email)] : undefined;
-  if (byEmail) return byEmail;
-  if (!person.name) return null;
 
-  return state.byName[normalizePersonName(person.name)] ?? null;
+  const email = emailOf(person);
+  const fromEmail = email ? photoByEmail(email) : null;
+  if (fromEmail) return fromEmail;
+
+  return person.name ? (state.byName[normalizePersonName(person.name)] ?? null) : null;
 }
