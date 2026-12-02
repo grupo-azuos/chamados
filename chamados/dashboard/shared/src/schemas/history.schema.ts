@@ -32,7 +32,7 @@ export const HISTORY_TARGET_LABELS: Record<string, string> = {
   'software-schedule': 'Cronograma',
   'software-timeline': 'Linha do tempo de sistema',
   github: 'GitHub',
-  'inventory-items': 'Produto de Máquinas',
+  'inventory-items': 'Produto do inventário',
   'maintenance-quotes': 'Orçamento de manutenção',
   roles: 'Acesso por módulo',
   departments: 'Departamento',
