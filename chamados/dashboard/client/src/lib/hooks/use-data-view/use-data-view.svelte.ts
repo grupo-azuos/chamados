@@ -46,10 +46,10 @@ import {
  * página e limpa a página salva: na página 5 de um recorte que agora tem duas, a lista pareceria
  * vazia.
  *
- * LEMBRAR OS FILTROS (`options.persist`): o valor de cada filtro (o em destaque e os do painel) é
- * guardado por pessoa (`persistedFilterStore`) e volta no F5, como as telas já faziam. O endereço
- * (`fromUrl`, ex.: o card do Painel que traz `?status=open`) ganha do guardado. A busca, o card e
- * os selos não se guardam: são recortes do momento.
+ * LEMBRAR OS FILTROS (`options.persist`): o valor de cada filtro (o em destaque, os do painel, o
+ * card escolhido e os indicadores marcados) é guardado por pessoa (`persistedFilterStore`) e volta
+ * no F5 e ao retornar de um item. O endereço (`fromUrl` e `initialCardKey`, ex.: o card do Painel
+ * que traz `?status=open`) ganha do guardado. Só a busca textual não se guarda: é recorte do momento.
  */
 
 /** Um recorte sim/não: o card principal ou o indicador. */
@@ -168,13 +168,13 @@ export function useDataView<TRow>(
   options: DataViewOptions = {},
 ): DataViewModel<TRow> {
   const saved = savedValuesStore(options);
-  const opened = saved ? withSavedValues(config, get(saved)) : config;
+  const savedValues = saved ? get(saved) : null;
+  const opened = savedValues ? withSavedValues(config, savedValues) : config;
 
   let view = $state<DataViewState>({
     ...initialStateOf(opened),
-    cardKey: config.cards.some((card) => card.key === options.initialCardKey)
-      ? (options.initialCardKey ?? null)
-      : null,
+    cardKey: resolveInitialCardKey(config, savedValues, options.initialCardKey),
+    indicatorKeys: resolveInitialIndicatorKeys(config, savedValues, options.initialCardKey),
   });
   let requestedPage = $state(loadCardPage(currentUserId(), cardPageScreenKeyOf(options)));
   let visibleCount = $state(DATA_VIEW_SCROLL_STEP);
@@ -234,13 +234,23 @@ export function useDataView<TRow>(
         update((current) => ({ ...current, panel: panelValuesOf(config, 'default') }));
         save(panelValuesOf(config, 'default'));
       },
-      onCardToggle: (key) =>
-        update((current) => ({ ...current, cardKey: current.cardKey === key ? null : key })),
-      onIndicatorToggle: (key) =>
-        update((current) => ({ ...current, indicatorKeys: toggled(current.indicatorKeys, key) })),
+      onCardToggle: (key) => {
+        const nextCardKey = view.cardKey === key ? null : key;
+        update((current) => ({ ...current, cardKey: nextCardKey }));
+        save({ [SAVED_CARD_KEY]: nextCardKey ?? '' });
+      },
+      onIndicatorToggle: (key) => {
+        const nextIndicatorKeys = toggled(view.indicatorKeys, key);
+        update((current) => ({ ...current, indicatorKeys: nextIndicatorKeys }));
+        save({ [SAVED_INDICATOR_KEYS]: JSON.stringify(nextIndicatorKeys) });
+      },
       onClearAll: () => {
         update(() => clearedStateOf(config));
-        save(defaultValuesOf(config));
+        save({
+          ...defaultValuesOf(config),
+          [SAVED_CARD_KEY]: '',
+          [SAVED_INDICATOR_KEYS]: '',
+        });
       },
       onPageChange: (page) => {
         /* Preso entre a primeira e a última: um botão não leva a uma página que não existe. */
@@ -268,6 +278,50 @@ function currentUserId(): string | undefined {
   const data = currentPage.data as { user?: { id?: string } } | undefined;
 
   return data?.user?.id;
+}
+
+/** Chaves reservadas para guardar o card e os indicadores junto dos demais filtros da tela. */
+export const SAVED_CARD_KEY = '__cardKey';
+export const SAVED_INDICATOR_KEYS = '__indicatorKeys';
+
+function resolveInitialCardKey<TRow>(
+  config: DataViewConfig<TRow>,
+  saved: SavedDataViewValues | null,
+  initialCardKey: string | null | undefined,
+): string | null {
+  const hasCard = (key: string) => config.cards.some((card) => card.key === key);
+  if (initialCardKey && hasCard(initialCardKey)) return initialCardKey;
+  const stored = saved?.[SAVED_CARD_KEY];
+
+  return stored && hasCard(stored) ? stored : null;
+}
+
+function parseSavedIndicatorKeys(raw: string | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.filter((item): item is string => typeof item === 'string');
+  } catch {
+    return [];
+  }
+}
+
+function resolveInitialIndicatorKeys<TRow>(
+  config: DataViewConfig<TRow>,
+  saved: SavedDataViewValues | null,
+  initialCardKey: string | null | undefined,
+): string[] {
+  const hasUrlCard = Boolean(
+    initialCardKey && config.cards.some((card) => card.key === initialCardKey),
+  );
+  if (hasUrlCard || !saved) return [];
+  const validKeys = new Set(config.indicators.map((indicator) => indicator.key));
+
+  return [...new Set(parseSavedIndicatorKeys(saved[SAVED_INDICATOR_KEYS]))].filter((key) =>
+    validKeys.has(key),
+  );
 }
 
 /** O armazenamento dos filtros da tela, quando ela lembra (`options.persist`). */
