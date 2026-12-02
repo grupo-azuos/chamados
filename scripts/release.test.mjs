@@ -228,6 +228,44 @@ test("leaves alone a manifest outside the Komodo build folder", () => {
     bumpVersion(repo.root, "1.1.0");
     assert.equal(JSON.parse(repo.read("server/package.json")).version, "1.1.0");
     assert.equal(JSON.parse(repo.read("agent/package.json")).version, "9.0.0");
+
+    git(repo.root, "commit", "-q", "-a", "-m", "[chore](release): Versão 1.1.0");
+    git(
+      repo.root,
+      "tag",
+      "-a",
+      "prod/v1.1.0",
+      "-m",
+      "Gestão RH 1.1.0: versão sem tocar no agente.\n\nCanal: prod.",
+    );
+    const tagged = git(repo.root, "rev-parse", "prod/v1.1.0");
+    // feliz: checkTag ignora o manifest fora do build_path do Komodo
+    assert.deepEqual(
+      versionsAt(repo.root, "main").map((entry) => entry.file).sort(),
+      [".komodo/komodo.toml", "package.json", "server/package.json"],
+    );
+    assert.deepEqual(checkTag(repo.root, "prod/v1.1.0", tagged), []);
+
+    // triste: divergência dentro do build_path continua sendo rejeitada
+    repo.write(
+      "server/package.json",
+      '{\n  "name": "server",\n  "version": "1.0.9"\n}\n',
+    );
+    git(repo.root, "commit", "-q", "-a", "-m", "[fix](backend): Diverge versão");
+    git(
+      repo.root,
+      "tag",
+      "-a",
+      "-f",
+      "prod/v1.1.0",
+      "-m",
+      "Gestão RH 1.1.0: versão divergente.\n\nCanal: prod.",
+    );
+    const diverged = git(repo.root, "rev-parse", "prod/v1.1.0");
+    assert.match(
+      checkTag(repo.root, "prod/v1.1.0", diverged).join("\n"),
+      /server\/package\.json está em 1\.0\.9, e a tag é 1\.1\.0/,
+    );
   } finally {
     repo.dispose();
   }
