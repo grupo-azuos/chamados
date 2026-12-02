@@ -994,6 +994,7 @@ export class TraceabilityRepository {
             and(
               inArray(tasks.computerId, ids),
               ne(tasks.status, 'done'),
+              ne(tasks.origin, 'ticket'),
               isNull(tasks.archivedAt),
             ),
           ),
@@ -1009,6 +1010,7 @@ export class TraceabilityRepository {
               eq(taskLinks.kind, 'computer'),
               inArray(taskLinks.targetId, ids),
               ne(tasks.status, 'done'),
+              ne(tasks.origin, 'ticket'),
               isNull(tasks.archivedAt),
             ),
           ),
@@ -1023,49 +1025,31 @@ export class TraceabilityRepository {
     }));
   }
 
+  /** Tarefas manuais/vinculadas aos chamados (ignora o espelho automático `origin = 'ticket'`). */
   private async ticketOpenTasks(ticketIds: number[]): Promise<RawTaskRow[]> {
-    const [own, linked] = await Promise.all([
-      runQuery(
-        this.db
-          .select({
-            id: tasks.id,
-            computerId: tasks.computerId,
-            ticketId: tasks.ticketId,
-            title: tasks.title,
-          })
-          .from(tasks)
-          .where(
-            and(
-              inArray(tasks.ticketId, ticketIds),
-              ne(tasks.status, 'done'),
-              isNull(tasks.archivedAt),
-            ),
+    const linked = await runQuery(
+      this.db
+        .select({
+          id: tasks.id,
+          computerId: tasks.computerId,
+          ticketId: taskLinks.targetId,
+          title: tasks.title,
+        })
+        .from(taskLinks)
+        .innerJoin(tasks, eq(tasks.id, taskLinks.taskId))
+        .where(
+          and(
+            eq(taskLinks.kind, 'ticket'),
+            inArray(taskLinks.targetId, ticketIds),
+            ne(tasks.status, 'done'),
+            ne(tasks.origin, 'ticket'),
+            isNull(tasks.archivedAt),
           ),
-        'tarefas dos chamados',
-      ),
-      runQuery(
-        this.db
-          .select({
-            id: tasks.id,
-            computerId: tasks.computerId,
-            ticketId: taskLinks.targetId,
-            title: tasks.title,
-          })
-          .from(taskLinks)
-          .innerJoin(tasks, eq(tasks.id, taskLinks.taskId))
-          .where(
-            and(
-              eq(taskLinks.kind, 'ticket'),
-              inArray(taskLinks.targetId, ticketIds),
-              ne(tasks.status, 'done'),
-              isNull(tasks.archivedAt),
-            ),
-          ),
-        'tarefas vinculadas aos chamados',
-      ),
-    ]);
+        ),
+      'tarefas vinculadas aos chamados',
+    );
 
-    return [...own, ...linked].map((row) => ({ ...row, relation: 'ticket' as const }));
+    return linked.map((row) => ({ ...row, relation: 'ticket' as const }));
   }
 
   private async personOpenTasks(personId: string): Promise<RawTaskRow[]> {
@@ -1080,7 +1064,12 @@ export class TraceabilityRepository {
           })
           .from(tasks)
           .where(
-            and(eq(tasks.ownerId, personId), ne(tasks.status, 'done'), isNull(tasks.archivedAt)),
+            and(
+              eq(tasks.ownerId, personId),
+              ne(tasks.status, 'done'),
+              ne(tasks.origin, 'ticket'),
+              isNull(tasks.archivedAt),
+            ),
           ),
         'tarefas da pessoa',
       ),
@@ -1098,6 +1087,7 @@ export class TraceabilityRepository {
             and(
               eq(taskPeople.personId, personId),
               ne(tasks.status, 'done'),
+              ne(tasks.origin, 'ticket'),
               isNull(tasks.archivedAt),
             ),
           ),
