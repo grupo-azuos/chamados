@@ -142,6 +142,27 @@ export function traceabilityCategoryCounts(
   return counts;
 }
 
+const SUMMARY_NOUNS: Record<TraceabilityFilterKey, [string, string]> = {
+  computer: ['máquina', 'máquinas'],
+  ticket: ['chamado', 'chamados'],
+  stock: ['item de estoque', 'itens de estoque'],
+  disposal: ['descarte', 'descartes'],
+  task: ['tarefa', 'tarefas'],
+};
+
+/** Resumo curto exibido na pílula inferior do canvas da Rastreabilidade. */
+export function traceabilitySummaryText(graph: TraceabilityGraph): string {
+  const counts = traceabilityCategoryCounts(graph);
+
+  return TRACEABILITY_FILTER_KEYS.filter((key) => counts[key] > 0)
+    .map((key) => {
+      const total = counts[key];
+      const [singular, plural] = SUMMARY_NOUNS[key];
+      return `${total} ${total === 1 ? singular : plural}`;
+    })
+    .join(' · ');
+}
+
 function addEdgeSources(
   edges: readonly TraceabilityEdge[],
   kept: Set<string>,

@@ -70,10 +70,33 @@
   // svelte-ignore state_referenced_locally
   let kinds = $state<TaskLinkKind[]>([...(data.kinds ?? TASK_MAP_KINDS)]);
   let isExpanded = $state(false);
+  let isFullCanvas = $state(false);
+
+  function toggleFullscreen(expanded: boolean) {
+    if (!expanded) {
+      isExpanded = true;
+      isFullCanvas = false;
+      return;
+    }
+    isFullCanvas = !isFullCanvas;
+  }
+
+  function closeExpanded() {
+    isExpanded = false;
+    isFullCanvas = false;
+  }
 
   const shown = $derived(tasksOfPeople(data.tasks, data.peopleIds));
   const map = $derived(buildTaskMap(shown, kinds, data.now, data.positions, data.base));
   const people = $derived(mapPeopleOf(data.tasks, data.people));
+  const summaryText = $derived.by(() => {
+    const taskCount = shown.length;
+    const linkCount = map.nodes.filter((node) => node.type === 'target').length;
+    const tasksPart = `${taskCount} ${taskCount === 1 ? 'tarefa' : 'tarefas'}`;
+    if (linkCount === 0) return tasksPart;
+
+    return `${tasksPart} · ${linkCount} ${linkCount === 1 ? 'vínculo' : 'vínculos'}`;
+  });
 
   const kindOptions = $derived(
     TASK_MAP_KIND_TOGGLES.filter((item) => !data.kinds || data.kinds.includes(item.kind)).map((item) => ({
@@ -119,9 +142,13 @@
     />
   {:else}
     <MapCanvas
-      data={{ map }}
+      data={{ map, summaryText }}
       ui={{ isExpanded: expanded }}
-      actions={{ onIslandMove: actions.onIslandMove, onExpand: expanded ? undefined : () => (isExpanded = true) }}
+      state={{ isFullCanvas: expanded && isFullCanvas }}
+      actions={{
+        onIslandMove: actions.onIslandMove,
+        onToggleFullscreen: () => toggleFullscreen(expanded),
+      }}
     />
   {/if}
 {/snippet}
@@ -132,10 +159,12 @@
   <ExpandableScreen
     data={{ title: 'Mapa dos vínculos', description: 'Cada caixa leva à tela do que ela é. Esc fecha.' }}
     state={{ isOpen: isExpanded }}
-    actions={{ onClose: () => (isExpanded = false) }}
+    actions={{ onClose: closeExpanded }}
   >
     <div class="flex h-full flex-col gap-3 p-6">
-      {@render toolbar()}
+      {#if !isFullCanvas}
+        {@render toolbar()}
+      {/if}
       <div class="min-h-0 flex-1">{@render body(true)}</div>
     </div>
   </ExpandableScreen>

@@ -1,11 +1,11 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { traceabilityGraphFixture } from '$lib/utils/traceability.fixture.test-support';
 import TraceabilityMap from './azuos-traceability-map.svelte';
 
-/* O Svelte Flow mede a área com `ResizeObserver`, que o jsdom não tem. */
+/* O Svelte Flow mede a área com `ResizeObserver` e o MiniMap usa `DOMMatrixReadOnly`. */
 beforeAll(() => {
   vi.stubGlobal(
     'ResizeObserver',
@@ -15,6 +15,14 @@ beforeAll(() => {
       disconnect() {}
     },
   );
+  if (typeof DOMMatrixReadOnly === 'undefined') {
+    vi.stubGlobal(
+      'DOMMatrixReadOnly',
+      class {
+        m22 = 1;
+      },
+    );
+  }
 });
 
 function setup(
@@ -68,6 +76,31 @@ describe('AzuosTraceabilityMap', () => {
 
     expect(screen.getByRole('link', { name: 'Peça: Monitor 24"' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Chamado: CH-0009' })).not.toBeInTheDocument();
+  });
+
+  // feliz
+  it('exposes the standardized map controls (zoom, fit, summary and two-step fullscreen)', async () => {
+    setup();
+
+    const region = screen.getByRole('region', { name: 'Mapa de rastreabilidade' });
+    expect(within(region).getByRole('button', { name: 'Aproximar' })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Afastar' })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Ver tudo' })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Enquadrar' })).toBeInTheDocument();
+    expect(
+      within(region).getByText('2 máquinas · 1 chamado · 1 item de estoque · 1 tarefa'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(region).getByRole('button', { name: 'Tela cheia' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rastreabilidade' });
+    expect(within(dialog).getByRole('button', { name: 'Fiscal' })).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tela cheia' }));
+    expect(within(dialog).queryByRole('button', { name: 'Fiscal' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Sair da tela cheia' })).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sair da tela cheia' }));
+    expect(within(dialog).getByRole('button', { name: 'Fiscal' })).toBeInTheDocument();
   });
 
   // triste
