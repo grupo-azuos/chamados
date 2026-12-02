@@ -164,6 +164,7 @@ describe('traceability map', () => {
     ]);
     expect(map.edges.find((item) => item.id === 'person:ana->island:direct:stock')).toMatchObject({
       label: '2 itens',
+      sourceHandle: 'right',
       targetHandle: 'left',
     });
     expect(
@@ -229,6 +230,10 @@ describe('traceability map', () => {
         animated: true,
       },
     );
+    expect(map.edges.find((item) => item.id === 'department:3->computer:1')).toMatchObject({
+      sourceHandle: 'right',
+      targetHandle: 'left',
+    });
     expect(map.edges).toHaveLength(2);
   });
 

@@ -290,6 +290,8 @@ function edgeOf(edge: TraceabilityEdge): Edge {
     id: edge.id,
     source: edge.source,
     target: edge.target,
+    sourceHandle: 'right',
+    targetHandle: 'left',
     /* Do departamento e da pessoa a linha é CURVA; dentro da ilha do computador, em degrau. */
     type: isSideKind(edge.source) ? 'default' : 'smoothstep',
     label: edge.label ?? undefined,
@@ -445,7 +447,7 @@ function directIslandEdgesFor(
     id: `${source}->${islandId}`,
     source,
     target: islandId,
-    sourceHandle: side === 'left' ? 'left' : undefined,
+    sourceHandle: side === 'left' ? 'left' : 'right',
     targetHandle: side === 'left' ? 'right' : 'left',
     type: 'default',
     label: `${summary.count} ${summary.count === 1 ? group.singular : group.plural}`,
