@@ -161,10 +161,12 @@ describe('AzuosProjectMap', () => {
         },
       },
     });
-    expect(
-      within(timeline.container).getByRole('region', { name: 'Canvas da visão Timeline Fluxo' }),
-    ).toBeInTheDocument();
-    expect(within(timeline.container).getByRole('button', { name: 'Caminho crítico' })).toBeInTheDocument();
+    const timelineRegion = within(timeline.container).getByRole('region', {
+      name: 'Canvas da visão Timeline Fluxo',
+    });
+    expect(timelineRegion).toBeInTheDocument();
+    expect(within(timelineRegion).getByRole('button', { name: 'Caminho crítico' })).toBeInTheDocument();
+    expect(within(timelineRegion).getByRole('button', { name: 'Tela cheia' })).toBeInTheDocument();
     timeline.unmount();
 
     const tree = setup({ mapMode: 'tree' });

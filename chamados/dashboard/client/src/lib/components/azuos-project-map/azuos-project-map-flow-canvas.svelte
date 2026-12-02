@@ -29,6 +29,7 @@
       isUpdatingStatus?: boolean;
     };
     actions?: {
+      onExpand?: () => void;
       onAddDeliverable?: (projectId: number, projectName: string) => void;
       onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
       onDeliverableStatusChange?: (
@@ -271,6 +272,7 @@
               onToggleAllLanes: toggleAllLanes,
               onToggleAllTree: toggleAllTree,
               onToggleCrossLinks: () => (showCrossLinks = !showCrossLinks),
+              onExpand: ui?.isExpanded ? undefined : actions?.onExpand,
             }}
           />
         </SvelteFlow>
