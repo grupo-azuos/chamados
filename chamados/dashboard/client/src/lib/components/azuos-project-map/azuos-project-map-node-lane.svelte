@@ -1,11 +1,13 @@
 <!--
   @component
-  CABEÇALHO DE PROJETO NO CANVAS — atua como raia recolhível (Timeline Fluxo), nó expansível de
-  ramo (Árvore Progressiva) ou hub de projeto (Constelação).
+  CABEÇALHO DE PROJETO NO CANVAS — segue o padrão de card do sistema (sem faixa colorida lateral:
+  superfície limpa `bg-card shadow-card` com ícone no tom do projeto). Atua como raia recolhível
+  (Timeline Fluxo), ramo expansível (Árvore Progressiva) ou hub de projeto (Constelação).
 -->
 <script lang="ts">
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import FolderCode from '@lucide/svelte/icons/folder-code';
   import Plus from '@lucide/svelte/icons/plus';
   import { Handle, Position } from '@xyflow/svelte';
 
@@ -36,37 +38,47 @@
 
 <div
   class={cn(
-    'rounded-box relative flex h-full w-full overflow-hidden',
+    'rounded-surface relative flex h-full w-full overflow-hidden',
     data.isDimmed ? 'bg-muted shadow-none' : 'bg-card shadow-card',
   )}
 >
   <Handle type="target" id="left" position={Position.Left} class="opacity-0" isConnectable={false} />
   <Handle type="source" id="left" position={Position.Left} class="opacity-0" isConnectable={false} />
 
-  <span aria-hidden="true" class={cn('w-1.5 shrink-0', tone.swatch, data.isDimmed && 'opacity-35')}></span>
-
-  <div class={cn('flex min-w-0 flex-1 flex-col justify-center gap-1.5 px-3 py-2.5', data.isDimmed && 'opacity-40')}>
-    <div class="flex items-center justify-between gap-1.5">
-      {#if isCollapsible}
-        <button
-          type="button"
-          onclick={() => ctx?.onToggleLane(cluster.project.id)}
-          aria-expanded={!data.isCollapsed}
-          aria-label={toggleLabel}
-          class="text-foreground hover:text-primary focus-visible:ring-ring/50 rounded-control flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-xs font-semibold transition-colors focus-visible:ring-3 focus-visible:outline-none"
+  <div class={cn('flex min-w-0 flex-1 flex-col justify-center gap-2 px-3 py-2.5', data.isDimmed && 'opacity-40')}>
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex min-w-0 flex-1 items-center gap-2">
+        <span
+          aria-hidden="true"
+          class={cn(
+            'rounded-icon inline-flex size-7 shrink-0 items-center justify-center shadow-xs',
+            tone.dot,
+          )}
         >
-          {#if data.isCollapsed}
-            <ChevronRight class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
-          {:else}
-            <ChevronDown class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
-          {/if}
-          <span class="truncate">{cluster.project.name}</span>
-        </button>
-      {:else}
-        <span class="text-foreground min-w-0 flex-1 truncate text-xs font-semibold">
-          {cluster.project.name}
+          <FolderCode class="size-3.5 shrink-0" aria-hidden="true" />
         </span>
-      {/if}
+
+        {#if isCollapsible}
+          <button
+            type="button"
+            onclick={() => ctx?.onToggleLane(cluster.project.id)}
+            aria-expanded={!data.isCollapsed}
+            aria-label={toggleLabel}
+            class="text-foreground hover:text-primary focus-visible:ring-ring/50 rounded-control flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-left text-xs font-semibold transition-colors focus-visible:ring-3 focus-visible:outline-none"
+          >
+            {#if data.isCollapsed}
+              <ChevronRight class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
+            {:else}
+              <ChevronDown class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
+            {/if}
+            <span class="truncate">{cluster.project.name}</span>
+          </button>
+        {:else}
+          <span class="text-foreground min-w-0 flex-1 truncate text-xs font-semibold">
+            {cluster.project.name}
+          </span>
+        {/if}
+      </div>
 
       {#if data.mode === 'tree' && data.isCollapsed}
         <span class="rounded-chip bg-muted text-muted-foreground shrink-0 px-1.5 py-0.5 text-xs font-medium tabular-nums">

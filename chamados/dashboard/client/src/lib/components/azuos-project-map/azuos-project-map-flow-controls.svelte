@@ -10,6 +10,7 @@
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import Maximize from '@lucide/svelte/icons/maximize';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import ZoomIn from '@lucide/svelte/icons/zoom-in';
   import ZoomOut from '@lucide/svelte/icons/zoom-out';
   import { Panel, useSvelteFlow } from '@xyflow/svelte';
@@ -38,6 +39,7 @@
       onToggleAllLanes: () => void;
       onToggleAllTree: () => void;
       onToggleCrossLinks: () => void;
+      onExpand?: () => void;
     };
   } = $props();
 
@@ -106,6 +108,14 @@
     ui={{ variant: 'ghost', size: 'sm', icon: Maximize }}
     actions={{ onClick: () => void flow.fitView({ padding: 0.16, duration: 240 }) }}
   />
+
+  {#if actions.onExpand}
+    <ActionButton
+      data={{ label: 'Tela cheia' }}
+      ui={{ variant: 'ghost', size: 'sm', icon: Maximize2 }}
+      actions={{ onClick: actions.onExpand }}
+    />
+  {/if}
 </Panel>
 
 <Panel position="bottom-left" class="rounded-box bg-card shadow-card flex flex-col gap-1 p-1">

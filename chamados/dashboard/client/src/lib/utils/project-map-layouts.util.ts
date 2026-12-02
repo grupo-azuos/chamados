@@ -56,7 +56,21 @@ const CONSTELLATION_TIER1_OFFSET = 636;
 const CONSTELLATION_TIER2_OFFSET = 916;
 const MAX_TIMELINE_DONE_MONTHS = 3;
 const GANTT_DAY_MS = 24 * 60 * 60 * 1000;
-const GANTT_MAX_SPAN_DAYS = 180;
+
+export const GANTT_RANGE_PRESETS = ['1m', '2m', '3m', 'custom'] as const;
+export type GanttRangePreset = (typeof GANTT_RANGE_PRESETS)[number];
+
+export const GANTT_RANGE_OPTIONS: { value: GanttRangePreset; label: string }[] = [
+  { value: '1m', label: '1 mês' },
+  { value: '2m', label: '2 meses' },
+  { value: '3m', label: '3 meses' },
+  { value: 'custom', label: 'Personalizado' },
+];
+
+export type GanttCustomRange = {
+  from: string | null;
+  to: string | null;
+};
 
 const PT_MONTHS = [
   'Jan',
@@ -176,6 +190,7 @@ export type ProjectMapGanttData = {
   ticks: ProjectMapGanttTick[];
   rows: ProjectMapGanttRow[];
   datedCount: number;
+  outsideWindowCount: number;
   undatedCount: number;
 };
 
@@ -1135,9 +1150,16 @@ function clampPct(value: number): number {
   return Math.max(0, Math.min(100, value));
 }
 
+function tickStepDaysOf(totalDays: number): number {
+  if (totalDays > 210) return 30;
+  if (totalDays > 95) return 14;
+
+  return 7;
+}
+
 function buildGanttTicks(startIso: string, totalDays: number): ProjectMapGanttTick[] {
   const ticks: ProjectMapGanttTick[] = [];
-  const stepDays = totalDays > 75 ? 14 : 7;
+  const stepDays = tickStepDaysOf(totalDays);
 
   for (let offset = 0; offset < totalDays; offset += stepDays) {
     const tickIso = addIsoDays(startIso, offset);
@@ -1153,14 +1175,62 @@ function buildGanttTicks(startIso: string, totalDays: number): ProjectMapGanttTi
   return ticks;
 }
 
-function partitionClusterForGantt(cluster: ProjectMapCluster): {
+const PRESET_HALF_DAYS: Record<Exclude<GanttRangePreset, 'custom'>, number> = {
+  '1m': 15,
+  '2m': 30,
+  '3m': 45,
+};
+
+function orderedGanttSpan(from: string, to: string): { startIso: string; endIso: string } {
+  const [startIso, rawEnd] = from <= to ? [from, to] : [to, from];
+  const minEnd = addIsoDays(startIso, 7);
+
+  return { startIso, endIso: rawEnd < minEnd ? minEnd : rawEnd };
+}
+
+function resolveCustomGanttWindow(
+  customRange?: GanttCustomRange,
+): { startIso: string; endIso: string } | null {
+  if (!customRange) return null;
+  const { from, to } = customRange;
+  if (from && to) return orderedGanttSpan(from, to);
+  if (from) return { startIso: from, endIso: addIsoDays(from, 30) };
+  if (to) return { startIso: addIsoDays(to, -30), endIso: to };
+
+  return null;
+}
+
+/** Resolve a janela `[startIso, endIso]` do Gantt para 1–3 meses (centrados em hoje) ou personalizada. */
+export function resolveGanttWindow(
+  todayIso: string,
+  preset: GanttRangePreset = '1m',
+  customRange?: GanttCustomRange,
+): { startIso: string; endIso: string } {
+  if (preset === 'custom') {
+    const custom = resolveCustomGanttWindow(customRange);
+    if (custom) return custom;
+  }
+
+  const half = preset === 'custom' ? PRESET_HALF_DAYS['1m'] : PRESET_HALF_DAYS[preset];
+
+  return {
+    startIso: snapToMondayIso(addIsoDays(todayIso, -half)),
+    endIso: addIsoDays(todayIso, half),
+  };
+}
+
+function partitionClusterForGantt(
+  cluster: ProjectMapCluster,
+  windowStart: string,
+  windowEnd: string,
+): {
   dated: GanttResolvedSpan[];
+  outsideCount: number;
   undated: ProjectMapWorkItem[];
-  dates: string[];
 } {
   const dated: GanttResolvedSpan[] = [];
   const undated: ProjectMapWorkItem[] = [];
-  const dates: string[] = cluster.project.targetDate ? [cluster.project.targetDate] : [];
+  let outsideCount = 0;
 
   for (const item of cluster.items) {
     const span = resolveGanttSpan(item);
@@ -1168,12 +1238,15 @@ function partitionClusterForGantt(cluster: ProjectMapCluster): {
       undated.push(item);
       continue;
     }
+    if (span.endIso < windowStart || span.startIso > windowEnd) {
+      outsideCount += 1;
+      continue;
+    }
     dated.push({ item, ...span });
-    dates.push(span.startIso, span.endIso);
   }
   dated.sort((a, b) => a.startIso.localeCompare(b.startIso) || a.endIso.localeCompare(b.endIso));
 
-  return { dated, undated, dates };
+  return { dated, outsideCount, undated };
 }
 
 function buildGanttRow(
@@ -1194,7 +1267,7 @@ function buildGanttRow(
       startIso,
       endIso,
       leftPct,
-      widthPct: Math.max(isMilestone ? 2.5 : 3.5, rightPct - leftPct),
+      widthPct: Math.max(isMilestone ? 3 : 4, rightPct - leftPct),
       isMilestone,
       clampedLeft: rawLeft < 0,
       clampedRight: rawRight > 100,
@@ -1213,43 +1286,46 @@ function buildGanttRow(
   };
 }
 
-/** Constrói a linha do tempo horizontal da visão **Roadmap Gantt** por projeto. */
-export function buildGanttData(view: ProjectMapView, todayIso = localTodayIso()): ProjectMapGanttData {
-  const allDates: string[] = [todayIso];
-  const partitioned = view.clusters.map((cluster) => {
-    const part = partitionClusterForGantt(cluster);
-    allDates.push(...part.dates);
+export type BuildGanttOptions = {
+  todayIso?: string;
+  preset?: GanttRangePreset;
+  customRange?: GanttCustomRange;
+};
 
-    return { cluster, ...part };
+/** Constrói a linha do tempo horizontal da visão **Roadmap Gantt** dentro da janela escolhida. */
+export function buildGanttData(
+  view: ProjectMapView,
+  options: string | BuildGanttOptions = {},
+): ProjectMapGanttData {
+  const normalized: BuildGanttOptions =
+    typeof options === 'string' ? { todayIso: options } : options;
+  const todayIso = normalized.todayIso ?? localTodayIso();
+  const preset = normalized.preset ?? '1m';
+  const { startIso, endIso } = resolveGanttWindow(todayIso, preset, normalized.customRange);
+  const totalDays = Math.max(7, deadlineDaysDiff(endIso, startIso));
+  const pctOf = (iso: string) => (deadlineDaysDiff(iso, startIso) / totalDays) * 100;
+
+  let outsideWindowCount = 0;
+  const allRows: ProjectMapGanttRow[] = view.clusters.map((cluster) => {
+    const part = partitionClusterForGantt(cluster, startIso, endIso);
+    outsideWindowCount += part.outsideCount;
+
+    return buildGanttRow(cluster, part.dated, part.undated, pctOf);
   });
 
-  allDates.sort();
-  const minRaw = allDates[0] ?? todayIso;
-  const maxRaw = allDates[allDates.length - 1] ?? todayIso;
-
-  const earliestAllowed = addIsoDays(todayIso, -Math.floor(GANTT_MAX_SPAN_DAYS * 0.6));
-  const paddedStart = snapToMondayIso(addIsoDays(minRaw < earliestAllowed ? earliestAllowed : minRaw, -5));
-  const paddedEnd = addIsoDays(maxRaw, 10);
-  const minEnd = addIsoDays(paddedStart, 28);
-  const maxEnd = addIsoDays(paddedStart, GANTT_MAX_SPAN_DAYS);
-  const endIso = paddedEnd < minEnd ? minEnd : paddedEnd > maxEnd ? maxEnd : paddedEnd;
-  const totalDays = Math.max(14, deadlineDaysDiff(endIso, paddedStart));
-  const pctOf = (iso: string) => (deadlineDaysDiff(iso, paddedStart) / totalDays) * 100;
-
-  const rows = partitioned.map(({ cluster, dated, undated }) =>
-    buildGanttRow(cluster, dated, undated, pctOf),
-  );
+  const visibleRows = allRows.filter((row) => row.bars.length > 0 || row.targetPct !== null);
   const todayRaw = pctOf(todayIso);
 
   return {
-    startIso: paddedStart,
+    startIso,
     endIso,
     totalDays,
     todayIso,
     todayPct: todayRaw >= 0 && todayRaw <= 100 ? todayRaw : null,
-    ticks: buildGanttTicks(paddedStart, totalDays),
-    rows,
-    datedCount: rows.reduce((sum, row) => sum + row.bars.length, 0),
-    undatedCount: rows.reduce((sum, row) => sum + row.undatedItems.length, 0),
+    ticks: buildGanttTicks(startIso, totalDays),
+    rows: visibleRows,
+    datedCount: visibleRows.reduce((sum, row) => sum + row.bars.length, 0),
+    outsideWindowCount,
+    undatedCount: allRows.reduce((sum, row) => sum + row.undatedItems.length, 0),
   };
 }
