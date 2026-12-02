@@ -65,6 +65,20 @@ describe('software project messages', () => {
     expect(createSoftwareProjectStatusSchema.safeParse({ name: 'x'.repeat(81) }).success).toBe(false);
     expect(createSoftwareProjectStatusSchema.safeParse({ name: '' }).success).toBe(false);
   });
+  // feliz
+  it('accepts named colors and hexadecimal picker colors (normalized to lowercase)', () => {
+    expect(softwareProjectColorSchema.parse('blue')).toBe('blue');
+    expect(softwareProjectColorSchema.parse('#1D4ED8')).toBe('#1d4ed8');
+    expect(
+      createSoftwareProjectSchema.parse({
+        name: 'Portal Hex',
+        repositoryUrl: 'acme/hex',
+        status: 'active',
+        color: '#0EA5E9',
+      }).color,
+    ).toBe('#0ea5e9');
+  });
+
   // triste
   it('explains the status and the color in Portuguese', () => {
     const status = softwareProjectStatusSchema.safeParse('  ');
@@ -73,6 +87,8 @@ describe('software project messages', () => {
     );
     const color = softwareProjectColorSchema.safeParse('roxo-escuro');
     expect(color.success ? '' : color.error.issues[0]?.message).toBe('Escolha uma cor');
+    const shortHex = softwareProjectColorSchema.safeParse('#fff');
+    expect(shortHex.success ? '' : shortHex.error.issues[0]?.message).toBe('Escolha uma cor');
   });
 
   // feliz
