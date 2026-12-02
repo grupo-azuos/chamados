@@ -98,6 +98,9 @@
           ...projectMap.actions,
           onAddDeliverable: canEdit ? handleAddDeliverable : undefined,
           onEditDeliverable: canEdit ? handleEditDeliverable : undefined,
+          onDeliverableStatusChange: canEdit
+            ? projectMap.actions.onDeliverableStatusChange
+            : undefined,
         }}
       />
     {/snippet}

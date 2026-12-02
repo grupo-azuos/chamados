@@ -18,6 +18,9 @@ describe('project map prefs', () => {
     };
 
     expect(parseProjectMapPrefs(saved)).toEqual(saved);
+    expect(parseProjectMapPrefs({ mapMode: 'tree' })?.mapMode).toBe('tree');
+    expect(parseProjectMapPrefs({ mapMode: 'constellation' })?.mapMode).toBe('constellation');
+    expect(parseProjectMapPrefs({ mapMode: 'gantt' })?.mapMode).toBe('gantt');
   });
 
   // triste
