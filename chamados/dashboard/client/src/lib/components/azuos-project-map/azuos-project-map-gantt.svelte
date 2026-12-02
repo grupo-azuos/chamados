@@ -18,13 +18,15 @@
     };
     ui?: {
       isCentral?: boolean;
-      isExpanded?: boolean;
     };
     state?: {
       canEdit?: boolean;
+      isExpanded?: boolean;
+      isFullCanvas?: boolean;
       isUpdatingStatus?: boolean;
     };
     actions?: {
+      onToggleFullscreen?: () => void;
       onAddDeliverable?: (projectId: number, projectName: string) => void;
       onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
       onDeliverableStatusChange?: (
@@ -42,6 +44,8 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Flag from '@lucide/svelte/icons/flag';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
+  import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Plus from '@lucide/svelte/icons/plus';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
@@ -95,7 +99,7 @@
   }
 </script>
 
-<div class={cn('flex flex-col gap-3 lg:flex-row', ui?.isExpanded && 'h-full')}>
+<div class={cn('flex flex-col gap-3 lg:flex-row', ganttState?.isExpanded && 'h-full')}>
   <div
     role="region"
     aria-label="Roadmap Gantt dos projetos"
@@ -144,6 +148,18 @@
           <span aria-hidden="true" class="bg-hue-green size-2 rounded-full"></span>
           Concluído
         </span>
+
+        {#if actions?.onToggleFullscreen}
+          <ActionButton
+            data={{ label: ganttState?.isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
+            ui={{
+              variant: 'ghost',
+              size: 'sm',
+              icon: ganttState?.isFullCanvas ? Minimize2 : Maximize2,
+            }}
+            actions={{ onClick: actions.onToggleFullscreen }}
+          />
+        {/if}
       </div>
     </div>
 
