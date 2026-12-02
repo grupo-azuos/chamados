@@ -10,6 +10,8 @@
   import ComputerDetailScreen from '../computers/[id]/computer-detail-screen.svelte';
   import PartLedgerByIdSlot from '../parts/part-ledger-by-id-slot.svelte';
   import TicketDetailScreen from '../tickets/[id]/ticket-detail-screen.svelte';
+  import DisposalDetailByKeySlot from '../disposal/disposal-detail-by-key-slot.svelte';
+  import InventoryItemByIdSlot from './inventory-item-by-id-slot.svelte';
 
   /**
    * A rota só compõe: chama o model e entrega para as views (CONTRIBUTING §3).
@@ -20,7 +22,7 @@
    */
   const traceability = useTraceabilityModel();
 
-  const OPEN_TITLES = { computer: 'Computador', ticket: 'Chamado', task: 'Tarefa', part: 'Peça' } as const;
+  const OPEN_TITLES = { computer: 'Computador', ticket: 'Chamado', task: 'Tarefa' } as const;
   const open = $derived(traceability.data.open);
 </script>
 
@@ -32,7 +34,8 @@
   <PageHeader
     data={{
       title: 'Rastreabilidade',
-      description: 'Quem usa cada computador, de que departamento, e o que passou por ele.',
+      description:
+        'Máquinas, chamados, estoque, descartes e tarefas vinculados a cada computador, departamento ou pessoa.',
     }}
     ui={{ icon: Network }}
   />
@@ -56,10 +59,32 @@
   />
 {/if}
 
-<!-- `{#key}` pelo registro: trocar de chamado monta a ficha NOVA, com os dados dele. -->
+<!-- `{#key}` pelo registro: trocar de item monta a ficha NOVA, com os dados dele. -->
 {#if open?.kind === 'part'}
   {#key open.id}
     <PartLedgerByIdSlot id={open.id} onClose={traceability.actions.onCloseRecord} />
+  {/key}
+{:else if open?.kind === 'disposal'}
+  {#key open.key}
+    <DisposalDetailByKeySlot
+      data={{ entryKey: open.key }}
+      actions={{
+        onClose: traceability.actions.onCloseRecord,
+        onOpenComputer: (computerId) => traceability.actions.onOpenRecord('computer', computerId),
+        onOpenTicket: (ticketId) => traceability.actions.onOpenRecord('ticket', ticketId),
+        onOpenParts: traceability.actions.onOpenParts,
+      }}
+    />
+  {/key}
+{:else if open?.kind === 'inventory'}
+  {#key open.id}
+    <InventoryItemByIdSlot
+      data={{ id: open.id }}
+      actions={{
+        onClose: traceability.actions.onCloseRecord,
+        onOpenInventory: traceability.actions.onOpenInventory,
+      }}
+    />
   {/key}
 {:else if open}
   <ExpandableScreen

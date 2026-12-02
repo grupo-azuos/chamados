@@ -7,16 +7,25 @@ import {
 import { type Edge, type Node } from '@xyflow/svelte';
 
 /**
- * O MAPA DE RASTREABILIDADE na tela — no formato das ilhas do paralegal: cada COMPUTADOR é uma
- * ilha, com a máquina à esquerda e, à direita, o que passou por ela (chamados, peças, tarefas).
- * Os departamentos e as pessoas ficam numa coluna à parte, à esquerda das ilhas: a mesma pessoa
- * responde por mais de uma máquina, e assim ela aparece uma vez só, ligada a cada uma.
+ * O MAPA DE RASTREABILIDADE na tela — layout horizontal equilibrado em tela cheia:
+ * - Quando há MÁQUINAS e VÍNCULOS DIRETOS (chamados, estoque, descartes ou tarefas sem máquina no
+ *   mapa), o ponto de partida e as pessoas ficam no centro, as máquinas à direita e os grupos de
+ *   vínculos diretos à esquerda (em grade compacta, com uma única linha limpa por categoria).
+ * - Quando há só máquinas ou só vínculos diretos, o ponto de partida fica à esquerda e as ilhas à
+ *   direita, centralizados na vertical.
  *
- * O que está EM ABERTO (chamado aberto, tarefa pendente) tem a linha tracejada e animada; o que é
- * DE ANTES (o responsável que já passou a máquina adiante) fica apagado, com a linha pontilhada.
+ * O que está EM ABERTO (chamado aberto, tarefa pendente, item reservado) tem a linha tracejada e
+ * animada; o que é DE ANTES (o responsável que já passou a máquina adiante) fica apagado, com a
+ * linha pontilhada.
  */
 export type TraceabilityItemData = TraceabilityNode & { href: string | null };
-export type TraceabilityIslandData = { title: string };
+export type TraceabilityIslandData = {
+  title: string;
+  heading?: string;
+  count?: number;
+  category?: TraceabilityFilterKey;
+  side?: 'left' | 'right';
+};
 
 export type TraceabilityMapNode =
   Node<TraceabilityIslandData, 'island'> | Node<TraceabilityItemData, 'item'>;
@@ -29,40 +38,182 @@ export const EDGE_LABEL_STYLE =
   'border: 1px solid var(--border); border-radius: var(--shape-chip); background: var(--card); color: var(--muted-foreground); padding: 1px 8px; font-size: 11px; font-weight: 500;';
 
 const PAD = 20;
-const GAP = 16;
+const GROUP_HEADING_HEIGHT = 36;
+const GAP = 14;
 const COLUMN_GAP = 64;
+const WING_GAP = 140;
 const ITEM = { width: 260, height: 60 };
 const ROW = ITEM.height + GAP;
-const ISLAND_LEFT = ITEM.width + COLUMN_GAP * 2;
-/* A ilha tem a largura do que tem dentro: só a máquina, ou a máquina e a coluna do que passou por
-   ela. Com a largura fixa, a máquina sem chamado ficava num fundo esticado e vazio. */
-const ISLAND_WIDTH = {
-  alone: PAD + ITEM.width + PAD,
-  withWork: PAD + ITEM.width + COLUMN_GAP + ITEM.width + PAD,
-};
-const ISLAND_GAP = 48;
+const ISLAND_LEFT = ITEM.width + WING_GAP;
+const ISLAND_GAP = 28;
 
-/** A ordem da coluna da esquerda e da direita das ilhas. */
+/** A ordem da coluna âncora e do conteúdo dentro das ilhas. */
 const SIDE_ORDER: TraceabilityNodeKind[] = ['department', 'person'];
-const WORK_ORDER: TraceabilityNodeKind[] = ['ticket', 'task', 'part'];
+const WORK_ORDER: TraceabilityNodeKind[] = ['ticket', 'task', 'part', 'inventory', 'disposal'];
+
+/** As categorias do filtro rápido no mapa de rastreabilidade. */
+export const TRACEABILITY_FILTER_KEYS = ['computer', 'ticket', 'stock', 'disposal', 'task'] as const;
+export type TraceabilityFilterKey = (typeof TRACEABILITY_FILTER_KEYS)[number];
+
+type DirectGroupSpec = {
+  key: Exclude<TraceabilityFilterKey, 'computer'>;
+  label: string;
+  singular: string;
+  plural: string;
+  kinds: readonly TraceabilityNodeKind[];
+};
+
+const DIRECT_GROUPS: readonly DirectGroupSpec[] = [
+  { key: 'ticket', label: 'Chamados', singular: 'chamado', plural: 'chamados', kinds: ['ticket'] },
+  {
+    key: 'stock',
+    label: 'Estoque',
+    singular: 'item',
+    plural: 'itens',
+    kinds: ['part', 'inventory'],
+  },
+  {
+    key: 'disposal',
+    label: 'Descarte',
+    singular: 'descarte',
+    plural: 'descartes',
+    kinds: ['disposal'],
+  },
+  { key: 'task', label: 'Tarefas', singular: 'tarefa', plural: 'tarefas', kinds: ['task'] },
+];
+
+const DIRECT_RELATION_HINTS: ReadonlySet<string> = new Set([
+  'solicitou',
+  'atendeu',
+  'acompanha',
+  'responsável',
+  'participa',
+  'patrimônio',
+  'descarte',
+  'descarte previsto',
+]);
 
 /**
  * O QUE ABRE NUM DIÁLOGO sobre o mapa (como no Paralegal): o endereço guarda o registro aberto
  * (`?focus=computer&id=4&ticket=52`), o link abre direto nele, e o voltar do navegador o fecha.
  */
-export const TRACEABILITY_OPEN_KINDS = ['computer', 'ticket', 'task', 'part'] as const;
+export const TRACEABILITY_OPEN_KINDS = [
+  'computer',
+  'ticket',
+  'task',
+  'part',
+  'inventory',
+] as const;
 export type TraceabilityOpenKind = (typeof TRACEABILITY_OPEN_KINDS)[number];
+
+export type TraceabilityOpenRecord =
+  | { kind: TraceabilityOpenKind; id: number }
+  | { kind: 'disposal'; key: string };
+
+const DISPOSAL_ENTRY_KEY_PATTERN = /^(computer|part|manual):\d+$/;
 
 const isOpenKind = (kind: string): kind is TraceabilityOpenKind =>
   (TRACEABILITY_OPEN_KINDS as readonly string[]).includes(kind);
 
+/** A categoria de filtro de cada tipo de nó; pessoa e departamento são âncoras (nulo). */
+export function traceabilityCategoryOf(kind: TraceabilityNodeKind): TraceabilityFilterKey | null {
+  if (kind === 'person' || kind === 'department') return null;
+  if (kind === 'part' || kind === 'inventory') return 'stock';
+
+  return kind;
+}
+
+/** Quantos itens de cada categoria existem no mapa (para os chips de filtro). */
+export function traceabilityCategoryCounts(
+  graph: TraceabilityGraph,
+): Record<TraceabilityFilterKey, number> {
+  const counts: Record<TraceabilityFilterKey, number> = {
+    computer: 0,
+    ticket: 0,
+    stock: 0,
+    disposal: 0,
+    task: 0,
+  };
+  for (const node of graph.nodes) {
+    const category = traceabilityCategoryOf(node.kind);
+    if (category) counts[category] += 1;
+  }
+
+  return counts;
+}
+
+const SUMMARY_NOUNS: Record<TraceabilityFilterKey, [string, string]> = {
+  computer: ['máquina', 'máquinas'],
+  ticket: ['chamado', 'chamados'],
+  stock: ['item de estoque', 'itens de estoque'],
+  disposal: ['descarte', 'descartes'],
+  task: ['tarefa', 'tarefas'],
+};
+
+/** Resumo curto exibido na pílula inferior do canvas da Rastreabilidade. */
+export function traceabilitySummaryText(graph: TraceabilityGraph): string {
+  const counts = traceabilityCategoryCounts(graph);
+
+  return TRACEABILITY_FILTER_KEYS.filter((key) => counts[key] > 0)
+    .map((key) => {
+      const total = counts[key];
+      const [singular, plural] = SUMMARY_NOUNS[key];
+      return `${total} ${total === 1 ? singular : plural}`;
+    })
+    .join(' · ');
+}
+
+function addEdgeSources(
+  edges: readonly TraceabilityEdge[],
+  kept: Set<string>,
+  matchesSource: (source: string) => boolean,
+): void {
+  for (const edge of edges) {
+    if (matchesSource(edge.source) && kept.has(edge.target)) kept.add(edge.source);
+  }
+}
+
+/**
+ * Recorta o grafo pelas categorias marcadas, mantendo sempre o ponto de partida e os computadores
+ * que ligam um item filtrado (para nenhuma caixa ficar solta). Sem categoria marcada, devolve tudo.
+ */
+export function filterTraceabilityGraph(
+  graph: TraceabilityGraph,
+  selected: readonly TraceabilityFilterKey[],
+): TraceabilityGraph {
+  if (selected.length === 0) return graph;
+  const wanted = new Set(selected);
+  const kept = new Set(
+    graph.nodes
+      .filter((node) => {
+        const category = traceabilityCategoryOf(node.kind);
+        return category !== null && wanted.has(category);
+      })
+      .map((node) => node.id),
+  );
+  if (kept.size === 0) return { focusId: graph.focusId, nodes: [], edges: [] };
+
+  /* Mantém os computadores que servem de ponte e as pessoas/departamentos ligados ao que sobrou. */
+  addEdgeSources(graph.edges, kept, (source) => source.startsWith('computer:'));
+  addEdgeSources(graph.edges, kept, isSideKind);
+  if (graph.nodes.some((node) => node.id === graph.focusId)) kept.add(graph.focusId);
+
+  return {
+    focusId: graph.focusId,
+    nodes: graph.nodes.filter((node) => kept.has(node.id)),
+    edges: graph.edges.filter((edge) => kept.has(edge.source) && kept.has(edge.target)),
+  };
+}
+
 /** O registro aberto no endereço, se houver. */
-export function openRecordOf(
-  params: URLSearchParams,
-): { kind: TraceabilityOpenKind; id: number } | null {
+export function openRecordOf(params: URLSearchParams): TraceabilityOpenRecord | null {
   for (const kind of TRACEABILITY_OPEN_KINDS) {
     const id = Number(params.get(kind));
     if (Number.isInteger(id) && id > 0) return { kind, id };
+  }
+  const disposal = params.get('disposal');
+  if (disposal && DISPOSAL_ENTRY_KEY_PATTERN.test(disposal)) {
+    return { kind: 'disposal', key: disposal };
   }
 
   return null;
@@ -77,13 +228,34 @@ export function searchOf(values: Record<string, string>): string {
 export function withoutOpenRecord(params: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(params);
   for (const kind of TRACEABILITY_OPEN_KINDS) next.delete(kind);
+  next.delete('disposal');
 
   return next;
 }
 
+function disposalHref(node: TraceabilityNode, params: URLSearchParams): string | null {
+  const key = node.id.slice('disposal:'.length);
+  const next = withoutOpenRecord(params);
+  if (DISPOSAL_ENTRY_KEY_PATTERN.test(key)) {
+    next.set('disposal', key);
+    return `?${next}`;
+  }
+  if (key.startsWith('ticket-stock:') && node.recordId !== null) {
+    next.set('ticket', String(node.recordId));
+    return `?${next}`;
+  }
+  if (key.startsWith('inventory:') && node.recordId !== null) {
+    next.set('inventory', String(node.recordId));
+    return `?${next}`;
+  }
+
+  return null;
+}
+
 /**
  * Onde a caixa leva — sempre de volta à Rastreabilidade: a pessoa e o departamento viram o novo
- * ponto de partida; o computador, o chamado, a tarefa e a peça abrem no diálogo sobre o mapa.
+ * ponto de partida; o computador, o chamado, a tarefa, a peça, o patrimônio e o descarte abrem no
+ * diálogo sobre o mapa.
  */
 export function traceabilityHref(
   node: TraceabilityNode,
@@ -93,6 +265,7 @@ export function traceabilityHref(
   if (node.kind === 'person' || node.kind === 'department') {
     return `?${new URLSearchParams({ focus: node.kind, id: key })}`;
   }
+  if (node.kind === 'disposal') return disposalHref(node, params);
   if (!isOpenKind(node.kind) || node.recordId === null) return null;
   const next = withoutOpenRecord(params);
   next.set(node.kind, String(node.recordId));
@@ -103,27 +276,30 @@ export function traceabilityHref(
 const isSideKind = (nodeId: string) =>
   nodeId.startsWith('department:') || nodeId.startsWith('person:');
 
-function edgeOf(edge: TraceabilityEdge): Edge {
-  const style = edge.isPending
-    ? 'stroke: var(--primary); stroke-width: 2; stroke-dasharray: 6 4;'
-    : edge.isPast
-      ? 'stroke: var(--muted-foreground); stroke-width: 1.5; stroke-dasharray: 2 4; opacity: 0.6;'
-      : 'stroke: var(--muted-foreground); stroke-width: 1.5;';
+function edgeStyleOf(flags: { isPending: boolean; isPast: boolean }): string {
+  if (flags.isPending) return 'stroke: var(--primary); stroke-width: 2; stroke-dasharray: 6 4;';
+  if (flags.isPast) {
+    return 'stroke: var(--muted-foreground); stroke-width: 1.5; stroke-dasharray: 2 4; opacity: 0.6;';
+  }
 
+  return 'stroke: var(--muted-foreground); stroke-width: 1.5;';
+}
+
+function edgeOf(edge: TraceabilityEdge): Edge {
   return {
     id: edge.id,
     source: edge.source,
     target: edge.target,
-    /* Do departamento e da pessoa (a coluna da esquerda) a linha é CURVA: as retas em degrau de
-       várias caixas se juntavam no mesmo trecho antes da máquina, e os chips ficavam uns em cima
-       dos outros. Dentro da ilha, o degrau continua (é uma máquina para vários itens). */
+    sourceHandle: 'right',
+    targetHandle: 'left',
+    /* Do departamento e da pessoa a linha é CURVA; dentro da ilha do computador, em degrau. */
     type: isSideKind(edge.source) ? 'default' : 'smoothstep',
     label: edge.label ?? undefined,
     labelStyle: EDGE_LABEL_STYLE,
     animated: edge.isPending,
     selectable: false,
     focusable: false,
-    style,
+    style: edgeStyleOf(edge),
   };
 }
 
@@ -141,69 +317,271 @@ function itemNode(
     type: 'item',
     position,
     ...ITEM,
+    draggable: false,
     data: { ...node, href: traceabilityHref(node, params) },
-    ...(parentId ? { parentId, extent: 'parent' as const, draggable: false } : {}),
+    ...(parentId ? { parentId, extent: 'parent' as const } : {}),
   };
 }
 
-/** O que saiu da máquina (chamado, peça, tarefa), na ordem da coluna. */
-function workOf(computerId: string, graph: TraceabilityGraph): TraceabilityNode[] {
+/** O que saiu da máquina (chamado, peça, descarte, tarefa), ainda não colocado em outra ilha. */
+function workOf(
+  computerId: string,
+  graph: TraceabilityGraph,
+  placed: ReadonlySet<string>,
+): TraceabilityNode[] {
   const targets = new Set(
     graph.edges.filter((edge) => edge.source === computerId).map((edge) => edge.target),
   );
 
   return graph.nodes
-    .filter((node) => targets.has(node.id) && WORK_ORDER.includes(node.kind))
+    .filter(
+      (node) => targets.has(node.id) && WORK_ORDER.includes(node.kind) && !placed.has(node.id),
+    )
     .sort(byOrder(WORK_ORDER));
 }
 
-/** As ilhas dos computadores, uma embaixo da outra, e a coluna das pessoas e departamentos. */
-export function buildTraceabilityMap(
+function gridColumnsFor(count: number): number {
+  if (count <= 2) return 1;
+  if (count <= 8) return 2;
+
+  return 3;
+}
+
+function workColumnsFor(count: number): number {
+  return count > 6 ? 2 : 1;
+}
+
+function capitalize(text: string): string {
+  return text ? `${text[0]!.toUpperCase()}${text.slice(1)}` : text;
+}
+
+function enrichDirectSublabel(node: TraceabilityNode, edgeLabel: string | null): TraceabilityNode {
+  if (!edgeLabel) return node;
+  const shouldInclude = DIRECT_RELATION_HINTS.has(edgeLabel) || edgeLabel.includes('un.');
+  if (!shouldInclude) return node;
+  const prefix = capitalize(edgeLabel);
+  if (node.sublabel?.toLowerCase().startsWith(edgeLabel.toLowerCase())) return node;
+
+  return {
+    ...node,
+    sublabel: node.sublabel ? `${prefix} · ${node.sublabel}` : prefix,
+  };
+}
+
+type LayoutChunk = { nodes: TraceabilityMapNode[]; height: number };
+
+function buildComputerChunk(
   graph: TraceabilityGraph,
-  params: URLSearchParams = new URLSearchParams(),
-): TraceabilityMap {
+  placed: Set<string>,
+  params: URLSearchParams,
+): LayoutChunk {
   const nodes: TraceabilityMapNode[] = [];
-  const side = graph.nodes
-    .filter((node) => SIDE_ORDER.includes(node.kind))
-    .sort(byOrder(SIDE_ORDER));
-  side.forEach((node, index) => nodes.push(itemNode(node, { x: 0, y: index * ROW }, params)));
   let top = 0;
   for (const computer of graph.nodes.filter((node) => node.kind === 'computer')) {
-    const work = workOf(computer.id, graph);
-    const rows = Math.max(work.length, 1);
+    const work = workOf(computer.id, graph, placed);
+    const workCols = work.length ? workColumnsFor(work.length) : 0;
+    const rows = work.length ? Math.ceil(work.length / workCols) : 1;
     const height = rows * ROW - GAP + PAD * 2;
+    const width = workCols
+      ? PAD + ITEM.width + COLUMN_GAP + workCols * ITEM.width + (workCols - 1) * GAP + PAD
+      : PAD + ITEM.width + PAD;
     const islandId = `island:${computer.id}`;
     nodes.push({
       id: islandId,
       type: 'island',
       position: { x: ISLAND_LEFT, y: top },
-      width: work.length ? ISLAND_WIDTH.withWork : ISLAND_WIDTH.alone,
+      width,
       height,
+      draggable: false,
       data: { title: computer.label },
       selectable: false,
     });
     nodes.push(
       itemNode(computer, { x: PAD, y: Math.round((height - ITEM.height) / 2) }, params, islandId),
     );
-    work.forEach((node, index) =>
+    placed.add(computer.id);
+    work.forEach((node, index) => {
+      const col = index % workCols;
+      const row = Math.floor(index / workCols);
       nodes.push(
         itemNode(
           node,
-          { x: PAD + ITEM.width + COLUMN_GAP, y: PAD + index * ROW },
+          { x: PAD + ITEM.width + COLUMN_GAP + col * (ITEM.width + GAP), y: PAD + row * ROW },
           params,
           islandId,
         ),
-      ),
-    );
+      );
+      placed.add(node.id);
+    });
     top += height + ISLAND_GAP;
   }
-  const placed = new Set(nodes.map((node) => node.id));
+
+  return { nodes, height: top > 0 ? top - ISLAND_GAP : 0 };
+}
+
+type DirectResult = {
+  chunk: LayoutChunk;
+  edges: Edge[];
+  directItemIds: Set<string>;
+};
+
+function directIslandEdgesFor(
+  islandId: string,
+  group: DirectGroupSpec,
+  items: readonly TraceabilityNode[],
+  graph: TraceabilityGraph,
+  side: 'left' | 'right',
+): Edge[] {
+  const itemIds = new Set(items.map((item) => item.id));
+  const bySource = new Map<string, { count: number; isPending: boolean; isPast: boolean }>();
+  for (const edge of graph.edges) {
+    if (!itemIds.has(edge.target) || !isSideKind(edge.source)) continue;
+    const current = bySource.get(edge.source) ?? { count: 0, isPending: false, isPast: true };
+    current.count += 1;
+    current.isPending = current.isPending || edge.isPending;
+    current.isPast = current.isPast && edge.isPast;
+    bySource.set(edge.source, current);
+  }
+
+  return [...bySource.entries()].map(([source, summary]) => ({
+    id: `${source}->${islandId}`,
+    source,
+    target: islandId,
+    sourceHandle: side === 'left' ? 'left' : 'right',
+    targetHandle: side === 'left' ? 'right' : 'left',
+    type: 'default',
+    label: `${summary.count} ${summary.count === 1 ? group.singular : group.plural}`,
+    labelStyle: EDGE_LABEL_STYLE,
+    animated: summary.isPending,
+    selectable: false,
+    focusable: false,
+    style: edgeStyleOf(summary),
+  }));
+}
+
+function buildDirectIslands(
+  graph: TraceabilityGraph,
+  placed: Set<string>,
+  params: URLSearchParams,
+  side: 'left' | 'right',
+): DirectResult {
+  const remaining = graph.nodes.filter(
+    (node) => WORK_ORDER.includes(node.kind) && !placed.has(node.id),
+  );
+  const directItemIds = new Set<string>();
+  const nodes: TraceabilityMapNode[] = [];
+  const edges: Edge[] = [];
+  if (!remaining.length) return { chunk: { nodes, height: 0 }, edges, directItemIds };
+
+  const edgeLabelByTarget = new Map<string, string | null>();
+  for (const edge of graph.edges) {
+    if (isSideKind(edge.source)) edgeLabelByTarget.set(edge.target, edge.label);
+  }
+
+  let top = 0;
+  for (const group of DIRECT_GROUPS) {
+    const items = remaining
+      .filter((node) => group.kinds.includes(node.kind))
+      .sort(byOrder(WORK_ORDER));
+    if (!items.length) continue;
+
+    const cols = gridColumnsFor(items.length);
+    const rows = Math.ceil(items.length / cols);
+    const width = PAD + cols * ITEM.width + (cols - 1) * GAP + PAD;
+    const height = GROUP_HEADING_HEIGHT + rows * ROW - GAP + PAD * 2;
+    const islandId = `island:direct:${group.key}`;
+    const x = side === 'left' ? -(width + WING_GAP) : ISLAND_LEFT;
+    nodes.push({
+      id: islandId,
+      type: 'island',
+      position: { x, y: top },
+      width,
+      height,
+      draggable: false,
+      data: {
+        title: `${group.label} (${items.length})`,
+        heading: group.label,
+        count: items.length,
+        category: group.key,
+        side,
+      },
+      selectable: false,
+    });
+    items.forEach((node, index) => {
+      const col = index % cols;
+      const row = Math.floor(index / cols);
+      const enriched = enrichDirectSublabel(node, edgeLabelByTarget.get(node.id) ?? null);
+      nodes.push(
+        itemNode(
+          enriched,
+          { x: PAD + col * (ITEM.width + GAP), y: PAD + GROUP_HEADING_HEIGHT + row * ROW },
+          params,
+          islandId,
+        ),
+      );
+      placed.add(node.id);
+      directItemIds.add(node.id);
+    });
+    edges.push(...directIslandEdgesFor(islandId, group, items, graph, side));
+    top += height + ISLAND_GAP;
+  }
+
+  return { chunk: { nodes, height: top > 0 ? top - ISLAND_GAP : 0 }, edges, directItemIds };
+}
+
+function shiftRootY(nodes: TraceabilityMapNode[], offsetY: number): TraceabilityMapNode[] {
+  if (offsetY === 0) return nodes;
+
+  return nodes.map((node) =>
+    node.parentId
+      ? node
+      : { ...node, position: { x: node.position.x, y: node.position.y + offsetY } },
+  );
+}
+
+/**
+ * Monta o mapa equilibrado em tela cheia: centro com pessoas/departamento, máquinas à direita e
+ * grupos de vínculos diretos à esquerda (ou à direita, quando não há máquinas).
+ */
+export function buildTraceabilityMap(
+  graph: TraceabilityGraph,
+  params: URLSearchParams = new URLSearchParams(),
+): TraceabilityMap {
+  const placed = new Set<string>();
+  const sideNodes = graph.nodes
+    .filter((node) => SIDE_ORDER.includes(node.kind))
+    .sort(byOrder(SIDE_ORDER));
+  const sideItems = sideNodes.map((node, index) => {
+    placed.add(node.id);
+    return itemNode(node, { x: 0, y: index * ROW }, params);
+  });
+  const sideHeight = sideItems.length > 0 ? sideItems.length * ROW - GAP : 0;
+
+  const computers = buildComputerChunk(graph, placed, params);
+  const directSide: 'left' | 'right' = computers.nodes.length > 0 ? 'left' : 'right';
+  const direct = buildDirectIslands(graph, placed, params, directSide);
+
+  const totalHeight = Math.max(sideHeight, computers.height, direct.chunk.height);
+  const centerY = (height: number) => Math.max(0, Math.round((totalHeight - height) / 2));
+
+  const nodes = [
+    ...shiftRootY(sideItems, centerY(sideHeight)),
+    ...shiftRootY(computers.nodes, centerY(computers.height)),
+    ...shiftRootY(direct.chunk.nodes, centerY(direct.chunk.height)),
+  ];
+
+  const regularEdges = graph.edges
+    .filter(
+      (edge) =>
+        placed.has(edge.source) &&
+        placed.has(edge.target) &&
+        !(isSideKind(edge.source) && direct.directItemIds.has(edge.target)),
+    )
+    .map(edgeOf);
 
   return {
     nodes,
-    edges: graph.edges
-      .filter((edge) => placed.has(edge.source) && placed.has(edge.target))
-      .map(edgeOf),
+    edges: [...regularEdges, ...direct.edges],
   };
 }
 
@@ -213,5 +591,7 @@ export const TRACEABILITY_KIND_LABELS: Record<TraceabilityNodeKind, string> = {
   department: 'Departamento',
   ticket: 'Chamado',
   part: 'Peça',
+  inventory: 'Patrimônio',
+  disposal: 'Descarte',
   task: 'Tarefa',
 };
