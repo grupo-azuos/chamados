@@ -114,7 +114,7 @@
 </script>
 
 {#if data.groupBy === 'project'}
-  <div class="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
+  <div class="grid grid-cols-1 items-stretch gap-4 pb-2 xl:grid-cols-2">
     {#each data.clusters as cluster (cluster.project.id)}
       {@const alertText = alertSummaryOf(cluster)}
       {@const previewItems = cluster.items.slice(0, CLUSTER_PREVIEW_LIMIT)}
@@ -254,7 +254,7 @@
     {/each}
   </div>
 {:else}
-  <div class="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
+  <div class="grid grid-cols-1 items-stretch gap-4 pb-2 xl:grid-cols-2">
     {#each data.deadlineGroups as group (group.key)}
       {@const previewItems = group.items.slice(0, CLUSTER_PREVIEW_LIMIT)}
       <ContentCard

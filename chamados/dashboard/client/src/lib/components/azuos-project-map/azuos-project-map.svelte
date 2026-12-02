@@ -117,6 +117,7 @@
     PopoverTrigger,
   } from '$lib/components/azuos-popover/azuos-popover';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
+  import { cn } from '$lib/utils/cn';
   import {
     buildProjectMapView,
     PROJECT_MAP_GROUP_OPTIONS,
@@ -439,9 +440,16 @@
     state={{ isOpen: isExpanded }}
     actions={{ onClose: () => (isExpanded = false) }}
   >
-    <div class="flex h-full flex-col gap-4 overflow-y-auto p-6">
+    <div class="flex h-full flex-col gap-4 overflow-hidden p-6">
       {@render toolbar(true)}
-      <div class="min-h-0 flex-1">{@render body(true)}</div>
+      <div
+        class={cn(
+          'min-h-0 flex-1',
+          data.mapMode === 'clusters' && 'overflow-y-auto pb-6',
+        )}
+      >
+        {@render body(true)}
+      </div>
     </div>
   </ExpandableScreen>
 </section>
