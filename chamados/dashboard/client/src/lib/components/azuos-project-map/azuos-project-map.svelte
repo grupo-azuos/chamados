@@ -420,13 +420,11 @@
   {:else if data.mapMode === 'gantt'}
     <MapGantt
       data={{ view }}
-      ui={{
-        isCentral: ui?.isCentral,
-        isExpanded: expanded,
-        isFullCanvas: expanded && isFullCanvas,
-      }}
+      ui={{ isCentral: ui?.isCentral }}
       state={{
         canEdit: mapState?.canEdit,
+        isExpanded: expanded,
+        isFullCanvas: expanded && isFullCanvas,
         isUpdatingStatus: mapState?.isUpdatingStatus,
       }}
       actions={{
@@ -439,13 +437,11 @@
   {:else}
     <FlowCanvas
       data={{ mode: data.mapMode, view, statusFilter: data.statusFilter }}
-      ui={{
-        isCentral: ui?.isCentral,
-        isExpanded: expanded,
-        isFullCanvas: expanded && isFullCanvas,
-      }}
+      ui={{ isCentral: ui?.isCentral }}
       state={{
         canEdit: mapState?.canEdit,
+        isExpanded: expanded,
+        isFullCanvas: expanded && isFullCanvas,
         isUpdatingStatus: mapState?.isUpdatingStatus,
       }}
       actions={{

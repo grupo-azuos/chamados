@@ -30,10 +30,10 @@
       fitKey: string;
     };
     state: {
-      criticalOnly: boolean;
-      allLanesCollapsed: boolean;
-      allTreeExpanded: boolean;
-      showCrossLinks: boolean;
+      isCriticalOnly: boolean;
+      isAllLanesCollapsed: boolean;
+      isAllTreeExpanded: boolean;
+      isCrossLinksVisible: boolean;
       isFullCanvas?: boolean;
     };
     actions: {
@@ -68,28 +68,28 @@
     <ActionButton
       data={{ label: 'Caminho crítico' }}
       ui={{
-        variant: controlState.criticalOnly ? 'primary' : 'ghost',
+        variant: controlState.isCriticalOnly ? 'primary' : 'ghost',
         size: 'sm',
         icon: AlertTriangle,
       }}
       actions={{ onClick: actions.onToggleCritical }}
     />
     <ActionButton
-      data={{ label: controlState.allLanesCollapsed ? 'Expandir raias' : 'Recolher raias' }}
+      data={{ label: controlState.isAllLanesCollapsed ? 'Expandir raias' : 'Recolher raias' }}
       ui={{
         variant: 'ghost',
         size: 'sm',
-        icon: controlState.allLanesCollapsed ? ChevronsUpDown : ChevronsDownUp,
+        icon: controlState.isAllLanesCollapsed ? ChevronsUpDown : ChevronsDownUp,
       }}
       actions={{ onClick: actions.onToggleAllLanes }}
     />
   {:else if data.mode === 'tree'}
     <ActionButton
-      data={{ label: controlState.allTreeExpanded ? 'Recolher todos' : 'Expandir todos' }}
+      data={{ label: controlState.isAllTreeExpanded ? 'Recolher todos' : 'Expandir todos' }}
       ui={{
         variant: 'ghost',
         size: 'sm',
-        icon: controlState.allTreeExpanded ? ChevronsDownUp : ChevronsUpDown,
+        icon: controlState.isAllTreeExpanded ? ChevronsDownUp : ChevronsUpDown,
       }}
       actions={{ onClick: actions.onToggleAllTree }}
     />
@@ -97,7 +97,7 @@
     <ActionButton
       data={{ label: 'Dependências cruzadas' }}
       ui={{
-        variant: controlState.showCrossLinks ? 'secondary' : 'ghost',
+        variant: controlState.isCrossLinksVisible ? 'secondary' : 'ghost',
         size: 'sm',
         icon: GitBranch,
       }}

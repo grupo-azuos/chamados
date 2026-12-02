@@ -226,6 +226,25 @@ describe('AzuosProjectMap', () => {
   });
 
   // feliz
+  it('opens fullscreen mode from the view and toggles 100% canvas focus without losing controls', async () => {
+    setup({ mapMode: 'gantt' });
+
+    const ganttRegion = screen.getByRole('region', { name: 'Roadmap Gantt dos projetos' });
+    await userEvent.click(within(ganttRegion).getByRole('button', { name: 'Tela cheia' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Mapa dos projetos' });
+    expect(within(dialog).getByRole('textbox', { name: 'Buscar' })).toBeInTheDocument();
+
+    /* Dentro da tela expandida, Tela cheia oculta os filtros para focar 100% no mapa. */
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tela cheia' }));
+    expect(within(dialog).queryByRole('textbox', { name: 'Buscar' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Sair da tela cheia' })).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sair da tela cheia' }));
+    expect(within(dialog).getByRole('textbox', { name: 'Buscar' })).toBeInTheDocument();
+  });
+
+  // feliz
   it('opens the filters popover and lets the user toggle displayed kinds', async () => {
     setup();
 
