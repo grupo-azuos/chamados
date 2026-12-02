@@ -16,5 +16,5 @@
   } = $props();
 
   // svelte-ignore state_referenced_locally
-  onReady(useDataView(getRows, config, options));
+  onReady(useDataView(() => getRows(), config, options));
 </script>
