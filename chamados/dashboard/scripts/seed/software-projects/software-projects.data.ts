@@ -1,3 +1,4 @@
+import { type SoftwareProjectDeliverableInsert } from '../../../server/src/lib/db/schema/software-project-deliverables.schema';
 import { type SoftwareProjectInsert } from '../../../server/src/lib/db/schema/software-projects.schema';
 
 /** Repositórios visíveis em `gh repo list grupo-azuos` em 2026-10-08. */
@@ -38,9 +39,71 @@ export const SOFTWARE_PROJECTS_SEED: SoftwareProjectInsert[] = ORGANIZATION_REPO
     githubRepoName: repository.name,
     status: 'active',
     color: COLORS[index % COLORS.length]!,
+    currentFocus:
+      index === 0
+        ? 'Ajustes de permissões e autenticação'
+        : index === 1
+          ? 'Fluxo de acompanhamento de prazos'
+          : null,
     createdBy: 'demo@azuos.local',
   }),
 );
+
+export function getDeliverablesSeed(): SoftwareProjectDeliverableInsert[] {
+  const now = new Date();
+  const offsetDay = (days: number): string => {
+    const date = new Date(now);
+    date.setDate(now.getDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+
+  return [
+    {
+      id: 1,
+      projectId: 1,
+      title: 'DEMO · Revisão do fluxo de convites',
+      description: 'Validar envio de convite e expiração do link.',
+      status: 'in_progress',
+      dueDate: offsetDay(3),
+      position: 0,
+      createdBy: 'demo@azuos.local',
+      createdAt: now,
+    },
+    {
+      id: 2,
+      projectId: 1,
+      title: 'DEMO · Auditoria de acessos por módulo',
+      description: 'Garantir registro de concessões no histórico.',
+      status: 'done',
+      dueDate: offsetDay(-2),
+      position: 1,
+      createdBy: 'demo@azuos.local',
+      createdAt: now,
+    },
+    {
+      id: 3,
+      projectId: 2,
+      title: 'DEMO · Painel de prazos por empresa',
+      description: 'Exibir entregas vencendo na semana.',
+      status: 'review',
+      dueDate: offsetDay(1),
+      position: 0,
+      createdBy: 'demo@azuos.local',
+      createdAt: now,
+    },
+    {
+      id: 4,
+      projectId: 2,
+      title: 'DEMO · Exportação de relatório mensal',
+      description: 'Aguardando definição do modelo de colunas.',
+      status: 'blocked',
+      dueDate: offsetDay(-1),
+      position: 1,
+      createdBy: 'demo@azuos.local',
+      createdAt: now,
+    },
+  ];
+}
 
 /** A timeline é preenchida somente pela sincronização com o GitHub. */
 export const SOFTWARE_TIMELINE_SEED: never[] = [];
