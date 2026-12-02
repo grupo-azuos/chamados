@@ -1,5 +1,6 @@
 import { createForm } from '@tanstack/svelte-form';
 import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
 import {
   type SoftwareProject,
   type SoftwareProjectForm,
@@ -8,14 +9,14 @@ import {
 } from '@template/shared/schemas/software-project.schema';
 import { type TicketAssigneeOption } from '@template/shared/schemas/ticket.schema';
 import { writable } from 'svelte/store';
-import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
 
 import { readError } from '$lib/api/http-client';
 import { softwareProjectsApi } from '$lib/api/software-projects.api';
 import { ticketsApi } from '$lib/api/tickets.api';
+import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
 import { toFieldState } from '$lib/hooks/use-form-projection/use-form-projection.svelte';
-import { SOFTWARE_PROJECTS_QUERY_KEY } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
+import { SOFTWARE_PROJECTS_QUERY_KEY } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
 import { TICKETS_QUERY_KEY } from '$lib/hooks/use-ticket-list/use-ticket-list.svelte';
 import { type FormFieldState } from '$lib/types/form-field.type';
 
@@ -24,7 +25,10 @@ export type SoftwareProjectFormField = keyof SoftwareProjectForm;
 export type ResponsibleOption = { value: string; label: string };
 
 /** A situação atual não some enquanto o cadastro carrega ou quando a busca falha. */
-export function statusOptionsFor(options: SoftwareProjectStatusOption[], current: string): SoftwareProjectStatusOption[] {
+export function statusOptionsFor(
+  options: SoftwareProjectStatusOption[],
+  current: string,
+): SoftwareProjectStatusOption[] {
   if (!current || options.some((option) => option.value === current)) return options;
   return [...options, { value: current, label: softwareProjectStatusLabel(current) }];
 }
@@ -33,7 +37,9 @@ export type SoftwareProjectFormModel = {
   data: {
     mode: 'create' | 'edit';
     fields: Record<SoftwareProjectFormField, FormFieldState>;
-    /** Quem pode responder pelo sistema (quem atende Sistema), com "Sem responsável" na frente. */
+    /** Quem pode responder pelo sistema (com foto para o campo de pessoa). */
+    responsiblePeople: AzuosPersonPickerPerson[];
+    /** Mantido para compatibilidade de testes legados. */
     responsibleOptions: ResponsibleOption[];
     statusOptions: SoftwareProjectStatusOption[];
   };
@@ -61,6 +67,8 @@ function resolveInitialProjectValues(project: SoftwareProject | null): SoftwareP
       status: '',
       color: 'blue',
       responsibleId: '',
+      targetDate: '',
+      currentFocus: '',
     };
   }
   return {
@@ -70,36 +78,53 @@ function resolveInitialProjectValues(project: SoftwareProject | null): SoftwareP
     status: project.status,
     color: project.color,
     responsibleId: project.responsibleId ?? '',
+    targetDate: project.targetDate ?? '',
+    currentFocus: project.currentFocus ?? '',
   };
 }
 
 /**
- * As opções do campo de responsável. Quem já responde pelo sistema e deixou de atender Sistema
- * continua na lista: sem isso o campo apareceria vazio, como se ninguém respondesse por ele.
+ * Quem pode responder pelo sistema (com foto quando existir). Quem já responde pelo sistema e
+ * deixou de atender Sistema continua na lista para o campo não aparecer vazio na edição.
  */
+export function responsiblePeopleFor(
+  attendants: readonly TicketAssigneeOption[],
+  project: SoftwareProject | null,
+): AzuosPersonPickerPerson[] {
+  const people: AzuosPersonPickerPerson[] = attendants.map((attendant) => ({
+    id: attendant.id,
+    name: attendant.name,
+    photo: attendant.avatarUrl ?? null,
+  }));
+  const current = project?.responsibleId;
+  if (!current || people.some((person) => person.id === current)) return people;
+
+  return [...people, { id: current, name: project?.responsibleName ?? 'Responsável atual', photo: null }];
+}
+
 export function responsibleOptionsFor(
   attendants: readonly TicketAssigneeOption[],
   project: SoftwareProject | null,
 ): ResponsibleOption[] {
-  const options = attendants.map((attendant) => ({ value: attendant.id, label: attendant.name }));
-  const current = project?.responsibleId;
-  const isMissing = current && !options.some((option) => option.value === current);
-  const withCurrent = isMissing
-    ? [...options, { value: current, label: project?.responsibleName ?? 'Responsável atual' }]
-    : options;
+  const people = responsiblePeopleFor(attendants, project);
 
-  return [{ value: '', label: '(Sem responsável)' }, ...withCurrent];
+  return [
+    { value: '', label: '(Sem responsável)' },
+    ...people.map((person) => ({ value: person.id, label: person.name })),
+  ];
 }
 
 function saveProject(project: SoftwareProject | null, values: SoftwareProjectForm) {
   const payload = {
     name: values.name,
-    description: values.description ? values.description.trim() : null,
+    description: values.description.trim() ? values.description.trim() : null,
     repositoryUrl: values.repositoryUrl,
     status: values.status,
     color: values.color,
     /* Vazio é "sem responsável": vai como nulo, que o servidor lê como "tirar". */
     responsibleId: values.responsibleId || null,
+    targetDate: values.targetDate.trim() ? values.targetDate.trim() : null,
+    currentFocus: values.currentFocus.trim() ? values.currentFocus.trim() : null,
   };
   if (project) {
     return softwareProjectsApi.update(project.id, payload);
@@ -113,25 +138,29 @@ export function useSoftwareProjectFormModel({
 }: {
   project: SoftwareProject | null;
   onSaved: () => void;
-  }): SoftwareProjectFormModel {
+}): SoftwareProjectFormModel {
   const queryClient = useQueryClient();
   const isEdit = project !== null;
   const statusQueryKey = ['software-project-statuses'];
-  const statuses = mirrorStore(createQuery(writable({ queryKey: statusQueryKey, queryFn: softwareProjectsApi.statusOptions })));
-  const registerStatus = mirrorStore(createMutation({
-    mutationFn: (name: string) => softwareProjectsApi.registerStatus(name),
-    onSuccess: (option: SoftwareProjectStatusOption) => {
-      queryClient.setQueryData<SoftwareProjectStatusOption[]>(statusQueryKey, (previous = []) =>
-        [...previous.filter((item) => item.value !== option.value), option]);
-      form.setFieldValue('status', option.value);
-      form.setFieldMeta('status', (meta) => ({ ...meta, isTouched: true }));
-      void form.validateField('status', 'change');
-      void queryClient.invalidateQueries({ queryKey: statusQueryKey });
-    },
-  }));
+  const statuses = mirrorStore(
+    createQuery(writable({ queryKey: statusQueryKey, queryFn: softwareProjectsApi.statusOptions })),
+  );
+  const registerStatus = mirrorStore(
+    createMutation({
+      mutationFn: (name: string) => softwareProjectsApi.registerStatus(name),
+      onSuccess: (option: SoftwareProjectStatusOption) => {
+        queryClient.setQueryData<SoftwareProjectStatusOption[]>(statusQueryKey, (previous = []) => [
+          ...previous.filter((item) => item.value !== option.value),
+          option,
+        ]);
+        form.setFieldValue('status', option.value);
+        form.setFieldMeta('status', (meta) => ({ ...meta, isTouched: true }));
+        void form.validateField('status', 'change');
+        void queryClient.invalidateQueries({ queryKey: statusQueryKey });
+      },
+    }),
+  );
 
-  /* Quem pode responder pelo sistema: os mesmos que podem ser responsáveis por um chamado de
-     Sistema. A lista vem da mesma consulta do formulário de abrir chamado. */
   const attendants = mirrorStore(
     createQuery(
       writable({
@@ -169,6 +198,7 @@ export function useSoftwareProjectFormModel({
 
   return {
     get data() {
+      const attendantList = attendants.current.data ?? [];
       return {
         mode: (isEdit ? 'edit' : 'create') as 'create' | 'edit',
         fields: {
@@ -183,15 +213,30 @@ export function useSoftwareProjectFormModel({
             fieldMeta.current.repositoryUrl,
             isSubmitted.current,
           ),
-          status: toFieldState(values.current.status, fieldMeta.current.status, isSubmitted.current),
+          status: toFieldState(
+            values.current.status,
+            fieldMeta.current.status,
+            isSubmitted.current,
+          ),
           color: toFieldState(values.current.color, fieldMeta.current.color, isSubmitted.current),
           responsibleId: toFieldState(
             values.current.responsibleId,
             fieldMeta.current.responsibleId,
             isSubmitted.current,
           ),
+          targetDate: toFieldState(
+            values.current.targetDate,
+            fieldMeta.current.targetDate,
+            isSubmitted.current,
+          ),
+          currentFocus: toFieldState(
+            values.current.currentFocus,
+            fieldMeta.current.currentFocus,
+            isSubmitted.current,
+          ),
         },
-        responsibleOptions: responsibleOptionsFor(attendants.current.data ?? [], project),
+        responsiblePeople: responsiblePeopleFor(attendantList, project),
+        responsibleOptions: responsibleOptionsFor(attendantList, project),
         statusOptions: statusOptionsFor(statuses.current.data ?? [], values.current.status),
       };
     },
@@ -205,7 +250,9 @@ export function useSoftwareProjectFormModel({
       };
     },
     actions: {
-      onCreateStatus: (name) => { if (!registerStatus.current.isPending) registerStatus.current.mutate(name); },
+      onCreateStatus: (name) => {
+        if (!registerStatus.current.isPending) registerStatus.current.mutate(name);
+      },
       onChange: (field, value) => {
         form.setFieldValue(field, value as never);
         form.setFieldMeta(field, (prev) => ({ ...prev, isTouched: true }));

@@ -55,7 +55,10 @@
 </script>
 
 <script lang="ts">
-  import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
+  import {
+    projectDeadlineStateOf,
+    softwareProjectStatusLabel,
+  } from '@template/shared/domain/software-project.util';
 
   import ActionMenu from '$lib/components/azuos-action-menu/azuos-action-menu.svelte';
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
@@ -71,8 +74,14 @@
     TableRow,
     TableText,
   } from '$lib/components/azuos-table/azuos-table';
+  import {
+    deadlineToneOf,
+    formatDeadlineLabel,
+    localTodayIso,
+  } from '$lib/utils/project-map.util';
 
   let { data, state: tableState, actions }: AzuosProjectTableProps = $props();
+  const todayIso = localTodayIso();
 </script>
 
 <Table class="min-w-[880px]" aria-label="Lista de sistemas">
@@ -80,6 +89,7 @@
     <TableRow>
       <TableHead>Sistema</TableHead>
       <TableHead>Situação</TableHead>
+      <TableHead>Previsão</TableHead>
       <TableHead class="text-right">Chamados</TableHead>
       <TableHead class="text-right">PRs</TableHead>
       <TableHead>Responsável</TableHead>
@@ -88,6 +98,8 @@
   </TableHeader>
   <TableBody>
     {#each data.items as project (project.id)}
+      {@const deadlineState = projectDeadlineStateOf(project.targetDate, false, todayIso)}
+      {@const deadlineLabel = formatDeadlineLabel(project.targetDate, deadlineState, todayIso)}
       <!-- A linha inteira abre o sistema (clique e teclado), não só o nome. -->
       <TableRow onOpen={() => actions.onOpen(project)}>
         <TableCell>
@@ -100,20 +112,34 @@
             <!-- O nome numa linha só, cortado com "…" no teto da coluna (o inteiro no balão). -->
             <TableText data={{ text: project.name }} ui={{ className: 'max-w-72' }} />
           </button>
-          <a
-            href={repositoryHrefOf(project)}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-muted-foreground hover:text-foreground block max-w-72 truncate font-mono text-xs hover:underline"
-          >
-            {repositoryLabelOf(project)}
-          </a>
+          {#if project.currentFocus}
+            <p class="text-muted-foreground max-w-72 truncate text-xs">{project.currentFocus}</p>
+          {:else}
+            <a
+              href={repositoryHrefOf(project)}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-muted-foreground hover:text-foreground block max-w-72 truncate font-mono text-xs hover:underline"
+            >
+              {repositoryLabelOf(project)}
+            </a>
+          {/if}
         </TableCell>
         <TableCell>
           <StatusBadge
             data={{ label: softwareProjectStatusLabel(project.status) }}
             ui={{ tone: projectStatusTone(project), size: 'sm' }}
           />
+        </TableCell>
+        <TableCell>
+          {#if deadlineLabel}
+            <StatusBadge
+              data={{ label: deadlineLabel }}
+              ui={{ tone: deadlineToneOf(deadlineState), size: 'sm' }}
+            />
+          {:else}
+            <span class="text-muted-foreground text-xs">—</span>
+          {/if}
         </TableCell>
         <TableCell class="text-right tabular-nums">{project.openTicketsCount}</TableCell>
         <TableCell class="text-right tabular-nums">{project.pullRequestsCount}</TableCell>

@@ -2,13 +2,16 @@
   import { defineMeta } from '@storybook/addon-svelte-csf';
   import { fn } from 'storybook/test';
 
-  import ProjectFormDialog from './azuos-project-form-dialog.svelte';
   import { type SoftwareProjectFormModel } from '$lib/hooks/use-software-project-form/use-software-project-form.svelte';
+  import ProjectFormDialog from './azuos-project-form-dialog.svelte';
 
   const mockModel: SoftwareProjectFormModel = {
     data: {
       mode: 'create',
-      statusOptions: [{ value: 'Em homologação', label: 'Em homologação' }, { value: 'Em uso', label: 'Em uso' }],
+      statusOptions: [
+        { value: 'Em homologação', label: 'Em homologação' },
+        { value: 'Em uso', label: 'Em uso' },
+      ],
       fields: {
         name: { value: '', error: null },
         description: { value: '', error: null },
@@ -16,12 +19,17 @@
         status: { value: '', error: null },
         color: { value: 'blue', error: null },
         responsibleId: { value: '', error: null },
+        targetDate: { value: '', error: null },
+        currentFocus: { value: '', error: null },
       },
-      /* Dado INVENTADO: nenhum nome daqui existe. */
+      responsiblePeople: [
+        { id: 'u-ana', name: 'Ana Exemplo', photo: null },
+        { id: 'u-bia', name: 'Bia Teste', photo: null },
+      ],
       responsibleOptions: [
         { value: '', label: '(Sem responsável)' },
-        { value: 'u-ana', label: 'Ana Lima' },
-        { value: 'u-bia', label: 'Bia Costa' },
+        { value: 'u-ana', label: 'Ana Exemplo' },
+        { value: 'u-bia', label: 'Bia Teste' },
       ],
     },
     state: {
@@ -55,7 +63,7 @@
 />
 
 <Story
-  name="WithResponsible"
+  name="WithResponsibleAndPlan"
   args={{
     open: true,
     model: {
@@ -63,7 +71,12 @@
       data: {
         ...mockModel.data,
         mode: 'edit',
-        fields: { ...mockModel.data.fields, responsibleId: { value: 'u-ana', error: null } },
+        fields: {
+          ...mockModel.data.fields,
+          responsibleId: { value: 'u-ana', error: null },
+          targetDate: { value: '2026-12-20', error: null },
+          currentFocus: { value: 'Finalizando visão em Clusters para o gestor', error: null },
+        },
       },
     },
     onClose: fn(),

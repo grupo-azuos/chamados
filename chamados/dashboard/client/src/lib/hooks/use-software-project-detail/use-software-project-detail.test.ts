@@ -1,4 +1,7 @@
-import { type SoftwareProject } from '@template/shared/schemas/software-project.schema';
+import {
+  type SoftwareProject,
+  type SoftwareProjectDeliverable,
+} from '@template/shared/schemas/software-project.schema';
 import { type SoftwareTimelineEvent } from '@template/shared/schemas/software-timeline.schema';
 import { type Ticket } from '@template/shared/schemas/ticket.schema';
 import { render } from '@testing-library/svelte';
@@ -13,7 +16,12 @@ import {
 } from './use-software-project-detail.svelte';
 
 vi.mock('$lib/api/software-projects.api', () => ({
-  softwareProjectsApi: { get: vi.fn(), syncGithub: vi.fn() },
+  softwareProjectsApi: {
+    get: vi.fn(),
+    syncGithub: vi.fn(),
+    listDeliverables: vi.fn(),
+    updateDeliverable: vi.fn(),
+  },
 }));
 vi.mock('$lib/api/software-timeline.api', () => ({
   softwareTimelineApi: { list: vi.fn() },
@@ -43,9 +51,31 @@ function project(overrides: Partial<SoftwareProject> = {}): SoftwareProject {
     githubRepoName: 'chamados',
     responsibleId: null,
     responsibleName: null,
+    targetDate: '2026-12-15',
+    currentFocus: 'Visão em Clusters',
     openTicketsCount: 0,
     pullRequestsCount: 0,
     createdAt: '2026-09-01T12:00:00.000Z',
+    updatedAt: null,
+    archive: null,
+    ...overrides,
+  };
+}
+
+function deliverable(
+  overrides: Partial<SoftwareProjectDeliverable> = {},
+): SoftwareProjectDeliverable {
+  return {
+    id: 11,
+    projectId: 1,
+    title: 'Mapa em Clusters',
+    description: null,
+    status: 'in_progress',
+    dueDate: '2026-12-10',
+    ownerId: 'u-ana',
+    ownerName: 'Ana Exemplo',
+    position: 0,
+    createdAt: '2026-10-19T12:00:00.000Z',
     updatedAt: null,
     archive: null,
     ...overrides,
@@ -83,7 +113,9 @@ const page = <T,>(items: T[], total = items.length) => ({ items, total, page: 1,
 
 function mountModel(id = 1): SoftwareProjectDetailModel {
   let model!: SoftwareProjectDetailModel;
-  render(Harness, { props: { id, onReady: (ready: SoftwareProjectDetailModel) => (model = ready) } });
+  render(Harness, {
+    props: { id, onReady: (ready: SoftwareProjectDetailModel) => (model = ready) },
+  });
 
   return model;
 }
@@ -104,6 +136,10 @@ async function mountLoadedModel(): Promise<SoftwareProjectDetailModel> {
 describe('useSoftwareProjectDetailModel', () => {
   beforeEach(() => {
     vi.mocked(softwareProjectsApi.get).mockResolvedValue(project());
+    vi.mocked(softwareProjectsApi.listDeliverables).mockResolvedValue([deliverable()]);
+    vi.mocked(softwareProjectsApi.updateDeliverable).mockResolvedValue(
+      deliverable({ status: 'done' }),
+    );
     vi.mocked(softwareProjectsApi.syncGithub).mockResolvedValue({ synced: 2, message: '2 PRs.' });
     vi.mocked(softwareTimelineApi.list).mockResolvedValue(page(TIMELINE));
     vi.mocked(ticketsApi.list).mockResolvedValue(
@@ -112,18 +148,29 @@ describe('useSoftwareProjectDetailModel', () => {
   });
 
   // feliz
-  it('brings the system, its progress, the open tickets and the timeline by day', async () => {
+  it('brings the system, deliverables, progress, open tickets and timeline by day', async () => {
     const model = await mountLoadedModel();
 
     expect(model.data.project?.name).toBe('Chamados');
+    await vi.waitFor(() => expect(model.data.deliverables).toHaveLength(1));
     expect(model.data.openTickets.map((ticket) => ticket.id)).toEqual([1]);
     expect(model.data.progress.openPullRequests.map((item) => item.id)).toEqual([1]);
     expect(model.data.progress.openIssues.map((item) => item.id)).toEqual([3]);
     expect(model.data.days.map((day) => day.events.length)).toEqual([1, 2, 1]);
     expect(model.data.isTruncated).toBe(false);
     expect(model.state.isMissing).toBe(false);
-    /* Sem pessoa na sessão do teste, não há vínculo com o GitHub para sincronizar. */
     expect(model.state.canSync).toBe(false);
+  });
+
+  it('updates a deliverable status directly from the detail model', async () => {
+    const model = await mountLoadedModel();
+    await vi.waitFor(() => expect(model.data.deliverables).toHaveLength(1));
+
+    model.actions.onDeliverableStatusChange(model.data.deliverables[0]!, 'done');
+
+    await vi.waitFor(() =>
+      expect(softwareProjectsApi.updateDeliverable).toHaveBeenCalledWith(1, 11, { status: 'done' }),
+    );
   });
 
   it('filters the timeline by kind without asking the server again', async () => {
@@ -217,6 +264,10 @@ describe('timelineDaysOf', () => {
     const days = timelineDaysOf(TIMELINE, '');
     expect(days.map((day) => day.events.map((item) => item.id))).toEqual([[1], [2, 3], [4]]);
 
-    expect(timelineDaysOf(TIMELINE, 'merge').flatMap((day) => day.events).map((item) => item.id)).toEqual([4]);
+    expect(
+      timelineDaysOf(TIMELINE, 'merge')
+        .flatMap((day) => day.events)
+        .map((item) => item.id),
+    ).toEqual([4]);
   });
 });

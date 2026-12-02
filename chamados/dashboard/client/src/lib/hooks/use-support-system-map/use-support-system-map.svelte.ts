@@ -14,9 +14,8 @@ import {
 } from '$lib/hooks/use-project-map/use-project-map.svelte';
 
 /**
- * O MODEL DO MAPA DE UM SISTEMA NA CENTRAL — o mesmo mapa da tela de Projetos, de um sistema só,
- * para quem pede chamado. As escolhas (período, pessoa, onde a ilha ficou, "só merges") ficam
- * salvas como as do painel, mas noutro lugar: são de outra tela.
+ * O MODEL DO MAPA DE UM SISTEMA NA CENTRAL — o mesmo mapa leve (Clusters e Timeline Fluxo) da tela
+ * de Projetos, focado em um sistema só, para quem pede chamado acompanhar o andamento e prazos.
  */
 export type SupportSystemMapModel = Omit<ProjectMapModel, 'data'> & {
   data: Omit<ProjectMapModel['data'], 'view'> & { name: string | null };
@@ -24,12 +23,13 @@ export type SupportSystemMapModel = Omit<ProjectMapModel, 'data'> & {
 
 const DEFAULTS: ProjectMapPrefs = {
   view: 'map',
+  mapMode: 'clusters',
+  statusFilter: 'all',
+  groupBy: 'project',
   projectIds: [],
-  positions: {},
   from: null,
   to: null,
   personId: '',
-  onlyMerges: false,
 };
 
 export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
@@ -70,6 +70,15 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
       get search() {
         return search;
       },
+      get mapMode() {
+        return prefs.current.mapMode;
+      },
+      get statusFilter() {
+        return prefs.current.statusFilter;
+      },
+      get groupBy() {
+        return prefs.current.groupBy;
+      },
       get name() {
         return map.current.data?.entries[0]?.project.name ?? null;
       },
@@ -78,9 +87,6 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
       },
       projects: [],
       projectIds: [],
-      get positions() {
-        return prefs.current.positions;
-      },
       get period() {
         return { from: prefs.current.from, to: prefs.current.to };
       },
@@ -93,12 +99,6 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
           name: person.name,
           photo: person.avatarUrl ?? null,
         }));
-      },
-      get personLogin() {
-        return map.current.data?.personLogin ?? null;
-      },
-      get onlyMerges() {
-        return prefs.current.onlyMerges;
       },
     },
     state: {
@@ -114,16 +114,13 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
         search = value;
       },
       onViewChange: () => {},
+      onMapModeChange: (mapMode) => update({ mapMode }),
+      onStatusFilterChange: (statusFilter) => update({ statusFilter }),
+      onGroupByChange: (groupBy) => update({ groupBy }),
       onProjectsChange: () => {},
-      onIslandMove: (projectId, position) =>
-        prefsStore.update((current) => ({
-          ...current,
-          positions: { ...current.positions, [projectId]: position },
-        })),
-      onResetLayout: () => update({ positions: {} }),
       onPeriodChange: (period) => update({ from: period.from, to: period.to }),
       onPersonChange: (personId) => update({ personId }),
-      onOnlyMergesChange: (onlyMerges) => update({ onlyMerges }),
+      onCopyShareLink: () => {},
     },
   };
 }
