@@ -200,7 +200,7 @@
           />
         {/if}
 
-        {#if !expanded}
+        {#if !expanded && (data.mapMode === 'clusters' || data.mapMode === 'gantt')}
           <ActionButton
             data={{ label: 'Tela cheia' }}
             ui={{ variant: 'ghost', size: 'sm', icon: Maximize2 }}
@@ -377,6 +377,7 @@
         isUpdatingStatus: mapState?.isUpdatingStatus,
       }}
       actions={{
+        onExpand: expanded ? undefined : () => (isExpanded = true),
         onAddDeliverable: actions.onAddDeliverable,
         onEditDeliverable: actions.onEditDeliverable,
         onDeliverableStatusChange: actions.onDeliverableStatusChange,
