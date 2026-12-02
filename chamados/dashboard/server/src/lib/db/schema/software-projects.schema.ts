@@ -24,7 +24,7 @@ export const softwareProjects = softwareSchema.table(
     description: text('description'),
     repositoryUrl: text('repository_url').notNull(),
     status: text('status').notNull(),
-    color: text('color', { enum: SOFTWARE_PROJECT_COLORS }).notNull().default('blue'),
+    color: text('color').notNull().default('blue'),
     githubRepoOwner: text('github_repo_owner'),
     githubRepoName: text('github_repo_name'),
     /**
@@ -51,7 +51,7 @@ export const softwareProjects = softwareSchema.table(
     index('software_projects_name_idx').on(table.name),
     check(
       'software_projects_color_valid',
-      sql`${table.color} in (${valuesFor(SOFTWARE_PROJECT_COLORS)})`,
+      sql`${table.color} in (${valuesFor(SOFTWARE_PROJECT_COLORS)}) or ${table.color} ~ '^#[0-9a-fA-F]{6}$'`,
     ),
   ],
 );
