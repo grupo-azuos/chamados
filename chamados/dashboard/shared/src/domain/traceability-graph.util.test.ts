@@ -263,5 +263,13 @@ describe('traceabilityGraph', () => {
 
     expect(graph.nodes).toEqual([]);
     expect(graph.edges).toEqual([]);
+    expect(graph.hasMoreTickets).toBeUndefined();
+  });
+
+  // feliz
+  it('propagates hasMoreTickets so the UI never hides truncation silently', () => {
+    const graph = traceabilityGraph('person:ana', facts({ hasMoreTickets: true }));
+
+    expect(graph.hasMoreTickets).toBe(true);
   });
 });

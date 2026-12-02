@@ -185,6 +185,11 @@
         actions={{ onToggle: toggleFilter }}
       />
     {/if}
+    {#if data.graph?.hasMoreTickets && !mapState?.isLoading && !mapState?.error}
+      <p role="status" class="text-muted-foreground text-xs">
+        Mostrando os chamados mais recentes (abertos primeiro). Há outros chamados antigos fora do mapa.
+      </p>
+    {/if}
   </div>
 {/snippet}
 
@@ -210,8 +215,7 @@
   {:else}
     <MapCanvas
       data={{ map, summaryText }}
-      ui={{ isExpanded: expanded }}
-      state={{ isFullCanvas: expanded && isFullCanvas }}
+      state={{ isExpanded: expanded, isFullCanvas: expanded && isFullCanvas }}
       actions={{ onToggleFullscreen: () => toggleFullscreen(expanded) }}
     />
   {/if}

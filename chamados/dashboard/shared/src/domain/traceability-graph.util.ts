@@ -81,6 +81,8 @@ export type TraceabilityFacts = {
     title: string;
     isOpen: boolean;
   }[];
+  /** Verdadeiro quando há mais chamados do que o limite exibido no mapa. */
+  hasMoreTickets?: boolean;
   departmentName: (id: number) => string | null;
   person: (id: string) => { name: string; avatarUrl: string | null } | null;
 };
@@ -336,5 +338,10 @@ export function traceabilityGraph(focusId: string, facts: TraceabilityFacts): Tr
   addDisposals(graph, facts);
   addTasks(graph, facts);
 
-  return { focusId, nodes: [...graph.nodes.values()], edges: [...graph.edges.values()] };
+  return {
+    focusId,
+    nodes: [...graph.nodes.values()],
+    edges: [...graph.edges.values()],
+    ...(facts.hasMoreTickets ? { hasMoreTickets: true } : {}),
+  };
 }

@@ -287,3 +287,33 @@ export function entryRouteOf(entry: DisposalEntry): string | null {
 
   return entry.computerId ? `/infra/computers/${entry.computerId}` : null;
 }
+
+/** Um registro do Descarte pela chave (`computer:7`, `part:42`, `manual:15`), para abrir sobre outra tela. */
+export function useDisposalByKeyModel(entryKey: string): {
+  readonly entry: DisposalEntry | null;
+  readonly isLoading: boolean;
+  readonly error: string | null;
+} {
+  const query = mirrorStore(
+    createQuery(
+      writable({
+        queryKey: [...DISPOSALS_QUERY_KEY, 'all'],
+        queryFn: () => disposalsApi.list({ archived: 'show' }),
+        staleTime: 60_000,
+        notifyOnChangeProps: 'all' as const,
+      }),
+    ),
+  );
+
+  return {
+    get entry() {
+      return query.current.data?.find((item) => item.key === entryKey) ?? null;
+    },
+    get isLoading() {
+      return query.current.isPending;
+    },
+    get error() {
+      return query.current.error ? readError(query.current.error) : null;
+    },
+  };
+}

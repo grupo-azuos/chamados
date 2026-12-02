@@ -1,7 +1,6 @@
 <script lang="ts">
   import Network from '@lucide/svelte/icons/network';
 
-  import { goto } from '$app/navigation';
   import ExpandableScreen from '$lib/components/azuos-expandable-screen/azuos-expandable-screen.svelte';
   import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
   import TraceabilityMap from '$lib/components/azuos-traceability-map/azuos-traceability-map.svelte';
@@ -68,19 +67,23 @@
 {:else if open?.kind === 'disposal'}
   {#key open.key}
     <DisposalDetailByKeySlot
-      entryKey={open.key}
-      onClose={traceability.actions.onCloseRecord}
-      onOpenComputer={(computerId) => traceability.actions.onOpenRecord('computer', computerId)}
-      onOpenTicket={(ticketId) => traceability.actions.onOpenRecord('ticket', ticketId)}
-      onOpenParts={() => void goto('/infra/parts')}
+      data={{ entryKey: open.key }}
+      actions={{
+        onClose: traceability.actions.onCloseRecord,
+        onOpenComputer: (computerId) => traceability.actions.onOpenRecord('computer', computerId),
+        onOpenTicket: (ticketId) => traceability.actions.onOpenRecord('ticket', ticketId),
+        onOpenParts: traceability.actions.onOpenParts,
+      }}
     />
   {/key}
 {:else if open?.kind === 'inventory'}
   {#key open.id}
     <InventoryItemByIdSlot
-      id={open.id}
-      onClose={traceability.actions.onCloseRecord}
-      onOpenInventory={() => void goto('/maintenance/inventory')}
+      data={{ id: open.id }}
+      actions={{
+        onClose: traceability.actions.onCloseRecord,
+        onOpenInventory: traceability.actions.onOpenInventory,
+      }}
     />
   {/key}
 {:else if open}

@@ -29,13 +29,11 @@
 
   let {
     data,
-    ui,
     state: canvasState,
     actions,
   }: {
     data: { map: TraceabilityMap; summaryText?: string };
-    ui: { isExpanded: boolean };
-    state?: { isFullCanvas?: boolean };
+    state: { isExpanded: boolean; isFullCanvas?: boolean };
     actions: { onToggleFullscreen?: () => void };
   } = $props();
 
@@ -45,7 +43,7 @@
   let edges = $state.raw<Edge[]>([]);
 
   const fitKey = $derived(
-    `${ui.isExpanded ? 'exp' : 'in'}:${canvasState?.isFullCanvas ? 'full' : 'bar'}:${data.map.nodes.map((node) => node.id).join(',')}`,
+    `${canvasState.isExpanded ? 'exp' : 'in'}:${canvasState.isFullCanvas ? 'full' : 'bar'}:${data.map.nodes.map((node) => node.id).join(',')}`,
   );
 
   $effect(() => {
@@ -66,7 +64,7 @@
 <div
   role="region"
   aria-label="Mapa de rastreabilidade"
-  class={cn('rounded-surface bg-card shadow-card overflow-hidden', ui.isExpanded ? 'h-full' : 'h-160')}
+  class={cn('rounded-surface bg-card shadow-card overflow-hidden', canvasState.isExpanded ? 'h-full' : 'h-160')}
   style="--xy-background-color: transparent; --xy-edge-stroke: var(--muted-foreground); --xy-minimap-background-color: var(--card);"
 >
   <SvelteFlowProvider>

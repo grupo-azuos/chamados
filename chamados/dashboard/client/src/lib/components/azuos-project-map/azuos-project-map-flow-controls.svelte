@@ -46,46 +46,44 @@
   state={{ isFullCanvas: controlState.isFullCanvas }}
   actions={{ onToggleFullscreen: actions.onToggleFullscreen }}
 >
-  {#snippet extra()}
-    {#if data.mode === 'timeline'}
-      <ActionButton
-        data={{ label: 'Caminho crítico' }}
-        ui={{
-          variant: controlState.isCriticalOnly ? 'primary' : 'ghost',
-          size: 'sm',
-          icon: AlertTriangle,
-        }}
-        actions={{ onClick: actions.onToggleCritical }}
-      />
-      <ActionButton
-        data={{ label: controlState.isAllLanesCollapsed ? 'Expandir raias' : 'Recolher raias' }}
-        ui={{
-          variant: 'ghost',
-          size: 'sm',
-          icon: controlState.isAllLanesCollapsed ? ChevronsUpDown : ChevronsDownUp,
-        }}
-        actions={{ onClick: actions.onToggleAllLanes }}
-      />
-    {:else if data.mode === 'tree'}
-      <ActionButton
-        data={{ label: controlState.isAllTreeExpanded ? 'Recolher todos' : 'Expandir todos' }}
-        ui={{
-          variant: 'ghost',
-          size: 'sm',
-          icon: controlState.isAllTreeExpanded ? ChevronsDownUp : ChevronsUpDown,
-        }}
-        actions={{ onClick: actions.onToggleAllTree }}
-      />
-    {:else if data.mode === 'constellation'}
-      <ActionButton
-        data={{ label: 'Dependências cruzadas' }}
-        ui={{
-          variant: controlState.isCrossLinksVisible ? 'secondary' : 'ghost',
-          size: 'sm',
-          icon: GitBranch,
-        }}
-        actions={{ onClick: actions.onToggleCrossLinks }}
-      />
-    {/if}
-  {/snippet}
+  {#if data.mode === 'timeline'}
+    <ActionButton
+      data={{ label: 'Caminho crítico' }}
+      ui={{
+        variant: controlState.isCriticalOnly ? 'primary' : 'ghost',
+        size: 'sm',
+        icon: AlertTriangle,
+      }}
+      actions={{ onClick: actions.onToggleCritical }}
+    />
+    <ActionButton
+      data={{ label: controlState.isAllLanesCollapsed ? 'Expandir raias' : 'Recolher raias' }}
+      ui={{
+        variant: 'ghost',
+        size: 'sm',
+        icon: controlState.isAllLanesCollapsed ? ChevronsUpDown : ChevronsDownUp,
+      }}
+      actions={{ onClick: actions.onToggleAllLanes }}
+    />
+  {:else if data.mode === 'tree'}
+    <ActionButton
+      data={{ label: controlState.isAllTreeExpanded ? 'Recolher todos' : 'Expandir todos' }}
+      ui={{
+        variant: 'ghost',
+        size: 'sm',
+        icon: controlState.isAllTreeExpanded ? ChevronsDownUp : ChevronsUpDown,
+      }}
+      actions={{ onClick: actions.onToggleAllTree }}
+    />
+  {:else if data.mode === 'constellation'}
+    <ActionButton
+      data={{ label: 'Dependências cruzadas' }}
+      ui={{
+        variant: controlState.isCrossLinksVisible ? 'secondary' : 'ghost',
+        size: 'sm',
+        icon: GitBranch,
+      }}
+      actions={{ onClick: actions.onToggleCrossLinks }}
+    />
+  {/if}
 </MapControls>
