@@ -1,7 +1,10 @@
 import { parseGitHubRepo } from '@template/shared/domain/software-project.util';
 import {
+  type CreateSoftwareProjectDeliverableInput,
   type CreateSoftwareProjectInput,
   type SoftwareProject,
+  type SoftwareProjectDeliverable,
+  type UpdateSoftwareProjectDeliverableInput,
   type UpdateSoftwareProjectInput,
 } from '@template/shared/schemas/software-project.schema';
 import { type SoftwareScheduleEvent } from '@template/shared/schemas/software-schedule.schema';
@@ -9,6 +12,10 @@ import { type SoftwareTimelineEvent } from '@template/shared/schemas/software-ti
 
 import { toArchive } from '../../../lib/db/archive.util';
 import { setIfDefined } from '../../../lib/db/partial-update.util';
+import {
+  type SoftwareProjectDeliverableInsert,
+  type SoftwareProjectDeliverableRow,
+} from '../../../lib/db/schema/software-project-deliverables.schema';
 import {
   type SoftwareProjectInsert,
   type SoftwareProjectRow,
@@ -51,6 +58,8 @@ export function toSoftwareProject(
     githubRepoName: repoMeta.name,
     responsibleId: row.responsibleId,
     responsibleName: row.responsibleName,
+    targetDate: row.targetDate ?? null,
+    currentFocus: row.currentFocus ?? null,
     openTicketsCount,
     pullRequestsCount,
     createdAt: row.createdAt.toISOString(),
@@ -62,6 +71,11 @@ export function toSoftwareProject(
 /** Quem responde pelo sistema, já conferido pelo service: o id e o nome do cadastro. */
 export type ProjectResponsible = { id: string; name: string };
 
+function nullableTrim(value?: string | null): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
 export function toSoftwareProjectInsert(
   input: CreateSoftwareProjectInput,
   actorEmail: string,
@@ -71,13 +85,15 @@ export function toSoftwareProjectInsert(
 
   return {
     name: input.name.trim(),
-    description: input.description?.trim() || null,
+    description: nullableTrim(input.description),
     repositoryUrl: input.repositoryUrl.trim(),
     status: input.status,
     color: input.color,
     githubRepoOwner: parsedRepo?.owner ?? null,
     githubRepoName: parsedRepo?.repo ?? null,
     ...responsibleColumns(responsible),
+    targetDate: input.targetDate ?? null,
+    currentFocus: nullableTrim(input.currentFocus),
     createdBy: actorEmail,
   };
 }
@@ -100,12 +116,13 @@ function applyResponsibleUpdate(
   Object.assign(update, responsibleColumns(responsible));
 }
 
-function applyDescriptionUpdate(
-  update: Partial<SoftwareProjectInsert>,
-  description?: string | null,
+function applyNullableTextUpdate<K extends string>(
+  update: Record<string, unknown>,
+  key: K,
+  value?: string | null,
 ): void {
-  if (description === undefined) return;
-  update.description = description?.trim() ? description.trim() : null;
+  if (value === undefined) return;
+  update[key] = value?.trim() ? value.trim() : null;
 }
 
 function applyRepositoryUpdate(
@@ -132,11 +149,84 @@ export function toSoftwareProjectUpdate(
   };
 
   setIfDefined(update, 'name', input.name?.trim());
-  applyDescriptionUpdate(update, input.description);
+  applyNullableTextUpdate(update, 'description', input.description);
   applyRepositoryUpdate(update, input.repositoryUrl);
   setIfDefined(update, 'status', input.status);
   setIfDefined(update, 'color', input.color);
   applyResponsibleUpdate(update, responsible);
+  if (input.targetDate !== undefined) update.targetDate = input.targetDate ?? null;
+  applyNullableTextUpdate(update, 'currentFocus', input.currentFocus);
+
+  return update;
+}
+
+export function toSoftwareProjectDeliverable(
+  row: SoftwareProjectDeliverableRow,
+): SoftwareProjectDeliverable {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    title: row.title,
+    description: row.description,
+    status: row.status,
+    dueDate: row.dueDate ?? null,
+    ownerId: row.ownerId ?? null,
+    ownerName: row.ownerName ?? null,
+    position: row.position,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: toNullableIsoString(row.updatedAt),
+    archive: toArchive(row),
+  };
+}
+
+function ownerColumns(
+  owner: ProjectResponsible | null,
+): Pick<SoftwareProjectDeliverableInsert, 'ownerId' | 'ownerName'> {
+  return {
+    ownerId: owner?.id ?? null,
+    ownerName: owner?.name ?? null,
+  };
+}
+
+export function toSoftwareProjectDeliverableInsert(
+  projectId: number,
+  input: CreateSoftwareProjectDeliverableInput,
+  actorEmail: string,
+  position: number,
+  owner: ProjectResponsible | null = null,
+): SoftwareProjectDeliverableInsert {
+  return {
+    projectId,
+    title: input.title.trim(),
+    description: nullableTrim(input.description),
+    status: input.status ?? 'planned',
+    dueDate: input.dueDate ?? null,
+    ...ownerColumns(owner),
+    position: input.position ?? position,
+    createdBy: actorEmail,
+  };
+}
+
+export function toSoftwareProjectDeliverableUpdate(
+  input: UpdateSoftwareProjectDeliverableInput,
+  actorEmail: string,
+  now: Date = new Date(),
+  owner?: ProjectResponsible | null,
+): Partial<SoftwareProjectDeliverableInsert> {
+  const update: Partial<SoftwareProjectDeliverableInsert> = {
+    updatedAt: now,
+    updatedBy: actorEmail,
+  };
+
+  setIfDefined(update, 'title', input.title?.trim());
+  applyNullableTextUpdate(update, 'description', input.description);
+  setIfDefined(update, 'status', input.status);
+  if (input.dueDate !== undefined) update.dueDate = input.dueDate ?? null;
+  setIfDefined(update, 'position', input.position);
+  if (owner !== undefined) {
+    update.ownerId = owner?.id ?? null;
+    update.ownerName = owner?.name ?? null;
+  }
 
   return update;
 }

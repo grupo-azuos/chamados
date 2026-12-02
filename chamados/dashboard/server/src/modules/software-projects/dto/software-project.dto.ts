@@ -1,10 +1,13 @@
 import {
+  createSoftwareProjectDeliverableSchema,
   createSoftwareProjectSchema,
+  createSoftwareProjectStatusSchema,
+  softwareProjectDeliverableSchema,
   softwareProjectListQuerySchema,
   softwareProjectSchema,
-  updateSoftwareProjectSchema,
-  createSoftwareProjectStatusSchema,
   softwareProjectStatusOptionSchema,
+  updateSoftwareProjectDeliverableSchema,
+  updateSoftwareProjectSchema,
 } from '@template/shared/schemas/software-project.schema';
 import {
   softwareTimelineListQuerySchema,
@@ -32,6 +35,13 @@ export class UpdateSoftwareProjectDto extends createZodDto(updateSoftwareProject
 export class CreateSoftwareProjectStatusDto extends createZodDto(createSoftwareProjectStatusSchema) {}
 export class SoftwareProjectStatusOptionDto extends createZodDto(softwareProjectStatusOptionSchema) {}
 export class SoftwareProjectListQueryDto extends createZodDto(softwareProjectListQuerySchema) {}
+export class SoftwareProjectDeliverableDto extends createZodDto(softwareProjectDeliverableSchema) {}
+export class CreateSoftwareProjectDeliverableDto extends createZodDto(
+  createSoftwareProjectDeliverableSchema,
+) {}
+export class UpdateSoftwareProjectDeliverableDto extends createZodDto(
+  updateSoftwareProjectDeliverableSchema,
+) {}
 
 export class SoftwareProjectListResponseDto extends createZodDto(
   z.object({

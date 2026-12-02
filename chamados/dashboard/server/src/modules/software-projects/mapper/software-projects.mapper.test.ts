@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import { type SoftwareProjectDeliverableRow } from '../../../lib/db/schema/software-project-deliverables.schema';
 import { type SoftwareProjectRow } from '../../../lib/db/schema/software-projects.schema';
 import { type SoftwareScheduleEventRow } from '../../../lib/db/schema/software-schedule-events.schema';
 import { type SoftwareTimelineEventRow } from '../../../lib/db/schema/software-timeline-events.schema';
 import {
   toSoftwareProject,
+  toSoftwareProjectDeliverable,
+  toSoftwareProjectDeliverableInsert,
+  toSoftwareProjectDeliverableUpdate,
   toSoftwareProjectInsert,
   toSoftwareProjectUpdate,
   toSoftwareScheduleEvent,
@@ -25,6 +29,8 @@ function projectRow(overrides: Partial<SoftwareProjectRow> = {}): SoftwareProjec
     githubRepoName: null,
     responsibleId: null,
     responsibleName: null,
+    targetDate: null,
+    currentFocus: null,
     createdAt: NOW,
     createdBy: 'ti@empresa.com.br',
     updatedAt: null,
@@ -93,6 +99,8 @@ describe('toSoftwareProjectInsert', () => {
       githubRepoName: 'chamados',
       responsibleId: 'u1',
       responsibleName: 'Dora',
+      targetDate: null,
+      currentFocus: null,
       createdBy: 'ana@empresa.com.br',
     });
   });
@@ -218,5 +226,80 @@ describe('timeline and schedule events', () => {
     expect(toSoftwareScheduleEvent({ ...row, projectId: 3 }, 'Chamados').projectName).toBe(
       'Chamados',
     );
+  });
+});
+
+describe('project deliverables mappers', () => {
+  // feliz
+  it('maps deliverable rows, inserts and partial updates cleanly', () => {
+    const row: SoftwareProjectDeliverableRow = {
+      id: 7,
+      projectId: 1,
+      title: 'Modo Clusters',
+      description: 'Visão rápida',
+      status: 'in_progress',
+      dueDate: '2026-12-10',
+      ownerId: 'u-ana',
+      ownerName: 'Ana Exemplo',
+      position: 2,
+      createdAt: NOW,
+      createdBy: 'ana@empresa.com.br',
+      updatedAt: null,
+      updatedBy: null,
+      archivedAt: null,
+      archivedBy: null,
+    };
+
+    expect(toSoftwareProjectDeliverable(row)).toMatchObject({
+      id: 7,
+      title: 'Modo Clusters',
+      dueDate: '2026-12-10',
+      ownerName: 'Ana Exemplo',
+      archive: null,
+    });
+
+    expect(
+      toSoftwareProjectDeliverableInsert(
+        1,
+        { title: '  Nova entrega ', status: 'planned', dueDate: '2026-12-20', description: '  ' },
+        'ana@empresa.com.br',
+        3,
+        { id: 'u-ana', name: 'Ana Exemplo' },
+      ),
+    ).toMatchObject({
+      projectId: 1,
+      title: 'Nova entrega',
+      description: null,
+      dueDate: '2026-12-20',
+      ownerId: 'u-ana',
+      ownerName: 'Ana Exemplo',
+      position: 3,
+    });
+
+    expect(
+      toSoftwareProjectDeliverableUpdate(
+        { status: 'done', dueDate: null, description: '   ' },
+        'ana@empresa.com.br',
+        NOW,
+        null,
+      ),
+    ).toEqual({
+      updatedAt: NOW,
+      updatedBy: 'ana@empresa.com.br',
+      status: 'done',
+      dueDate: null,
+      description: null,
+      ownerId: null,
+      ownerName: null,
+    });
+  });
+
+  // triste
+  it('keeps omitted deliverable fields untouched during partial updates', () => {
+    expect(toSoftwareProjectDeliverableUpdate({ title: '  Ajuste  ' }, 'ana@empresa.com.br', NOW)).toEqual({
+      updatedAt: NOW,
+      updatedBy: 'ana@empresa.com.br',
+      title: 'Ajuste',
+    });
   });
 });
