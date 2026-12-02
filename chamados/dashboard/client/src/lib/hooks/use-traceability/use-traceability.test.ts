@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { openRecordOf, withoutOpenRecord } from '$lib/utils/traceability-map.util';
 import { choiceOf, parseTraceabilityPrefs } from './use-traceability.svelte';
 
 describe('traceability prefs and address', () => {
@@ -13,6 +14,17 @@ describe('traceability prefs and address', () => {
       focus: 'computer',
       id: '4',
     });
+    expect(openRecordOf(new URLSearchParams('focus=person&id=u-1&inventory=8'))).toEqual({
+      kind: 'inventory',
+      id: 8,
+    });
+    expect(openRecordOf(new URLSearchParams('focus=person&id=u-1&disposal=part:42'))).toEqual({
+      kind: 'disposal',
+      key: 'part:42',
+    });
+    expect(
+      withoutOpenRecord(new URLSearchParams('focus=person&id=u-1&disposal=part:42')).toString(),
+    ).toBe('focus=person&id=u-1');
   });
 
   // triste
@@ -23,5 +35,7 @@ describe('traceability prefs and address', () => {
     });
     expect(parseTraceabilityPrefs(null)).toBeNull();
     expect(choiceOf(new URLSearchParams('focus=planet&id=4'))).toBeNull();
+    expect(openRecordOf(new URLSearchParams('focus=person&id=u-1&disposal=bad:x'))).toBeNull();
+    expect(openRecordOf(new URLSearchParams('focus=person&id=u-1&inventory=0'))).toBeNull();
   });
 });
