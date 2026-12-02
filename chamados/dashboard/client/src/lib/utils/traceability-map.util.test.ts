@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildTraceabilityMap,
+  filterTraceabilityGraph,
   openRecordOf,
+  traceabilityCategoryCounts,
   traceabilityHref,
   withoutOpenRecord,
 } from './traceability-map.util';
@@ -119,5 +121,97 @@ describe('traceability map', () => {
     expect(islands[1]!.width).toBeLessThan(islands[0]!.width!);
     expect(map.edges.find((item) => item.id === 'person:ana->computer:1')?.type).toBe('default');
     expect(map.edges.find((item) => item.id === 'computer:1->ticket:9')?.type).toBe('smoothstep');
+  });
+
+  // feliz
+  it('groups direct person links into category islands when there is no computer in the graph', () => {
+    const personGraph: TraceabilityGraph = {
+      focusId: 'person:ana',
+      nodes: [
+        node('person:ana', 'person', 'Ana Souza'),
+        node('ticket:10', 'ticket', 'CH-0010', { isPending: true }),
+        node('part:4', 'part', 'Mouse USB'),
+        node('inventory:8', 'inventory', 'Cadeira'),
+        node('disposal:part:9', 'disposal', 'Teclado USB', { recordId: null }),
+        node('task:3', 'task', 'Revisar acesso', { isPending: true }),
+      ],
+      edges: [
+        edge('person:ana', 'ticket:10', { label: 'solicitou', isPending: true }),
+        edge('person:ana', 'part:4', { label: '1 un.' }),
+        edge('person:ana', 'inventory:8', { label: 'patrimônio' }),
+        edge('person:ana', 'disposal:part:9', { label: 'descarte' }),
+        edge('person:ana', 'task:3', { label: 'responsável', isPending: true }),
+      ],
+    };
+
+    const map = buildTraceabilityMap(personGraph, new URLSearchParams('focus=person&id=ana'));
+
+    expect(map.nodes.filter((item) => item.type === 'island').map((item) => item.id)).toEqual([
+      'island:direct:ticket',
+      'island:direct:stock',
+      'island:direct:disposal',
+      'island:direct:task',
+    ]);
+    expect(map.nodes.find((item) => item.id === 'inventory:8')).toMatchObject({
+      parentId: 'island:direct:stock',
+    });
+    expect(map.edges).toHaveLength(5);
+    expect(
+      traceabilityHref(
+        node('disposal:part:9', 'disposal', 'Teclado USB', { recordId: null }),
+        new URLSearchParams('focus=person&id=ana'),
+      ),
+    ).toBe('?focus=person&id=ana&disposal=part%3A9');
+    expect(
+      traceabilityHref(
+        node('disposal:ticket-stock:2', 'disposal', 'Fonte', { recordId: 10 }),
+        new URLSearchParams('focus=person&id=ana'),
+      ),
+    ).toBe('?focus=person&id=ana&ticket=10');
+    expect(
+      traceabilityHref(
+        node('inventory:8', 'inventory', 'Cadeira'),
+        new URLSearchParams('focus=person&id=ana'),
+      ),
+    ).toBe('?focus=person&id=ana&inventory=8');
+    expect(openRecordOf(new URLSearchParams('focus=person&id=ana&disposal=part:9'))).toEqual({
+      kind: 'disposal',
+      key: 'part:9',
+    });
+    expect(
+      withoutOpenRecord(new URLSearchParams('focus=person&id=ana&disposal=part:9')).toString(),
+    ).toBe('focus=person&id=ana');
+  });
+
+  // feliz
+  it('counts categories and filters the graph keeping bridge computers connected', () => {
+    expect(traceabilityCategoryCounts(GRAPH)).toEqual({
+      computer: 2,
+      ticket: 1,
+      stock: 1,
+      disposal: 0,
+      task: 0,
+    });
+
+    const onlyTickets = filterTraceabilityGraph(GRAPH, ['ticket']);
+    expect(onlyTickets.nodes.map((item) => item.id).sort()).toEqual([
+      'computer:1',
+      'department:3',
+      'person:ana',
+      'person:bia',
+      'ticket:9',
+    ]);
+    expect(onlyTickets.nodes.some((item) => item.id === 'computer:2')).toBe(false);
+    expect(onlyTickets.nodes.some((item) => item.id === 'part:4')).toBe(false);
+  });
+
+  // triste
+  it('returns an empty graph when a selected filter matches no nodes and rejects malformed disposal keys', () => {
+    expect(filterTraceabilityGraph(GRAPH, ['disposal'])).toEqual({
+      focusId: 'department:3',
+      nodes: [],
+      edges: [],
+    });
+    expect(openRecordOf(new URLSearchParams('disposal=invalid:abc'))).toBeNull();
   });
 });

@@ -1,10 +1,12 @@
 <!--
   @component
-  O MAPA DE RASTREABILIDADE da Infraestrutura — usuário, computador e departamento, e o que passou
-  pela máquina (chamados, peças, tarefas), no formato das ilhas do paralegal.
+  O MAPA DE RASTREABILIDADE da Infraestrutura — usuário, computador e departamento, e tudo o que
+  está vinculado a eles (máquinas, chamados, estoque, patrimônio, descartes e tarefas), no formato
+  das ilhas do paralegal.
 
   "Ver por" escolhe o tipo do ponto de partida (computador, departamento ou pessoa) e o botão ao
-  lado abre a busca para escolher qual. O que está em aberto tem a linha tracejada e animada; o
+  lado abre a busca para escolher qual. Chips de categoria permitem filtrar os tipos visíveis no
+  mapa (com as contagens de cada tipo). O que está em aberto tem a linha tracejada e animada; o
   responsável de antes fica apagado, com a linha pontilhada. Cada caixa leva de volta a esta tela:
   a pessoa e o departamento viram o novo ponto de partida; o resto abre num diálogo sobre o mapa.
   "Expandir" põe o mapa na tela inteira.
@@ -15,11 +17,19 @@
   - `actions`: `onFocusChange`, `onOpenPicker`.
 -->
 <script lang="ts" module>
+  import LifeBuoy from '@lucide/svelte/icons/life-buoy';
+  import ListChecks from '@lucide/svelte/icons/list-checks';
+  import Monitor from '@lucide/svelte/icons/monitor';
+  import Package from '@lucide/svelte/icons/package';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import type { LucideIcon } from '@lucide/svelte';
   import {
     type TraceabilityFocus,
     type TraceabilityGraph,
   } from '@template/shared/schemas/traceability.schema';
 
+  import { type AzuosCardTone } from '$lib/utils/card-tone.util';
+  import { type TraceabilityFilterKey } from '$lib/utils/traceability-map.util';
 
   export type AzuosTraceabilityMapProps = {
     data: {
@@ -53,53 +63,110 @@
   };
 
   const PICK_HINTS: Record<TraceabilityFocus, string> = {
-    computer: 'Escolha um computador para ver quem usa, os chamados, as peças e as tarefas dele.',
-    department: 'Escolha um departamento para ver as máquinas, quem responde por elas e o que está em aberto.',
-    person: 'Escolha uma pessoa para ver as máquinas dela e o que está em aberto nelas.',
+    computer:
+      'Escolha um computador para ver quem usa, os chamados, o estoque, os descartes e as tarefas dele.',
+    department:
+      'Escolha um departamento para ver máquinas, responsáveis, chamados, estoque, descartes e tarefas.',
+    person:
+      'Escolha uma pessoa para ver máquinas, chamados, itens de estoque, descartes e tarefas no nome dela.',
   };
+
+  const FILTER_SPECS: readonly {
+    key: TraceabilityFilterKey;
+    label: string;
+    tone: AzuosCardTone;
+    icon: LucideIcon;
+  }[] = [
+    { key: 'computer', label: 'Máquinas', tone: 'blue', icon: Monitor },
+    { key: 'ticket', label: 'Chamados', tone: 'red', icon: LifeBuoy },
+    { key: 'stock', label: 'Estoque', tone: 'copper', icon: Package },
+    { key: 'disposal', label: 'Descarte', tone: 'slate', icon: Trash2 },
+    { key: 'task', label: 'Tarefas', tone: 'yellow', icon: ListChecks },
+  ];
 </script>
 
 <script lang="ts">
   import Network from '@lucide/svelte/icons/network';
-
   import Search from '@lucide/svelte/icons/search';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import ExpandableScreen from '$lib/components/azuos-expandable-screen/azuos-expandable-screen.svelte';
+  import IndicatorChips from '$lib/components/azuos-indicator-chips/azuos-indicator-chips.svelte';
   import LoadingState from '$lib/components/azuos-loading-state/azuos-loading-state.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
-  import { buildTraceabilityMap } from '$lib/utils/traceability-map.util';
+  import {
+    buildTraceabilityMap,
+    filterTraceabilityGraph,
+    traceabilityCategoryCounts,
+  } from '$lib/utils/traceability-map.util';
   import MapCanvas from './azuos-traceability-map-canvas.svelte';
 
   let { data, state: mapState, actions }: AzuosTraceabilityMapProps = $props();
 
   let isExpanded = $state(false);
+  let selectedFilters = $state<TraceabilityFilterKey[]>([]);
 
-  const map = $derived(data.graph ? buildTraceabilityMap(data.graph, new URLSearchParams(data.params ?? '')) : null);
+  const choiceKey = $derived(`${data.focus}:${data.id}`);
+  $effect(() => {
+    void choiceKey;
+    selectedFilters = [];
+  });
+
+  const filterChips = $derived.by(() => {
+    if (!data.graph || data.graph.nodes.length === 0) return [];
+    const counts = traceabilityCategoryCounts(data.graph);
+
+    return FILTER_SPECS.map((spec) => ({ ...spec, count: counts[spec.key] }));
+  });
+
+  const filteredGraph = $derived(
+    data.graph ? filterTraceabilityGraph(data.graph, selectedFilters) : null,
+  );
+
+  const map = $derived(
+    filteredGraph
+      ? buildTraceabilityMap(filteredGraph, new URLSearchParams(data.params ?? ''))
+      : null,
+  );
+
+  function toggleFilter(key: string) {
+    const filterKey = key as TraceabilityFilterKey;
+    selectedFilters = selectedFilters.includes(filterKey)
+      ? selectedFilters.filter((item) => item !== filterKey)
+      : [...selectedFilters, filterKey];
+  }
 </script>
 
 {#snippet toolbar()}
-  <div class="flex flex-wrap items-center gap-3">
-    <SegmentedControl
-      data={{ value: data.focus, options: TRACEABILITY_FOCUS_OPTIONS }}
-      ui={{ ariaLabel: 'Ver por' }}
-      actions={{ onChange: (value) => actions.onFocusChange(value as TraceabilityFocus) }}
-    />
-    <ActionButton
-      data={{ label: data.choiceLabel ?? CHOOSE_LABELS[data.focus] }}
-      ui={{ variant: 'secondary', icon: Search }}
-      actions={{ onClick: actions.onOpenPicker }}
-    />
-    <ul aria-label="Legenda" class="text-muted-foreground flex flex-wrap items-center gap-4 text-xs">
-      <li class="flex items-center gap-1.5">
-        <svg aria-hidden="true" width="24" height="4"><line x1="0" y1="2" x2="24" y2="2" stroke="var(--primary)" stroke-width="2" stroke-dasharray="6 4" /></svg>Em aberto
-      </li>
-      <li class="flex items-center gap-1.5">
-        <svg aria-hidden="true" width="24" height="4" class="opacity-60"><line x1="0" y1="2" x2="24" y2="2" stroke="var(--muted-foreground)" stroke-width="2" stroke-dasharray="2 4" /></svg>De antes
-      </li>
-    </ul>
+  <div class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-center gap-3">
+      <SegmentedControl
+        data={{ value: data.focus, options: TRACEABILITY_FOCUS_OPTIONS }}
+        ui={{ ariaLabel: 'Ver por' }}
+        actions={{ onChange: (value) => actions.onFocusChange(value as TraceabilityFocus) }}
+      />
+      <ActionButton
+        data={{ label: data.choiceLabel ?? CHOOSE_LABELS[data.focus] }}
+        ui={{ variant: 'secondary', icon: Search }}
+        actions={{ onClick: actions.onOpenPicker }}
+      />
+      <ul aria-label="Legenda" class="text-muted-foreground flex flex-wrap items-center gap-4 text-xs">
+        <li class="flex items-center gap-1.5">
+          <svg aria-hidden="true" width="24" height="4"><line x1="0" y1="2" x2="24" y2="2" stroke="var(--primary)" stroke-width="2" stroke-dasharray="6 4" /></svg>Em aberto
+        </li>
+        <li class="flex items-center gap-1.5">
+          <svg aria-hidden="true" width="24" height="4" class="opacity-60"><line x1="0" y1="2" x2="24" y2="2" stroke="var(--muted-foreground)" stroke-width="2" stroke-dasharray="2 4" /></svg>De antes
+        </li>
+      </ul>
+    </div>
+    {#if filterChips.length > 0 && !mapState?.isLoading && !mapState?.error}
+      <IndicatorChips
+        data={{ label: 'Vinculados', items: filterChips, selectedKeys: selectedFilters }}
+        actions={{ onToggle: toggleFilter }}
+      />
+    {/if}
   </div>
 {/snippet}
 
@@ -111,10 +178,17 @@
   {:else if mapState?.isLoading}
     <LoadingState data={{ label: 'Carregando o mapa…' }} />
   {:else if !map || map.nodes.length === 0}
-    <EmptyState
-      data={{ title: 'Nada ligado a esta escolha', description: 'Nenhum computador, chamado ou peça passou por aqui ainda.' }}
-      ui={{ icon: Network }}
-    />
+    {#if selectedFilters.length > 0}
+      <EmptyState
+        data={{ title: 'Nenhum item deste tipo', description: 'Limpe os filtros acima para ver todos os itens vinculados.' }}
+        ui={{ icon: Network }}
+      />
+    {:else}
+      <EmptyState
+        data={{ title: 'Nada ligado a esta escolha', description: 'Nenhuma máquina, chamado, item de estoque, descarte ou tarefa vinculado ainda.' }}
+        ui={{ icon: Network }}
+      />
+    {/if}
   {:else}
     <MapCanvas data={{ map }} ui={{ isExpanded: expanded }} actions={{ onExpand: expanded ? undefined : () => (isExpanded = true) }} />
   {/if}
