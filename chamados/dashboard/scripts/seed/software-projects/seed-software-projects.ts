@@ -1,11 +1,13 @@
 import { sql } from 'drizzle-orm';
 
 import { type DatabaseExecutor } from '../../../server/src/lib/db/db.type';
+import { softwareProjectDeliverables } from '../../../server/src/lib/db/schema/software-project-deliverables.schema';
 import { softwareProjects } from '../../../server/src/lib/db/schema/software-projects.schema';
 import { softwareScheduleEvents } from '../../../server/src/lib/db/schema/software-schedule-events.schema';
 import { softwareTimelineEvents } from '../../../server/src/lib/db/schema/software-timeline-events.schema';
 import { openSeedDatabase, report } from '../seed.util';
 import {
+  getDeliverablesSeed,
   getScheduleSeed,
   SOFTWARE_PROJECTS_SEED,
   SOFTWARE_TIMELINE_SEED,
@@ -16,6 +18,14 @@ export async function seedSoftwareProjects(db: DatabaseExecutor): Promise<number
     .insert(softwareProjects)
     .values(SOFTWARE_PROJECTS_SEED)
     .onConflictDoNothing({ target: softwareProjects.id });
+
+  const deliverables = getDeliverablesSeed();
+  if (deliverables.length > 0) {
+    await db
+      .insert(softwareProjectDeliverables)
+      .values(deliverables)
+      .onConflictDoNothing({ target: softwareProjectDeliverables.id });
+  }
 
   if (SOFTWARE_TIMELINE_SEED.length > 0) {
     await db
@@ -38,6 +48,9 @@ export async function seedSoftwareProjects(db: DatabaseExecutor): Promise<number
 async function syncIdSequences(db: DatabaseExecutor): Promise<void> {
   await db.execute(
     sql`select setval(pg_get_serial_sequence('software_projects', 'id'), coalesce((select max(id) from software_projects), 0) + 1, false)`,
+  );
+  await db.execute(
+    sql`select setval(pg_get_serial_sequence('software.software_project_deliverables', 'id'), coalesce((select max(id) from software.software_project_deliverables), 0) + 1, false)`,
   );
   await db.execute(
     sql`select setval(pg_get_serial_sequence('software_timeline_events', 'id'), coalesce((select max(id) from software_timeline_events), 0) + 1, false)`,

@@ -2,7 +2,7 @@ import {
   SOFTWARE_PROJECT_COLORS,
 } from '@template/shared/domain/software-project.util';
 import { sql } from 'drizzle-orm';
-import { check, index, serial, text, timestamp } from 'drizzle-orm/pg-core';
+import { check, date, index, serial, text, timestamp } from 'drizzle-orm/pg-core';
 
 import { archiveColumns } from '../archive.util';
 import { softwareSchema } from './schemas.schema';
@@ -34,6 +34,10 @@ export const softwareProjects = softwareSchema.table(
      */
     responsibleId: text('responsible_id'),
     responsibleName: text('responsible_name'),
+    /** Previsão de entrega do projeto (`YYYY-MM-DD`). */
+    targetDate: date('target_date', { mode: 'string' }),
+    /** Frase curta do foco atual do projeto para acompanhamento rápido da gestão. */
+    currentFocus: text('current_focus'),
 
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     createdBy: text('created_by').notNull(),
