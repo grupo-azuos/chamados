@@ -49,10 +49,13 @@
 </script>
 
 {#snippet body()}
+  <!-- O ponto de saída padrão fica à direita (`id="right"`): o da esquerda (`id="left"`) só é usado
+       explicitamente quando há ilhas diretas posicionadas à esquerda da pessoa ou do departamento. -->
+  <Handle id="right" type="source" position={Position.Right} class="opacity-0" isConnectable={false} />
   {#if data.kind === 'person' || data.kind === 'department'}
     <Handle id="left" type="source" position={Position.Left} class="opacity-0" isConnectable={false} />
   {:else}
-    <Handle type="target" position={Position.Left} class="opacity-0" isConnectable={false} />
+    <Handle id="left" type="target" position={Position.Left} class="opacity-0" isConnectable={false} />
   {/if}
   {#if data.kind === 'person'}
     <PersonAvatar name={data.label} avatarUrl={data.avatarUrl} {personId} ui={{ size: 'md' }} />
@@ -74,7 +77,6 @@
       <span class="bg-destructive-fill relative inline-flex size-2.5 rounded-full"></span>
     </span>
   {/if}
-  <Handle type="source" position={Position.Right} class="opacity-0" isConnectable={false} />
 {/snippet}
 
 {#if data.href}
