@@ -127,22 +127,30 @@ function trackedFiles(root, name) {
  * artefato com versão e tag próprias fora dela (o agente Windows do chamados, em `chamados/agent`,
  * com a tag `agent/v`) não anda junto com a tag `prod/v`.
  */
+function buildPathsFrom(tomls) {
+  return tomls.flatMap((content) =>
+    [...content.matchAll(/^build_path = "([^"]+)"/gm)].map((match) => match[1]),
+  );
+}
+
+function inSystemScope(file, buildPaths) {
+  if (buildPaths.length === 0 || buildPaths.includes(".")) return true;
+
+  return (
+    dirname(file) === "." ||
+    buildPaths.some((path) => file.startsWith(`${path}/`))
+  );
+}
+
 function versionFiles(root, name) {
-  const buildPaths = trackedFiles(root, "komodo.toml").flatMap((toml) =>
-    [
-      ...readFileSync(join(root, toml), "utf8").matchAll(
-        /^build_path = "([^"]+)"/gm,
-      ),
-    ].map((match) => match[1]),
+  const buildPaths = buildPathsFrom(
+    trackedFiles(root, "komodo.toml").map((toml) =>
+      readFileSync(join(root, toml), "utf8"),
+    ),
   );
   const files = trackedFiles(root, name);
-  if (buildPaths.length === 0 || buildPaths.includes(".")) return files;
 
-  return files.filter(
-    (file) =>
-      dirname(file) === "." ||
-      buildPaths.some((path) => file.startsWith(`${path}/`)),
-  );
+  return files.filter((file) => inSystemScope(file, buildPaths));
 }
 
 /**
@@ -245,16 +253,26 @@ export function systemName(root) {
 
 /** Os arquivos que guardam versão num commit, e a versão em cada um. */
 export function versionsAt(root, commit) {
-  const files = git(root, ["ls-tree", "-r", "--name-only", commit])
+  const tracked = git(root, ["ls-tree", "-r", "--name-only", commit])
     .split("\n")
     .filter(
       (file) =>
         /(^|\/)(package\.json|komodo\.toml)$/.test(file) &&
         !file.includes("node_modules/"),
     );
+  const tomlContents = new Map(
+    tracked
+      .filter((file) => file.endsWith("komodo.toml"))
+      .map((file) => [file, git(root, ["show", `${commit}:${file}`])]),
+  );
+  const buildPaths = buildPathsFrom([...tomlContents.values()]);
+  const files = tracked.filter(
+    (file) => file.endsWith("komodo.toml") || inSystemScope(file, buildPaths),
+  );
 
   return files.map((file) => {
-    const content = git(root, ["show", `${commit}:${file}`]);
+    const content =
+      tomlContents.get(file) ?? git(root, ["show", `${commit}:${file}`]);
     if (file.endsWith("komodo.toml")) {
       /* Só os Builds guardam versão; a mesma tem que estar no `version` e no label de todos. */
       const builds = [
