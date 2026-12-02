@@ -11,11 +11,14 @@ import { type DataSourceKey } from '@template/shared/schemas/dashboard-board.sch
 import { type SQL } from 'drizzle-orm';
 import { parseGitHubRepo, softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
 import {
+  type CreateSoftwareProjectDeliverableInput,
   type CreateSoftwareProjectInput,
   type SoftwareProject,
+  type SoftwareProjectDeliverable,
   type SoftwareProjectListQuery,
-  type UpdateSoftwareProjectInput,
   type SoftwareProjectStatusOption,
+  type UpdateSoftwareProjectDeliverableInput,
+  type UpdateSoftwareProjectInput,
 } from '@template/shared/schemas/software-project.schema';
 
 import { BOARD_DRILL, type BoardDrillResolver } from '../../dashboard-boards/board-drill.token';
@@ -28,9 +31,13 @@ import { TicketAssigneesService } from '../../tickets/service/ticket-assignees.s
 import {
   type ProjectResponsible,
   toSoftwareProject,
+  toSoftwareProjectDeliverable,
+  toSoftwareProjectDeliverableInsert,
+  toSoftwareProjectDeliverableUpdate,
   toSoftwareProjectInsert,
   toSoftwareProjectUpdate,
 } from '../mapper/software-projects.mapper';
+import { SoftwareProjectDeliverablesRepository } from '../repository/software-project-deliverables.repository';
 import {
   SoftwareProjectsRepository,
   type SoftwareProjectPage,
@@ -49,6 +56,9 @@ import { type FetchedCoAuthor, GithubService } from './github.service';
 const PROJECT_DRILL_SOURCES: readonly DataSourceKey[] = ['softwareProjects'];
 
 export const PROJECT_NOT_FOUND = 'Sistema não encontrado.';
+export const DELIVERABLE_NOT_FOUND = 'Entrega não encontrada.';
+export const DELIVERABLE_OWNER_NOT_FOUND =
+  'A pessoa escolhida para a entrega não foi encontrada. Atualize a lista e tente de novo.';
 /** Quem aparece como autor do que a rodada automática grava. */
 export const SYSTEM_ACTOR = 'sistema@azuos.local';
 export const GITHUB_SYNC_LINK_REQUIRED =
@@ -80,6 +90,7 @@ export class SoftwareProjectsService {
     private readonly directory?: UserDirectoryProvider,
     @Optional() @Inject(BOARD_DRILL) private readonly drills?: BoardDrillResolver,
     @Optional() private readonly git?: SoftwareGitRepository,
+    @Optional() private readonly deliverables?: SoftwareProjectDeliverablesRepository,
   ) {}
 
   /**
@@ -215,17 +226,114 @@ export class SoftwareProjectsService {
     const personLogin = query.personId
       ? ((await this.connections?.find(query.personId))?.login ?? null)
       : null;
-    const facts = await this.repository.mapFacts(query.ids ?? null, {
+    const filter = {
       from: query.from,
       to: query.to,
       personId: query.personId,
       personLogin,
-    });
-    const graph = this.git
-      ? await this.git.graphOf(facts.projects.map((project) => project.id))
-      : { commits: [], branches: [], tags: [] };
+    };
+    const facts = await this.repository.mapFacts(query.ids ?? null, filter);
+    const projectIds = facts.projects.map((project) => project.id);
+    const [deliverables, ownerNames] = await Promise.all([
+      this.deliverables ? this.deliverables.listForMap(projectIds, filter) : Promise.resolve([]),
+      this.directoryNames(),
+    ]);
 
-    return { entries: toProjectMap({ ...facts, ...graph }), personLogin };
+    return {
+      entries: toProjectMap({ ...facts, deliverables, ownerNames }),
+      personLogin,
+    };
+  }
+
+  private async directoryNames(): Promise<Map<string, string>> {
+    if (!this.directory) return new Map();
+    try {
+      const users = this.directory.listAllUsers
+        ? await this.directory.listAllUsers()
+        : await this.directory.listUsers();
+
+      return new Map(users.map((person) => [person.id, person.name]));
+    } catch {
+      return new Map();
+    }
+  }
+
+  private async resolveDeliverableOwner(
+    ownerId: string | null | undefined,
+  ): Promise<ProjectResponsible | null | undefined> {
+    if (ownerId === undefined || ownerId === null) return ownerId;
+
+    const attendant = await this.assignees?.resolve('sistema', ownerId);
+    if (attendant) return { id: attendant.id, name: attendant.name };
+
+    const person = await this.directory?.getUserById(ownerId);
+    if (person) return { id: person.id, name: person.name };
+
+    throw new UnprocessableEntityException(DELIVERABLE_OWNER_NOT_FOUND);
+  }
+
+  async listDeliverables(
+    user: RequestUser,
+    projectId: number,
+  ): Promise<SoftwareProjectDeliverable[]> {
+    assertCanRead(user.role, 'as entregas dos sistemas');
+    await this.findById(user, projectId);
+    if (!this.deliverables) return [];
+
+    return (await this.deliverables.listByProject(projectId)).map(toSoftwareProjectDeliverable);
+  }
+
+  async createDeliverable(
+    user: RequestUser,
+    projectId: number,
+    input: CreateSoftwareProjectDeliverableInput,
+  ): Promise<SoftwareProjectDeliverable> {
+    assertCanEditSystem(user, 'cadastrar entrega do sistema');
+    await this.findById(user, projectId);
+    if (!this.deliverables) throw new NotFoundException(DELIVERABLE_NOT_FOUND);
+
+    const [owner, position] = await Promise.all([
+      this.resolveDeliverableOwner(input.ownerId),
+      this.deliverables.nextPosition(projectId),
+    ]);
+    const row = await this.deliverables.insert(
+      toSoftwareProjectDeliverableInsert(projectId, input, user.email, position, owner ?? null),
+    );
+
+    return toSoftwareProjectDeliverable(row);
+  }
+
+  async updateDeliverable(
+    user: RequestUser,
+    projectId: number,
+    deliverableId: number,
+    input: UpdateSoftwareProjectDeliverableInput,
+  ): Promise<SoftwareProjectDeliverable> {
+    assertCanEditSystem(user, 'alterar entrega do sistema');
+    await this.findById(user, projectId);
+    const current = await this.deliverables?.findById(projectId, deliverableId);
+    if (!current || !this.deliverables) throw new NotFoundException(DELIVERABLE_NOT_FOUND);
+
+    const owner = await this.resolveDeliverableOwner(input.ownerId);
+    const row = await this.deliverables.update(
+      deliverableId,
+      toSoftwareProjectDeliverableUpdate(input, user.email, new Date(), owner),
+    );
+
+    return toSoftwareProjectDeliverable(row);
+  }
+
+  async removeDeliverable(
+    user: RequestUser,
+    projectId: number,
+    deliverableId: number,
+  ): Promise<void> {
+    assertCanEditSystem(user, 'excluir entrega do sistema');
+    await this.findById(user, projectId);
+    const current = await this.deliverables?.findById(projectId, deliverableId);
+    if (!current || !this.deliverables) throw new NotFoundException(DELIVERABLE_NOT_FOUND);
+
+    await this.deliverables.setArchived(deliverableId, true, user.id);
   }
 
   async findById(user: RequestUser, id: number): Promise<SoftwareProject> {
