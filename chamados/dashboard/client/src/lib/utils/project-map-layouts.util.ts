@@ -632,12 +632,13 @@ function layoutTimelineLane(
     : Math.max(MIN_OPEN_LANE_H, maxStack * CARD_HEIGHT + (maxStack - 1) * CARD_GAP + LANE_PAD_Y * 2);
   const laneDimmed = ctx.focusSet !== null && !slice.items.some((item) => ctx.focusSet!.has(item.key));
 
+  const laneHeight = ctx.isCollapsed ? COLLAPSED_LANE_H : PROJECT_HUB_HEIGHT;
   const laneNode: Node<ProjectMapFlowLaneNodeData> = {
     id: laneNodeIdOf(projectId),
     type: 'lane',
-    position: { x: 0, y: ctx.cursorY },
+    position: { x: 0, y: ctx.cursorY + Math.round((rowHeight - laneHeight) / 2) },
     width: LANE_WIDTH,
-    height: rowHeight,
+    height: laneHeight,
     draggable: false,
     data: {
       cluster: slice.cluster,
