@@ -71,5 +71,7 @@ export const traceabilityGraphSchema = z.object({
   focusId: z.string(),
   nodes: z.array(traceabilityNodeSchema),
   edges: z.array(traceabilityEdgeSchema),
+  /** Verdadeiro quando o limite de chamados no mapa foi atingido e há registros mais antigos fora. */
+  hasMoreTickets: z.boolean().optional(),
 });
 export type TraceabilityGraph = z.infer<typeof traceabilityGraphSchema>;
