@@ -49,7 +49,11 @@
 </script>
 
 {#snippet body()}
-  <Handle type="target" position={Position.Left} class="opacity-0" isConnectable={false} />
+  {#if data.kind === 'person' || data.kind === 'department'}
+    <Handle id="left" type="source" position={Position.Left} class="opacity-0" isConnectable={false} />
+  {:else}
+    <Handle type="target" position={Position.Left} class="opacity-0" isConnectable={false} />
+  {/if}
   {#if data.kind === 'person'}
     <PersonAvatar name={data.label} avatarUrl={data.avatarUrl} {personId} ui={{ size: 'md' }} />
   {:else}
