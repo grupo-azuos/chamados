@@ -2,14 +2,17 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import ProjectFormDialog from './azuos-project-form-dialog.svelte';
 import { type SoftwareProjectFormModel } from '$lib/hooks/use-software-project-form/use-software-project-form.svelte';
+import ProjectFormDialog from './azuos-project-form-dialog.svelte';
 
 function createMockModel(overrides?: Partial<SoftwareProjectFormModel>): SoftwareProjectFormModel {
   return {
     data: {
       mode: 'create',
-      statusOptions: [{ value: 'active', label: 'Ativo' }, { value: 'maintenance', label: 'Manutenção' }],
+      statusOptions: [
+        { value: 'active', label: 'Ativo' },
+        { value: 'maintenance', label: 'Manutenção' },
+      ],
       fields: {
         name: { value: '', error: null },
         description: { value: '', error: null },
@@ -17,10 +20,13 @@ function createMockModel(overrides?: Partial<SoftwareProjectFormModel>): Softwar
         status: { value: 'active', error: null },
         color: { value: 'blue', error: null },
         responsibleId: { value: 'u-ana', error: null },
+        targetDate: { value: '', error: null },
+        currentFocus: { value: '', error: null },
       },
+      responsiblePeople: [{ id: 'u-ana', name: 'Ana Exemplo', photo: null }],
       responsibleOptions: [
-        { value: '', label: 'Sem responsável' },
-        { value: 'u-ana', label: 'Ana Lima' },
+        { value: '', label: '(Sem responsável)' },
+        { value: 'u-ana', label: 'Ana Exemplo' },
       ],
       ...overrides?.data,
     },
@@ -48,11 +54,14 @@ describe('AzuosProjectFormDialog', () => {
     const model = createMockModel();
     render(ProjectFormDialog, { props: { open: true, model, onClose: vi.fn() } });
     await fireEvent.click(screen.getByRole('combobox', { name: 'Situação' }));
-    await fireEvent.input(await screen.findByPlaceholderText('Buscar situação…'), { target: { value: 'Em homologação' } });
+    await fireEvent.input(await screen.findByPlaceholderText('Buscar situação…'), {
+      target: { value: 'Em homologação' },
+    });
     await fireEvent.click(await screen.findByText('Cadastrar “Em homologação”'));
     expect(model.actions.onCreateStatus).toHaveBeenCalledWith('Em homologação');
   });
-  it('renders modal with title and fields when open', () => {
+
+  it('renders modal with grouped identification and planning fields when open', () => {
     const model = createMockModel();
     render(ProjectFormDialog, {
       props: {
@@ -63,8 +72,11 @@ describe('AzuosProjectFormDialog', () => {
     });
 
     expect(screen.getByText('Novo sistema')).toBeInTheDocument();
+    expect(screen.getByText('Identificação')).toBeInTheDocument();
+    expect(screen.getByText('Planejamento e acompanhamento')).toBeInTheDocument();
     expect(screen.getByText('Nome do sistema')).toBeInTheDocument();
-    expect(screen.getByText('Repositório no GitHub')).toBeInTheDocument();
+    expect(screen.getByText('Previsão de entrega')).toBeInTheDocument();
+    expect(screen.getByText('Foco atual')).toBeInTheDocument();
   });
 
   it('shows who answers for the system', () => {
@@ -73,12 +85,19 @@ describe('AzuosProjectFormDialog', () => {
     });
 
     expect(screen.getByText('Responsável')).toBeInTheDocument();
-    expect(screen.getByText('Ana Lima')).toBeInTheDocument();
+    expect(screen.getByText('Ana Exemplo')).toBeInTheDocument();
   });
 
+  // triste
   it('renders error message when model has state error', () => {
     const model = createMockModel({
-      state: { isSubmitting: false, error: 'Falha ao salvar o sistema', isLoadingStatuses: false, isCreatingStatus: false, statusError: null },
+      state: {
+        isSubmitting: false,
+        error: 'Falha ao salvar o sistema',
+        isLoadingStatuses: false,
+        isCreatingStatus: false,
+        statusError: null,
+      },
     });
     render(ProjectFormDialog, {
       props: {
@@ -109,7 +128,7 @@ describe('AzuosProjectFormDialog', () => {
 });
 
 describe('AzuosProjectFormDialog — filling the form', () => {
-  const pick = async (combobox: HTMLElement, option: string) => {
+  const pickSelect = async (combobox: HTMLElement, option: string) => {
     await fireEvent.pointerDown(combobox);
     await fireEvent.click(combobox);
     await fireEvent.pointerUp(await screen.findByRole('option', { name: option }));
@@ -135,16 +154,20 @@ describe('AzuosProjectFormDialog — filling the form', () => {
     expect(model.actions.onChange).toHaveBeenCalledWith('description', 'd');
     expect(model.actions.onBlur).toHaveBeenCalledWith('description');
 
+    await userEvent.type(screen.getByRole('textbox', { name: 'Foco atual' }), 'f');
+    await userEvent.tab();
+    expect(model.actions.onChange).toHaveBeenCalledWith('currentFocus', 'f');
+    expect(model.actions.onBlur).toHaveBeenCalledWith('currentFocus');
+
     await fireEvent.click(screen.getByRole('combobox', { name: 'Situação' }));
     await fireEvent.click(await screen.findByRole('option', { name: 'Manutenção' }));
     expect(model.actions.onChange).toHaveBeenCalledWith('status', 'maintenance');
-    const [color] = screen.getAllByRole('combobox').filter((element) => element.getAttribute('aria-label') !== 'Situação');
-    await pick(color!, 'Verde');
+
+    await pickSelect(screen.getByRole('combobox', { name: 'Cor identificadora' }), 'Verde');
     expect(model.actions.onChange).toHaveBeenCalledWith('color', 'green');
-    await pick(
-      screen.getByRole('combobox', { name: 'Responsável pelo sistema' }),
-      'Sem responsável',
-    );
+
+    await fireEvent.click(screen.getByRole('combobox', { name: 'Responsável pelo sistema' }));
+    await fireEvent.click(await screen.findByRole('option', { name: '(Sem responsável)' }));
     expect(model.actions.onChange).toHaveBeenCalledWith('responsibleId', '');
 
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));

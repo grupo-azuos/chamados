@@ -6,11 +6,17 @@ import { ApiError } from '$lib/api/http-client';
 import Harness from './use-software-project-form-harness.test.svelte';
 import {
   responsibleOptionsFor,
+  responsiblePeopleFor,
   type SoftwareProjectFormModel,
 } from './use-software-project-form.svelte';
 
 vi.mock('$lib/api/software-projects.api', () => ({
-  softwareProjectsApi: { create: vi.fn(), update: vi.fn(), statusOptions: vi.fn(), registerStatus: vi.fn() },
+  softwareProjectsApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    statusOptions: vi.fn(),
+    registerStatus: vi.fn(),
+  },
 }));
 
 vi.mock('$lib/api/tickets.api', () => ({
@@ -32,6 +38,8 @@ function project(overrides: Partial<SoftwareProject> = {}): SoftwareProject {
     githubRepoName: 'chamados',
     responsibleId: 'u-dora',
     responsibleName: 'Dora',
+    targetDate: '2026-12-20',
+    currentFocus: 'Finalizando entregas da semana',
     openTicketsCount: 0,
     pullRequestsCount: 0,
     createdAt: '2026-09-01T12:00:00.000Z',
@@ -45,12 +53,27 @@ function mountModel(
   props: { project?: SoftwareProject | null; onSaved?: () => void } = {},
 ): SoftwareProjectFormModel {
   let model!: SoftwareProjectFormModel;
-  render(Harness, { props: { ...props, onReady: (ready: SoftwareProjectFormModel) => (model = ready) } });
+  render(Harness, {
+    props: { ...props, onReady: (ready: SoftwareProjectFormModel) => (model = ready) },
+  });
 
   return model;
 }
 
 describe('useSoftwareProjectFormModel', () => {
+  beforeEach(() => {
+    vi.mocked(softwareProjectsApi.statusOptions).mockResolvedValue([
+      { value: 'active', label: 'Ativo' },
+    ]);
+    vi.mocked(softwareProjectsApi.registerStatus).mockResolvedValue({
+      value: 'Em homologação',
+      label: 'Em homologação',
+    });
+    vi.mocked(ticketsApi.assigneeOptions).mockResolvedValue([{ id: 'u-dora', name: 'Dora' }]);
+    vi.mocked(softwareProjectsApi.create).mockResolvedValue(project());
+    vi.mocked(softwareProjectsApi.update).mockResolvedValue(project());
+  });
+
   // feliz
   it('creates and selects a status, then saves its name with the system', async () => {
     const model = mountModel();
@@ -59,30 +82,34 @@ describe('useSoftwareProjectFormModel', () => {
     model.actions.onCreateStatus('Em homologação');
     await waitFor(() => expect(model.data.fields.status.value).toBe('Em homologação'));
     expect(softwareProjectsApi.registerStatus).toHaveBeenCalledWith('Em homologação');
-    expect(model.data.statusOptions).toContainEqual({ value: 'Em homologação', label: 'Em homologação' });
+    expect(model.data.statusOptions).toContainEqual({
+      value: 'Em homologação',
+      label: 'Em homologação',
+    });
     model.actions.onSubmit();
-    await waitFor(() => expect(softwareProjectsApi.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'Em homologação' })));
+    await waitFor(() =>
+      expect(softwareProjectsApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'Em homologação' }),
+      ),
+    );
   });
 
   // triste
   it('keeps the existing status and displays the failure when registration is refused', async () => {
-    vi.mocked(softwareProjectsApi.registerStatus).mockRejectedValueOnce(new ApiError(422, 'Não foi possível cadastrar a situação.'));
+    vi.mocked(softwareProjectsApi.registerStatus).mockRejectedValueOnce(
+      new ApiError(422, 'Não foi possível cadastrar a situação.'),
+    );
     const model = mountModel({ project: project() });
     model.actions.onCreateStatus('Em teste');
-    await waitFor(() => expect(model.state.statusError).toBe('Não foi possível cadastrar a situação.'));
+    await waitFor(() =>
+      expect(model.state.statusError).toBe('Não foi possível cadastrar a situação.'),
+    );
     expect(model.data.fields.status.value).toBe('active');
     expect(softwareProjectsApi.update).not.toHaveBeenCalled();
   });
-  beforeEach(() => {
-    vi.mocked(softwareProjectsApi.statusOptions).mockResolvedValue([{ value: 'active', label: 'Ativo' }]);
-    vi.mocked(softwareProjectsApi.registerStatus).mockResolvedValue({ value: 'Em homologação', label: 'Em homologação' });
-    vi.mocked(ticketsApi.assigneeOptions).mockResolvedValue([{ id: 'u-dora', name: 'Dora' }]);
-    vi.mocked(softwareProjectsApi.create).mockResolvedValue(project());
-    vi.mocked(softwareProjectsApi.update).mockResolvedValue(project());
-  });
 
   // feliz
-  it('registers the system with the fields trimmed and no responsible as null', async () => {
+  it('registers the system with targetDate, currentFocus and trimmed fields', async () => {
     const onSaved = vi.fn();
     const model = mountModel({ onSaved });
     expect(model.data.mode).toBe('create');
@@ -93,6 +120,8 @@ describe('useSoftwareProjectFormModel', () => {
     model.actions.onChange('description', '  Societário  ');
     model.actions.onChange('repositoryUrl', 'org/paralegal');
     model.actions.onChange('color', 'green');
+    model.actions.onChange('targetDate', '2026-12-18');
+    model.actions.onChange('currentFocus', '  Modo Clusters  ');
     model.actions.onSubmit();
 
     await waitFor(() =>
@@ -103,6 +132,8 @@ describe('useSoftwareProjectFormModel', () => {
         status: 'active',
         color: 'green',
         responsibleId: null,
+        targetDate: '2026-12-18',
+        currentFocus: 'Modo Clusters',
       }),
     );
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
@@ -112,27 +143,37 @@ describe('useSoftwareProjectFormModel', () => {
     const model = mountModel({ project: project() });
     expect(model.data.mode).toBe('edit');
     expect(model.data.fields.responsibleId.value).toBe('u-dora');
+    expect(model.data.fields.targetDate.value).toBe('2026-12-20');
+    expect(model.data.fields.currentFocus.value).toBe('Finalizando entregas da semana');
 
     model.actions.onChange('responsibleId', '');
     model.actions.onChange('description', '');
+    model.actions.onChange('targetDate', '');
+    model.actions.onChange('currentFocus', '');
     model.actions.onSubmit();
 
     await waitFor(() =>
       expect(softwareProjectsApi.update).toHaveBeenCalledWith(
         1,
-        expect.objectContaining({ description: null, responsibleId: null }),
+        expect.objectContaining({
+          description: null,
+          responsibleId: null,
+          targetDate: null,
+          currentFocus: null,
+        }),
       ),
     );
   });
 
-  it('offers who attends System as responsible, with the current one kept', async () => {
-    const model = mountModel({ project: project({ responsibleId: 'u-saiu', responsibleName: 'Quem saiu' }) });
+  it('offers who attends System as responsible people, keeping the current one', async () => {
+    const model = mountModel({
+      project: project({ responsibleId: 'u-saiu', responsibleName: 'Quem saiu' }),
+    });
 
     await waitFor(() =>
-      expect(model.data.responsibleOptions).toEqual([
-        { value: '', label: '(Sem responsável)' },
-        { value: 'u-dora', label: 'Dora' },
-        { value: 'u-saiu', label: 'Quem saiu' },
+      expect(model.data.responsiblePeople).toEqual([
+        { id: 'u-dora', name: 'Dora', photo: null },
+        { id: 'u-saiu', name: 'Quem saiu', photo: null },
       ]),
     );
   });
@@ -147,7 +188,9 @@ describe('useSoftwareProjectFormModel', () => {
   });
 
   it('does not send an invalid form, and shows the error of the server', async () => {
-    vi.mocked(softwareProjectsApi.create).mockRejectedValue(new ApiError(422, 'Repositório inválido.'));
+    vi.mocked(softwareProjectsApi.create).mockRejectedValue(
+      new ApiError(422, 'Repositório inválido.'),
+    );
     const model = mountModel();
 
     model.actions.onSubmit();
@@ -162,18 +205,15 @@ describe('useSoftwareProjectFormModel', () => {
   });
 });
 
-describe('responsibleOptionsFor', () => {
+describe('responsibleOptionsFor and responsiblePeopleFor', () => {
   // feliz
-  it('puts "no responsible" first and keeps a responsible who left the area', () => {
+  it('keeps a responsible who left the area in both projections', () => {
     expect(responsibleOptionsFor([{ id: 'a', name: 'Ana' }], null)).toEqual([
       { value: '', label: '(Sem responsável)' },
       { value: 'a', label: 'Ana' },
     ]);
     expect(
-      responsibleOptionsFor([], project({ responsibleId: 'z', responsibleName: null })),
-    ).toEqual([
-      { value: '', label: '(Sem responsável)' },
-      { value: 'z', label: 'Responsável atual' },
-    ]);
+      responsiblePeopleFor([], project({ responsibleId: 'z', responsibleName: null })),
+    ).toEqual([{ id: 'z', name: 'Responsável atual', photo: null }]);
   });
 });

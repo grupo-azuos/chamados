@@ -1,36 +1,57 @@
 import { isClosedTicketStatus } from '@template/shared/domain/ticket-status.util';
-import { type TicketStatus } from '@template/shared/domain/ticket-status.util';
+import { type TicketPriority, type TicketStatus } from '@template/shared/domain/ticket-status.util';
 import { type TaskStatus } from '@template/shared/domain/task-flow.util';
 import {
   type ProjectMap,
+  type ProjectMapDeliverable,
   type ProjectMapEvent,
+  type ProjectMapSchedule,
+  type ProjectMapTask,
+  type ProjectMapTicket,
   PROJECT_MAP_CLOSED_PER_TYPE,
 } from '@template/shared/schemas/project-map.schema';
 
-import {
-  type SoftwareBranchRow,
-  type SoftwareCommitRow,
-  type SoftwareTagRow,
-} from '../../../lib/db/schema/software-git.schema';
+import { type SoftwareProjectDeliverableRow } from '../../../lib/db/schema/software-project-deliverables.schema';
 import { type SoftwareProjectRow } from '../../../lib/db/schema/software-projects.schema';
+import { type SoftwareScheduleEventRow } from '../../../lib/db/schema/software-schedule-events.schema';
 import { type SoftwareTimelineEventRow } from '../../../lib/db/schema/software-timeline-events.schema';
+
+export type ProjectMapTicketRow = {
+  id: number;
+  projectId: number | null;
+  status: TicketStatus;
+  priority?: TicketPriority | null;
+  requesterName?: string | null;
+  assigneeId?: string | null;
+  assignee?: string | null;
+  description: string;
+  githubIssueNumber: number | null;
+  createdAt?: Date | null;
+  resolvedAt?: Date | null;
+};
+
+export type ProjectMapTaskRow = {
+  id: number;
+  title: string;
+  status: TaskStatus;
+  ticketId: number | null;
+  startDate?: string | null;
+  dueDate?: string | null;
+  ownerId?: string | null;
+  stageLabel?: string | null;
+  progress?: { done: number; total: number };
+};
 
 export type ProjectMapFacts = {
   projects: SoftwareProjectRow[];
+  deliverables?: SoftwareProjectDeliverableRow[];
   /** Do mais novo para o mais velho. */
   events: SoftwareTimelineEventRow[];
-  tickets: {
-    id: number;
-    projectId: number | null;
-    status: TicketStatus;
-    description: string;
-    githubIssueNumber: number | null;
-    resolvedAt?: Date | null;
-  }[];
-  tasks: { id: number; title: string; status: TaskStatus; ticketId: number | null }[];
-  commits?: SoftwareCommitRow[];
-  branches?: SoftwareBranchRow[];
-  tags?: SoftwareTagRow[];
+  tickets: ProjectMapTicketRow[];
+  tasks: ProjectMapTaskRow[];
+  schedule?: SoftwareScheduleEventRow[];
+  /** id do diretório → nome da pessoa (para o responsável de cada tarefa). */
+  ownerNames?: ReadonlyMap<string, string>;
 };
 
 /**
@@ -55,7 +76,6 @@ function visibleEvents(events: readonly SoftwareTimelineEventRow[]): {
   hidden: number;
 } {
   const closedSeen = new Map<string, number>();
-  /* Conta quantos do mesmo tipo já fecharam antes deste: passou do limite, fica de fora. */
   const isShown = (event: SoftwareTimelineEventRow) => {
     if (event.status === 'open') return true;
     const seen = (closedSeen.get(event.type) ?? 0) + 1;
@@ -66,6 +86,68 @@ function visibleEvents(events: readonly SoftwareTimelineEventRow[]): {
   const shown = events.filter(isShown);
 
   return { shown: shown.map(toEvent), hidden: events.length - shown.length };
+}
+
+function toTicket(ticket: ProjectMapTicketRow): ProjectMapTicket {
+  return {
+    id: ticket.id,
+    status: ticket.status,
+    isClosed: isClosedTicketStatus(ticket.status),
+    description: ticket.description,
+    githubIssueNumber: ticket.githubIssueNumber,
+    priority: ticket.priority ?? null,
+    requesterName: ticket.requesterName ?? null,
+    assigneeId: ticket.assigneeId ?? null,
+    assignee: ticket.assignee ?? null,
+    createdAt: ticket.createdAt ? ticket.createdAt.toISOString() : null,
+    closedAt: ticket.resolvedAt ? ticket.resolvedAt.toISOString() : null,
+  };
+}
+
+function toTask(
+  task: ProjectMapTaskRow,
+  ownerNames?: ReadonlyMap<string, string>,
+): ProjectMapTask {
+  return {
+    id: task.id,
+    title: task.title,
+    status: task.status,
+    ticketId: task.ticketId,
+    startDate: task.startDate ?? null,
+    dueDate: task.dueDate ?? null,
+    ownerId: task.ownerId ?? null,
+    ownerName: task.ownerId ? (ownerNames?.get(task.ownerId) ?? null) : null,
+    stageLabel: task.stageLabel ?? null,
+    progress: task.progress,
+  };
+}
+
+function toDeliverable(row: SoftwareProjectDeliverableRow): ProjectMapDeliverable {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    status: row.status,
+    dueDate: row.dueDate ?? null,
+    ownerId: row.ownerId ?? null,
+    ownerName: row.ownerName ?? null,
+    position: row.position,
+    updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
+  };
+}
+
+function toSchedule(row: SoftwareScheduleEventRow): ProjectMapSchedule {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    category: row.category,
+    date: row.date,
+    startTime: row.startTime,
+    endTime: row.endTime,
+    createdById: row.createdById ?? null,
+    createdByName: row.createdByName ?? row.createdBy,
+  };
 }
 
 export function toProjectMap(facts: ProjectMapFacts): ProjectMap['entries'] {
@@ -82,39 +164,27 @@ export function toProjectMap(facts: ProjectMapFacts): ProjectMap['entries'] {
         name: project.name,
         repositoryUrl: project.repositoryUrl,
         status: project.status,
+        color: project.color,
+        responsibleId: project.responsibleId ?? null,
+        responsibleName: project.responsibleName ?? null,
+        targetDate: project.targetDate ?? null,
+        currentFocus: project.currentFocus ?? null,
       },
+      deliverables: (facts.deliverables ?? [])
+        .filter((item) => item.projectId === project.id)
+        .map(toDeliverable),
       events: shown,
       hiddenEvents: hidden,
-      tickets: projectTickets.map((ticket) => ({
-        id: ticket.id,
-        status: ticket.status,
-        isClosed: isClosedTicketStatus(ticket.status),
-        description: ticket.description,
-        githubIssueNumber: ticket.githubIssueNumber,
-        closedAt: ticket.resolvedAt?.toISOString() ?? null,
-      })),
-      tasks: facts.tasks.filter((task) => task.ticketId !== null && ticketIds.has(task.ticketId)),
-      commits: (facts.commits ?? [])
-        .filter((commit) => commit.projectId === project.id)
-        .map((commit) => ({
-          sha: commit.sha,
-          parents: commit.parents,
-          message: commit.message,
-          authorLogin: commit.authorLogin,
-          authorName: commit.authorName,
-          committedAt: commit.committedAt.toISOString(),
-        })),
-      tags: (facts.tags ?? [])
-        .filter((tag) => tag.projectId === project.id)
-        .map((tag) => ({ name: tag.name, sha: tag.sha })),
-      branches: (facts.branches ?? [])
-        .filter((branch) => branch.projectId === project.id)
-        .map((branch) => ({
-          name: branch.name,
-          headSha: branch.headSha,
-          firstSeenAt: branch.firstSeenAt.toISOString(),
-          lastPushAt: branch.lastPushAt?.toISOString() ?? null,
-        })),
+      tickets: projectTickets.map(toTicket),
+      tasks: facts.tasks
+        .filter((task) => task.ticketId !== null && ticketIds.has(task.ticketId))
+        .map((task) => toTask(task, facts.ownerNames)),
+      schedule: (facts.schedule ?? [])
+        .filter((item) => item.projectId === project.id)
+        .map(toSchedule),
+      commits: [],
+      branches: [],
+      tags: [],
     };
   });
 }

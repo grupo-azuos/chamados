@@ -25,7 +25,7 @@
     data={{
       title: map.data.name ?? 'Mapa do sistema',
       description:
-        'O que está em andamento no sistema: os commits, as issues, os pull requests, os chamados e as tarefas.',
+        'O que está em andamento no sistema: entregas e prazos, tarefas, chamados e atividades do GitHub.',
     }}
   />
   <ProjectMap data={map.data} ui={{ isCentral: true }} state={map.state} actions={map.actions} />

@@ -67,4 +67,100 @@ describe('project map mapper', () => {
     expect(entry!.hiddenEvents).toBe(3);
     expect(toProjectMap({ projects: [], events: [], tickets: [], tasks: [] })).toEqual([]);
   });
+
+  // feliz
+  it('includes deliverables, schedule, task deadlines and owner names without git commits', () => {
+    const [entry] = toProjectMap({
+      projects: [
+        {
+          ...project,
+          color: 'blue',
+          responsibleId: 'u-ana',
+          responsibleName: 'Ana Exemplo',
+          targetDate: '2026-12-20',
+          currentFocus: 'Painel de prazos',
+        } as SoftwareProjectRow,
+      ],
+      deliverables: [
+        {
+          id: 10,
+          projectId: 1,
+          title: 'Clusters rápidos',
+          description: 'Visão para gestão',
+          status: 'in_progress',
+          dueDate: '2026-12-08',
+          ownerId: 'u-ana',
+          ownerName: 'Ana Exemplo',
+          position: 0,
+          createdAt: new Date('2026-12-01T10:00:00Z'),
+          createdBy: 'ana@empresa.com',
+          updatedAt: null,
+          updatedBy: null,
+          archivedAt: null,
+          archivedBy: null,
+        },
+      ],
+      events: [],
+      tickets: [
+        {
+          id: 9,
+          projectId: 1,
+          status: 'in_progress',
+          priority: 'high',
+          requesterName: 'Bruno Teste',
+          assigneeId: 'u-ana',
+          assignee: 'Ana Exemplo',
+          description: 'Ajustar relatório',
+          githubIssueNumber: null,
+          createdAt: new Date('2026-12-01T08:00:00Z'),
+        },
+      ],
+      tasks: [
+        {
+          id: 4,
+          title: 'Gerar PDF',
+          status: 'open',
+          ticketId: 9,
+          startDate: '2026-12-01',
+          dueDate: '2026-12-05',
+          ownerId: 'u-ana',
+          stageLabel: 'Em revisão',
+          progress: { done: 2, total: 3 },
+        },
+      ],
+      schedule: [
+        {
+          id: 7,
+          projectId: 1,
+          kind: 'appointment',
+          title: 'Validação com gestor',
+          category: 'review',
+          color: 'blue',
+          date: '2026-12-04',
+          startTime: '10:00',
+          endTime: '11:00',
+          note: null,
+          createdAt: new Date('2026-12-01T08:00:00Z'),
+          createdBy: 'ana@empresa.com',
+          createdById: 'u-ana',
+          createdByName: 'Ana Exemplo',
+          updatedAt: null,
+          updatedBy: null,
+          archivedAt: null,
+          archivedBy: null,
+        },
+      ],
+      ownerNames: new Map([['u-ana', 'Ana Exemplo']]),
+    });
+
+    expect(entry).toMatchObject({
+      project: { targetDate: '2026-12-20', currentFocus: 'Painel de prazos' },
+      deliverables: [{ id: 10, title: 'Clusters rápidos', status: 'in_progress', dueDate: '2026-12-08' }],
+      tasks: [{ id: 4, dueDate: '2026-12-05', ownerName: 'Ana Exemplo', stageLabel: 'Em revisão' }],
+      schedule: [{ id: 7, title: 'Validação com gestor', date: '2026-12-04' }],
+      commits: [],
+      branches: [],
+      tags: [],
+    });
+  });
 });

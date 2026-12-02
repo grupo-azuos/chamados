@@ -1,9 +1,15 @@
 import { page } from '$app/state';
 import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
-import { type TimelineEventType } from '@template/shared/domain/software-project.util';
+import {
+  type ProjectDeliverableStatus,
+  type TimelineEventType,
+} from '@template/shared/domain/software-project.util';
 import { isClosedTicketStatus } from '@template/shared/domain/ticket-status.util';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
-import { type SoftwareProject } from '@template/shared/schemas/software-project.schema';
+import {
+  type SoftwareProject,
+  type SoftwareProjectDeliverable,
+} from '@template/shared/schemas/software-project.schema';
 import { type SoftwareTimelineEvent } from '@template/shared/schemas/software-timeline.schema';
 import { type Ticket } from '@template/shared/schemas/ticket.schema';
 import { writable } from 'svelte/store';
@@ -84,6 +90,7 @@ export function timelineDaysOf(
 export type SoftwareProjectDetailModel = {
   data: {
     project: SoftwareProject | null;
+    deliverables: SoftwareProjectDeliverable[];
     progress: ProjectProgress;
     days: ProjectTimelineDay[];
     openTickets: Ticket[];
@@ -105,13 +112,16 @@ export type SoftwareProjectDetailModel = {
     onFilterChange: (filter: ProjectTimelineFilter) => void;
     onSync: () => void;
     onRetry: () => void;
+    onDeliverableStatusChange: (
+      deliverable: SoftwareProjectDeliverable,
+      status: ProjectDeliverableStatus,
+    ) => void;
   };
 };
 
 /**
- * A PÁGINA DO SISTEMA: em que etapa ele está (PRs e issues abertos, chamados em aberto) e tudo
- * o que aconteceu, numa timeline. É uma rota, e não o antigo diálogo sobre a lista, porque o
- * gestor guarda e manda o endereço — "olha como está o Paralegal".
+ * A PÁGINA DO SISTEMA: entregas e prazos, foco atual, em que etapa ele está (PRs e issues abertos,
+ * chamados em aberto) e tudo o que aconteceu, numa timeline.
  */
 export function useSoftwareProjectDetailModel(id: number): SoftwareProjectDetailModel {
   const queryClient = useQueryClient();
@@ -128,11 +138,20 @@ export function useSoftwareProjectDetailModel(id: number): SoftwareProjectDetail
       }),
     ),
   );
+  const deliverables = mirrorStore(
+    createQuery(
+      writable({
+        queryKey: [...SOFTWARE_PROJECTS_QUERY_KEY, 'deliverables', id],
+        queryFn: () => softwareProjectsApi.listDeliverables(id),
+      }),
+    ),
+  );
   const timeline = mirrorStore(
     createQuery(
       writable({
         queryKey: [...SOFTWARE_TIMELINE_QUERY_KEY, id, 'all'],
-        queryFn: () => softwareTimelineApi.list({ projectId: id, page: 1, pageSize: MAX_PAGE_SIZE }),
+        queryFn: () =>
+          softwareTimelineApi.list({ projectId: id, page: 1, pageSize: MAX_PAGE_SIZE }),
       }),
     ),
   );
@@ -155,6 +174,20 @@ export function useSoftwareProjectDetailModel(id: number): SoftwareProjectDetail
       },
     }),
   );
+  const statusMutation = mirrorStore(
+    createMutation({
+      mutationFn: ({
+        deliverableId,
+        status,
+      }: {
+        deliverableId: number;
+        status: ProjectDeliverableStatus;
+      }) => softwareProjectsApi.updateDeliverable(id, deliverableId, { status }),
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: SOFTWARE_PROJECTS_QUERY_KEY });
+      },
+    }),
+  );
 
   return {
     get data() {
@@ -162,6 +195,7 @@ export function useSoftwareProjectDetailModel(id: number): SoftwareProjectDetail
 
       return {
         project: project.current.data ?? null,
+        deliverables: deliverables.current.data ?? [],
         progress: projectProgressOf(events),
         days: timelineDaysOf(events, filter),
         openTickets: (tickets.current.data?.items ?? []).filter(
@@ -193,8 +227,12 @@ export function useSoftwareProjectDetailModel(id: number): SoftwareProjectDetail
       },
       onRetry: () => {
         void project.current.refetch();
+        void deliverables.current.refetch();
         void timeline.current.refetch();
         void tickets.current.refetch();
+      },
+      onDeliverableStatusChange: (deliverable, status) => {
+        statusMutation.current.mutate({ deliverableId: deliverable.id, status });
       },
     },
   };

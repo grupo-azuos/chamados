@@ -146,6 +146,9 @@ const CHECK_MESSAGES: Record<string, string> = {
     'A máquina já está nesse departamento. Escolha um departamento diferente do atual.',
   computer_transfers_from_valid: 'O departamento de origem precisa ser um dos da lista.',
   computer_transfers_to_valid: 'O departamento de destino precisa ser um dos da lista.',
+  software_project_deliverables_status_valid:
+    'A situação da entrega precisa ser uma das opções da lista.',
+  software_project_deliverables_title_not_blank: 'Informe o título da entrega.',
 };
 
 /** Códigos SQLSTATE. A lista do Postgres é estável há décadas; os nomes vão nos comentários. */

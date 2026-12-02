@@ -1,28 +1,36 @@
 <!--
   @component
-  O MAPA DOS PROJETOS — cada sistema numa ilha gigante: o git graph (os commits, as branches na cor
-  do git-flow), o projeto, as issues, os PRs, os merges e versões, os chamados (com a issue de cada
-  um) e as tarefas que nasceram deles. O que está em
-  aberto tem a linha tracejada e animada; o PR que cita uma issue liga nela.
+  O MAPA DOS PROJETOS — visão rápida e visual de tudo que está em andamento e dos prazos em todos
+  os sistemas, em dois formatos sem canvas pesado:
 
-  "Projetos" escolhe quais aparecem (nenhum é todos); "Período" e "Responsável" recortam tudo,
-  inclusive o git graph (a pessoa pelos commits da conta do GitHub dela); "Só merges e branches"
-  tira do grafo os commits do meio; "Mostrar" esconde tipos; "Arrumar de novo"
-  esquece onde as ilhas foram deixadas; "Expandir" põe o mapa na tela inteira. Cada caixa leva ao
-  que ela é: o GitHub em nova aba, o chamado e a tarefa na tela deles.
+  - **Clusters** (padrão): cartões por projeto (ou por faixa de prazo) com progresso, foco atual,
+    alertas de atraso/bloqueio e rastreio instantâneo de vínculos ao passar o mouse.
+  - **Timeline Fluxo**: matriz de colunas de prazo × raias recolhíveis por projeto.
 
-  - `data`: `entries`, `projects` (as opções), `projectIds`, `positions`, `period`, `personId`,
-    `people`, `personLogin`, `onlyMerges`.
-  - `state`: `isLoading`, `error`.
-  - `actions`: `onProjectsChange`, `onIslandMove`, `onResetLayout`, `onPeriodChange`,
-    `onPersonChange`, `onOnlyMergesChange`.
+  Inclui filtros de busca, responsável, situação rápida, projetos, período e tipos, além do botão
+  "Copiar link" que gera um endereço pronto com o recorte atual para compartilhar com o gestor.
+
+  - `data`: `entries`, `search`, `projects`, `projectIds`, `period`, `personId`, `people`,
+    `mapMode`, `statusFilter`, `groupBy`.
+  - `ui`: `isCentral` (mapa de um sistema na Central, sem seletor de projetos nem links internos).
+  - `state`: `isLoading`, `error`, `canEdit`.
+  - `actions`: `onSearchChange`, `onProjectsChange`, `onPeriodChange`, `onPersonChange`,
+    `onMapModeChange`, `onStatusFilterChange`, `onGroupByChange`, `onCopyShareLink`,
+    `onAddDeliverable`, `onEditDeliverable`.
 -->
 <script lang="ts" module>
-  import { type ProjectMapEntry } from '@template/shared/schemas/project-map.schema';
+  import {
+    type ProjectMapDeliverable,
+    type ProjectMapEntry,
+  } from '@template/shared/schemas/project-map.schema';
 
   import { type AzuosDateRange } from '$lib/components/azuos-date-range-field/azuos-date-range-field.svelte';
   import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
-  import { type ProjectMapPositions } from '$lib/utils/project-map.util';
+  import {
+    type ProjectMapGroupBy,
+    type ProjectMapMode,
+    type ProjectMapStatusFilter,
+  } from '$lib/utils/project-map.util';
 
   export type AzuosProjectMapProps = {
     data: {
@@ -31,194 +39,368 @@
       projects: { id: number; name: string }[];
       /** Os sistemas escolhidos; vazio é todos. */
       projectIds: string[];
-      positions: ProjectMapPositions;
       period: AzuosDateRange;
       /** A pessoa do filtro; vazio é todo mundo. */
       personId: string;
       people: AzuosPersonPickerPerson[];
-      /** A conta do GitHub da pessoa do filtro (os commits dela); nula sem conta vinculada. */
-      personLogin: string | null;
-      onlyMerges: boolean;
+      mapMode: ProjectMapMode;
+      statusFilter: ProjectMapStatusFilter;
+      groupBy: ProjectMapGroupBy;
     };
     /**
      * `isCentral`: o mapa de UM sistema na Central, para quem pede chamado — sem o "Projetos", e o
      * chamado e a tarefa não levam ao painel (que é do time); o GitHub continua abrindo.
      */
     ui?: { isCentral?: boolean };
-    state?: { isLoading?: boolean; error?: string | null };
+    state?: { isLoading?: boolean; error?: string | null; canEdit?: boolean };
     actions: {
       onSearchChange?: (search: string) => void;
       onProjectsChange: (projectIds: string[]) => void;
-      onIslandMove: (projectId: string, position: { x: number; y: number }) => void;
-      onResetLayout: () => void;
       onPeriodChange: (period: AzuosDateRange) => void;
       onPersonChange: (personId: string) => void;
-      onOnlyMergesChange: (onlyMerges: boolean) => void;
+      onMapModeChange: (mode: ProjectMapMode) => void;
+      onStatusFilterChange: (status: ProjectMapStatusFilter) => void;
+      onGroupByChange: (groupBy: ProjectMapGroupBy) => void;
+      onCopyShareLink?: () => void;
+      onAddDeliverable?: (projectId: number, projectName: string) => void;
+      onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
     };
   };
 </script>
 
 <script lang="ts">
-  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
-  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+  import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
+  import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
+  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
+  import Link2 from '@lucide/svelte/icons/link-2';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Network from '@lucide/svelte/icons/network';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 
-  import ActionButton, { actionButton } from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import ActionButton, {
+    actionButton,
+  } from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import CollapsibleFilters from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
-  import InputGroup from '$lib/components/azuos-input-group/azuos-input-group.svelte';
-  import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
-  import { Popover, PopoverTrigger, PopoverContent } from '$lib/components/azuos-popover/azuos-popover';
   import DateRangeField from '$lib/components/azuos-date-range-field/azuos-date-range-field.svelte';
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import ExpandableScreen from '$lib/components/azuos-expandable-screen/azuos-expandable-screen.svelte';
+  import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
+  import InputGroup from '$lib/components/azuos-input-group/azuos-input-group.svelte';
   import LoadingState from '$lib/components/azuos-loading-state/azuos-loading-state.svelte';
   import MultiSelectField from '$lib/components/azuos-multi-select-field/azuos-multi-select-field.svelte';
-  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
   import PersonPickerField from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
   import {
-    buildProjectMap,
-    type ProjectMapGraph,
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+  } from '$lib/components/azuos-popover/azuos-popover';
+  import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
+  import {
+    buildProjectMapView,
+    PROJECT_MAP_GROUP_OPTIONS,
     PROJECT_MAP_KIND_TOGGLES,
     PROJECT_MAP_KINDS,
+    PROJECT_MAP_MODE_OPTIONS,
+    PROJECT_MAP_STATUS_OPTIONS,
     type ProjectMapKind,
   } from '$lib/utils/project-map.util';
-  import MapCanvas from './azuos-project-map-canvas.svelte';
+  import MapClusters from './azuos-project-map-clusters.svelte';
+  import MapTimeline from './azuos-project-map-timeline.svelte';
 
   let { data, ui, state: mapState, actions }: AzuosProjectMapProps = $props();
 
-  /* O "Mostrar" é estado de TELA: some ao sair, como no mapa das tarefas. */
+  /* Estados puramente visuais desta tela: tipos visíveis, urgentes, raias recolhidas e tela cheia. */
   let kinds = $state<ProjectMapKind[]>([...PROJECT_MAP_KINDS]);
+  let urgentOnly = $state(false);
+  let collapsedProjectIds = $state<number[]>([]);
   let isExpanded = $state(false);
 
-  const built = $derived(
-    buildProjectMap(data.entries, kinds, data.positions, {
-      from: data.period.from ?? undefined,
-      to: data.period.to ?? undefined,
-      isPersonFiltered: data.personId !== '',
-      personLogin: data.personLogin,
-      onlyMerges: data.onlyMerges,
+  const view = $derived(
+    buildProjectMapView(data.entries, {
+      kinds,
+      status: data.statusFilter,
+      urgentOnly,
+      isCentral: ui?.isCentral,
     }),
   );
-  const map = $derived(ui?.isCentral ? withoutPanelLinks(built) : built);
 
-  function withoutPanelLinks(graph: ProjectMapGraph): ProjectMapGraph {
-    return {
-      ...graph,
-      nodes: graph.nodes.map((node) =>
-        node.type === 'item' && !node.data.isExternal ? { ...node, data: { ...node.data, href: null } } : node,
-      ),
-    };
-  }
-  const options = $derived(data.projects.map((project) => ({ value: String(project.id), label: project.name })));
+  const projectOptions = $derived(
+    data.projects.map((project) => ({ value: String(project.id), label: project.name })),
+  );
+
+  const KIND_OPTIONS = PROJECT_MAP_KIND_TOGGLES.map((item) => ({
+    value: item.kind,
+    label: item.label,
+  }));
+
+  const allCollapsed = $derived(
+    view.clusters.length > 0 && collapsedProjectIds.length >= view.clusters.length,
+  );
 
   function clearPanel() {
     actions.onProjectsChange([]);
     actions.onPeriodChange({ from: null, to: null });
-    actions.onOnlyMergesChange(false);
     kinds = [...PROJECT_MAP_KINDS];
   }
 
-  const KIND_OPTIONS = PROJECT_MAP_KIND_TOGGLES.map((item) => ({ value: item.kind, label: item.label }));
-  const COMMIT_OPTIONS = [
-    { value: 'all', label: 'Todos os commits' },
-    { value: 'merges', label: 'Só merges e branches' },
-  ];
+  function clearAll() {
+    actions.onSearchChange?.('');
+    actions.onPersonChange('');
+    actions.onStatusFilterChange('all');
+    urgentOnly = false;
+    clearPanel();
+  }
+
+  function toggleLane(projectId: number) {
+    if (collapsedProjectIds.includes(projectId)) {
+      collapsedProjectIds = collapsedProjectIds.filter((id) => id !== projectId);
+      return;
+    }
+    collapsedProjectIds = [...collapsedProjectIds, projectId];
+  }
+
+  function toggleAllLanes() {
+    if (allCollapsed) {
+      collapsedProjectIds = [];
+      return;
+    }
+    collapsedProjectIds = view.clusters.map((cluster) => cluster.project.id);
+  }
 </script>
 
-{#snippet toolbar()}
-  {@const activeCount = Number(data.projectIds.length > 0) + Number(Boolean(data.period.from || data.period.to)) + Number(data.onlyMerges) + Number(kinds.length !== PROJECT_MAP_KINDS.length)}
-  <CollapsibleFilters
-    data={{ label: 'Filtros do mapa', activeCount }}
-    state={{ hasFilter: activeCount > 0 || Boolean(data.personId || data.search?.trim()) }}
-    actions={{ onClear: () => { actions.onSearchChange?.(''); actions.onPersonChange(''); clearPanel(); } }}
-  >
-    {#snippet primary()}
-      {#if actions.onSearchChange}
-        <InputGroup data={{ label: 'Buscar', name: 'mapSearch', value: data.search ?? '', placeholder: 'Projeto, atividade, chamado ou pessoa' }}
-          actions={{ onChange: (value) => actions.onSearchChange?.(value) }} />
-      {/if}
-      <FilterField data={{ label: 'Responsável' }}>
-        <PersonPickerField
-          data={{ value: data.personId, people: data.people, leading: [{ value: '', label: 'Todos os responsáveis' }] }}
-          ui={{ ariaLabel: 'Responsável', placeholder: 'Todos os responsáveis', className: 'w-full' }}
-          actions={{ onChange: actions.onPersonChange }}
-        />
-      </FilterField>
-    {/snippet}
-    {#snippet panel()}
-      <Popover>
-        <PopoverTrigger class={actionButton({ variant: 'secondary', size: 'lg' })}>
-          <SlidersHorizontal class="size-4" aria-hidden="true" />
-          {activeCount ? `Filtros · ${activeCount}` : 'Filtros'}
-        </PopoverTrigger>
-        <PopoverContent align="end" class="w-[min(36rem,calc(100vw-2rem))] max-w-none">
-          <div class="mb-4 flex items-center justify-between gap-3">
-            <h3 class="text-sm font-semibold">Todos os filtros</h3>
-            <ActionButton data={{ label: 'Limpar tudo' }} ui={{ variant: 'ghost', size: 'sm' }} actions={{ onClick: clearPanel }} />
-          </div>
-          <div class="grid min-w-0 gap-4 sm:grid-cols-2">
-            {#if !ui?.isCentral}
-              <FilterField data={{ label: 'Projetos' }}>
+{#snippet toolbar(expanded: boolean)}
+  {@const panelCount =
+    Number(data.projectIds.length > 0) +
+    Number(Boolean(data.period.from || data.period.to)) +
+    Number(kinds.length !== PROJECT_MAP_KINDS.length)}
+  {@const hasAnyFilter =
+    panelCount > 0 ||
+    Boolean(data.personId || data.search?.trim()) ||
+    data.statusFilter !== 'all' ||
+    urgentOnly}
+
+  <div class="flex flex-col gap-3">
+    <!-- Linha 1: Modo do mapa + resumo vivo + ações rápidas para o gestor -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <SegmentedControl
+        data={{ value: data.mapMode, options: PROJECT_MAP_MODE_OPTIONS }}
+        ui={{ ariaLabel: 'Formato do mapa dos projetos' }}
+        actions={{ onChange: (value) => actions.onMapModeChange(value as ProjectMapMode) }}
+      />
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-muted-foreground text-xs font-medium tabular-nums">
+          {view.summary.visible}/{view.summary.total} visíveis · {view.summary.done} concluídos
+          {#if view.summary.overdue > 0}
+            · <span class="text-destructive font-semibold">{view.summary.overdue} atrasado{view.summary.overdue > 1 ? 's' : ''}</span>
+          {/if}
+        </span>
+
+        {#if actions.onCopyShareLink && !ui?.isCentral}
+          <ActionButton
+            data={{ label: 'Copiar link' }}
+            ui={{ variant: 'secondary', size: 'sm', icon: Link2 }}
+            actions={{ onClick: actions.onCopyShareLink }}
+          />
+        {/if}
+
+        {#if !expanded}
+          <ActionButton
+            data={{ label: 'Expandir' }}
+            ui={{ variant: 'ghost', size: 'sm', icon: Maximize2 }}
+            actions={{ onClick: () => (isExpanded = true) }}
+          />
+        {/if}
+      </div>
+    </div>
+
+    <!-- Linha 2: Busca, Responsável e painel de filtros adicionais -->
+    <CollapsibleFilters
+      data={{ label: 'Filtros do mapa', activeCount: panelCount }}
+      state={{ hasFilter: hasAnyFilter }}
+      actions={{ onClear: clearAll }}
+    >
+      {#snippet primary()}
+        {#if actions.onSearchChange}
+          <InputGroup
+            data={{
+              label: 'Buscar',
+              name: 'mapSearch',
+              value: data.search ?? '',
+              placeholder: 'Projeto, entrega, tarefa, chamado ou pessoa',
+            }}
+            actions={{ onChange: (value) => actions.onSearchChange?.(value) }}
+          />
+        {/if}
+        <FilterField data={{ label: 'Responsável' }}>
+          <PersonPickerField
+            data={{
+              value: data.personId,
+              people: data.people,
+              leading: [{ value: '', label: 'Todos os responsáveis' }],
+            }}
+            ui={{
+              ariaLabel: 'Responsável',
+              placeholder: 'Todos os responsáveis',
+              className: 'w-full',
+            }}
+            actions={{ onChange: actions.onPersonChange }}
+          />
+        </FilterField>
+      {/snippet}
+
+      {#snippet panel()}
+        <Popover>
+          <PopoverTrigger class={actionButton({ variant: 'secondary', size: 'lg' })}>
+            <SlidersHorizontal class="size-4" aria-hidden="true" />
+            {panelCount ? `Filtros · ${panelCount}` : 'Filtros'}
+          </PopoverTrigger>
+          <PopoverContent align="end" class="w-96 max-w-full">
+            <div class="mb-4 flex items-center justify-between gap-3">
+              <h3 class="text-sm font-semibold">Todos os filtros</h3>
+              <ActionButton
+                data={{ label: 'Limpar tudo' }}
+                ui={{ variant: 'ghost', size: 'sm' }}
+                actions={{ onClick: clearPanel }}
+              />
+            </div>
+            <div class="grid min-w-0 gap-4">
+              {#if !ui?.isCentral}
+                <FilterField data={{ label: 'Projetos' }}>
+                  <MultiSelectField
+                    data={{
+                      values: data.projectIds,
+                      options: projectOptions,
+                      placeholder: 'Todos os projetos',
+                      noun: 'projetos',
+                    }}
+                    ui={{ ariaLabel: 'Projetos no mapa', className: 'w-full' }}
+                    actions={{ onChange: actions.onProjectsChange }}
+                  />
+                </FilterField>
+              {/if}
+              <DateRangeField
+                data={{ label: 'Período', name: 'mapPeriod', value: data.period }}
+                ui={{ placeholder: 'Todo o período', className: 'w-full' }}
+                actions={{ onChange: actions.onPeriodChange }}
+              />
+              <FilterField data={{ label: 'Mostrar' }}>
                 <MultiSelectField
-                  data={{ values: data.projectIds, options, placeholder: 'Todos os projetos', noun: 'projetos' }}
-                  ui={{ ariaLabel: 'Projetos no mapa', className: 'w-full' }}
-                  actions={{ onChange: actions.onProjectsChange }}
+                  data={{
+                    values: kinds,
+                    options: KIND_OPTIONS,
+                    placeholder: 'Nada no mapa',
+                    noun: 'tipos',
+                  }}
+                  ui={{ ariaLabel: 'Mostrar no mapa', className: 'w-full' }}
+                  actions={{ onChange: (values) => (kinds = values as ProjectMapKind[]) }}
                 />
               </FilterField>
-            {/if}
-            <DateRangeField data={{ label: 'Período', name: 'mapPeriod', value: data.period }}
-              ui={{ placeholder: 'Todo o período', className: 'w-full' }} actions={{ onChange: actions.onPeriodChange }} />
-            <FilterField data={{ label: 'Commits' }}>
-              <OptionPicker
-                data={{ value: data.onlyMerges ? 'merges' : 'all', options: COMMIT_OPTIONS }}
-                ui={{ ariaLabel: 'Commits no mapa', fullWidth: true, mode: 'combobox', searchPlaceholder: 'Buscar…' }}
-                actions={{ onChange: (value: string) => actions.onOnlyMergesChange(value === 'merges') }}
-              />
-            </FilterField>
-            <FilterField data={{ label: 'Mostrar' }}>
-              <MultiSelectField data={{ values: kinds, options: KIND_OPTIONS, placeholder: 'Nada no mapa', noun: 'tipos' }}
-                ui={{ ariaLabel: 'Mostrar no mapa', className: 'w-full' }} actions={{ onChange: (values) => (kinds = values as ProjectMapKind[]) }} />
-            </FilterField>
-          </div>
-        </PopoverContent>
-      </Popover>
-    {/snippet}
-  </CollapsibleFilters>
-  <ActionButton data={{ label: 'Arrumar de novo' }} ui={{ variant: 'ghost', size: 'sm', icon: LayoutGrid, className: 'w-fit self-start' }}
-    state={{ isDisabled: Object.keys(data.positions).length === 0 }} actions={{ onClick: actions.onResetLayout }} />
+            </div>
+          </PopoverContent>
+        </Popover>
+      {/snippet}
+    </CollapsibleFilters>
+
+    <!-- Linha 3: Situação rápida + controles do formato escolhido -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <SegmentedControl
+        data={{ value: data.statusFilter, options: PROJECT_MAP_STATUS_OPTIONS }}
+        ui={{ ariaLabel: 'Filtrar itens por situação' }}
+        actions={{
+          onChange: (value) => actions.onStatusFilterChange(value as ProjectMapStatusFilter),
+        }}
+      />
+
+      <div class="flex flex-wrap items-center gap-2">
+        {#if data.mapMode === 'clusters'}
+          <SegmentedControl
+            data={{ value: data.groupBy, options: PROJECT_MAP_GROUP_OPTIONS }}
+            ui={{ ariaLabel: 'Agrupar clusters' }}
+            actions={{ onChange: (value) => actions.onGroupByChange(value as ProjectMapGroupBy) }}
+          />
+        {:else}
+          <ActionButton
+            data={{ label: urgentOnly ? 'Mostrando urgentes' : 'Só urgentes' }}
+            ui={{ variant: urgentOnly ? 'secondary' : 'ghost', size: 'sm', icon: AlertTriangle }}
+            actions={{ onClick: () => (urgentOnly = !urgentOnly) }}
+          />
+          <ActionButton
+            data={{ label: allCollapsed ? 'Expandir raias' : 'Recolher raias' }}
+            ui={{
+              variant: 'ghost',
+              size: 'sm',
+              icon: allCollapsed ? ChevronsUpDown : ChevronsDownUp,
+            }}
+            actions={{ onClick: toggleAllLanes }}
+          />
+        {/if}
+      </div>
+    </div>
+  </div>
 {/snippet}
 
-{#snippet body(expanded: boolean)}
+{#snippet body()}
   {#if mapState?.error}
     <ErrorState data={{ message: mapState.error }} ui={{ variant: 'inline' }} />
   {:else if mapState?.isLoading}
     <LoadingState data={{ label: 'Carregando o mapa dos projetos…' }} />
   {:else if data.entries.length === 0}
     <EmptyState
-      data={{ title: 'Nenhum projeto no mapa', description: 'Escolha outros projetos para ver o mapa deles.' }}
+      data={{
+        title: 'Nenhum projeto no mapa',
+        description: 'Escolha outros projetos ou limpe os filtros para ver o andamento.',
+      }}
       ui={{ icon: Network }}
     />
+  {:else if data.mapMode === 'clusters'}
+    <MapClusters
+      data={{
+        groupBy: data.groupBy,
+        clusters: view.clusters,
+        deadlineGroups: view.deadlineGroups,
+      }}
+      ui={{ isCentral: ui?.isCentral }}
+      state={{ canEdit: mapState?.canEdit }}
+      actions={{
+        onAddDeliverable: actions.onAddDeliverable,
+        onEditDeliverable: actions.onEditDeliverable,
+      }}
+    />
   {:else}
-    <MapCanvas
-      data={{ map }}
-      ui={{ isExpanded: expanded }}
-      actions={{ onIslandMove: actions.onIslandMove, onExpand: expanded ? undefined : () => (isExpanded = true) }}
+    <MapTimeline
+      data={{
+        clusters: view.clusters,
+        columns: view.timelineColumns,
+        itemsByProjectAndBucket: view.itemsByProjectAndBucket,
+        collapsedProjectIds,
+      }}
+      ui={{ isCentral: ui?.isCentral }}
+      state={{ canEdit: mapState?.canEdit }}
+      actions={{
+        onToggleLane: toggleLane,
+        onAddDeliverable: actions.onAddDeliverable,
+        onEditDeliverable: actions.onEditDeliverable,
+      }}
     />
   {/if}
 {/snippet}
 
-<section aria-label="Mapa dos projetos" class="flex flex-col gap-3">
-  {@render toolbar()}
-  {@render body(false)}
+<section aria-label="Mapa dos projetos" class="flex flex-col gap-4">
+  {@render toolbar(false)}
+  {@render body()}
   <ExpandableScreen
-    data={{ title: 'Mapa dos projetos', description: 'Cada caixa leva ao que ela é. Esc fecha.' }}
+    data={{
+      title: 'Mapa dos projetos',
+      description: 'Entregas, tarefas, chamados e prazos em todos os projetos. Esc fecha.',
+    }}
     state={{ isOpen: isExpanded }}
     actions={{ onClose: () => (isExpanded = false) }}
   >
-    <div class="flex h-full flex-col gap-3 p-6">
-      {@render toolbar()}
-      <div class="min-h-0 flex-1">{@render body(true)}</div>
+    <div class="flex h-full flex-col gap-4 overflow-y-auto p-6">
+      {@render toolbar(true)}
+      <div class="min-h-0 flex-1">{@render body()}</div>
     </div>
   </ExpandableScreen>
 </section>
