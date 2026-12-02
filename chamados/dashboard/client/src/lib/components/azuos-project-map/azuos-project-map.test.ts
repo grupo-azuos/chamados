@@ -172,23 +172,29 @@ describe('AzuosProjectMap', () => {
     timeline.unmount();
 
     const tree = setup({ mapMode: 'tree' });
-    expect(screen.getByRole('region', { name: 'Canvas da visão Árvore Progressiva' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Recolher todos|Expandir todos/ })).toBeInTheDocument();
+    const treeRegion = screen.getByRole('region', { name: 'Canvas da visão Árvore Progressiva' });
+    expect(treeRegion).toBeInTheDocument();
+    expect(within(treeRegion).getByRole('button', { name: /Recolher todos|Expandir todos/ })).toBeInTheDocument();
+    expect(within(treeRegion).getByRole('button', { name: 'Tela cheia' })).toBeInTheDocument();
     expect(tree.onMapModeChange).not.toHaveBeenCalled();
   });
 
   // feliz
-  it('renders Constelação canvas with cross-dependency toggle', () => {
+  it('renders Constelação canvas with cross-dependency toggle and Tela cheia button', () => {
     setup({ mapMode: 'constellation' });
-    expect(screen.getByRole('region', { name: 'Canvas da visão Constelação' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Dependências cruzadas' })).toBeInTheDocument();
+    const region = screen.getByRole('region', { name: 'Canvas da visão Constelação' });
+    expect(region).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Dependências cruzadas' })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Tela cheia' })).toBeInTheDocument();
   });
 
   // feliz
-  it('renders Roadmap Gantt with period presets (1m/2m/3m/Personalizado), opens inspector and updates status', async () => {
+  it('renders Roadmap Gantt with period presets (1m/2m/3m/Personalizado), Tela cheia, inspector and status update', async () => {
     const actions = setup({ mapMode: 'gantt' });
 
-    expect(screen.getByRole('region', { name: 'Roadmap Gantt dos projetos' })).toBeInTheDocument();
+    const ganttRegion = screen.getByRole('region', { name: 'Roadmap Gantt dos projetos' });
+    expect(ganttRegion).toBeInTheDocument();
+    expect(within(ganttRegion).getByRole('button', { name: 'Tela cheia' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '1 mês' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '2 meses' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '3 meses' })).toBeInTheDocument();
@@ -217,6 +223,25 @@ describe('AzuosProjectMap', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Personalizado' }));
     expect(screen.getByText('Período do Gantt')).toBeInTheDocument();
+  });
+
+  // feliz
+  it('opens fullscreen mode from the view and toggles 100% canvas focus without losing controls', async () => {
+    setup({ mapMode: 'gantt' });
+
+    const ganttRegion = screen.getByRole('region', { name: 'Roadmap Gantt dos projetos' });
+    await userEvent.click(within(ganttRegion).getByRole('button', { name: 'Tela cheia' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Mapa dos projetos' });
+    expect(within(dialog).getByRole('textbox', { name: 'Buscar' })).toBeInTheDocument();
+
+    /* Dentro da tela expandida, Tela cheia oculta os filtros para focar 100% no mapa. */
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tela cheia' }));
+    expect(within(dialog).queryByRole('textbox', { name: 'Buscar' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Sair da tela cheia' })).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sair da tela cheia' }));
+    expect(within(dialog).getByRole('textbox', { name: 'Buscar' })).toBeInTheDocument();
   });
 
   // feliz

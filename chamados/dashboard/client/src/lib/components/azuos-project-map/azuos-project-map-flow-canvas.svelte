@@ -22,14 +22,15 @@
     };
     ui?: {
       isCentral?: boolean;
-      isExpanded?: boolean;
     };
     state?: {
       canEdit?: boolean;
+      isExpanded?: boolean;
+      isFullCanvas?: boolean;
       isUpdatingStatus?: boolean;
     };
     actions?: {
-      onExpand?: () => void;
+      onToggleFullscreen?: () => void;
       onAddDeliverable?: (projectId: number, projectName: string) => void;
       onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
       onDeliverableStatusChange?: (
@@ -147,9 +148,9 @@
     edges = graph.edges;
   });
 
-  const fitKey = $derived(
-    `${data.mode}:${activeProjectIds.join(',')}:${resolvedExpandedTreeIds.length}:${collapsedProjectIds.length}`,
-  );
+  /* Só re-enquadra ao trocar de formato (Timeline / Árvore / Constelação). Expandir ou recolher
+     projetos e clicar em itens preserva integralmente o zoom e a posição atuais do usuário. */
+  const fitKey = $derived(data.mode);
 
   function toggleLaneOrTree(projectId: number) {
     if (data.mode === 'tree') {
@@ -230,7 +231,7 @@
     ui={{ icon: Network }}
   />
 {:else}
-  <div class={cn('flex flex-col gap-3 lg:flex-row', ui?.isExpanded ? 'h-full' : 'h-160')}>
+  <div class={cn('flex flex-col gap-3 lg:flex-row', canvasState?.isExpanded ? 'h-full' : 'h-160')}>
     <div
       role="region"
       aria-label={modeAriaLabel}
@@ -262,17 +263,18 @@
           <FlowControls
             data={{ mode: data.mode, summaryText: graph.summaryText, fitKey }}
             state={{
-              criticalOnly,
-              allLanesCollapsed,
-              allTreeExpanded,
-              showCrossLinks,
+              isCriticalOnly: criticalOnly,
+              isAllLanesCollapsed: allLanesCollapsed,
+              isAllTreeExpanded: allTreeExpanded,
+              isCrossLinksVisible: showCrossLinks,
+              isFullCanvas: Boolean(canvasState?.isFullCanvas),
             }}
             actions={{
               onToggleCritical: () => (criticalOnly = !criticalOnly),
               onToggleAllLanes: toggleAllLanes,
               onToggleAllTree: toggleAllTree,
               onToggleCrossLinks: () => (showCrossLinks = !showCrossLinks),
-              onExpand: ui?.isExpanded ? undefined : actions?.onExpand,
+              onToggleFullscreen: actions?.onToggleFullscreen,
             }}
           />
         </SvelteFlow>
