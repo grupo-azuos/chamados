@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildTraceabilityMap,
+  filterTraceabilityGraph,
   openRecordOf,
+  traceabilityCategoryCounts,
   traceabilityHref,
+  traceabilitySummaryText,
   withoutOpenRecord,
 } from './traceability-map.util';
 
@@ -119,5 +122,156 @@ describe('traceability map', () => {
     expect(islands[1]!.width).toBeLessThan(islands[0]!.width!);
     expect(map.edges.find((item) => item.id === 'person:ana->computer:1')?.type).toBe('default');
     expect(map.edges.find((item) => item.id === 'computer:1->ticket:9')?.type).toBe('smoothstep');
+  });
+
+  // feliz
+  it('groups direct person links into category islands when there is no computer in the graph', () => {
+    const personGraph: TraceabilityGraph = {
+      focusId: 'person:ana',
+      nodes: [
+        node('person:ana', 'person', 'Ana Souza'),
+        node('ticket:10', 'ticket', 'CH-0010', { isPending: true }),
+        node('part:4', 'part', 'Mouse USB'),
+        node('inventory:8', 'inventory', 'Cadeira'),
+        node('disposal:part:9', 'disposal', 'Teclado USB', { recordId: null }),
+        node('task:3', 'task', 'Revisar acesso', { isPending: true }),
+      ],
+      edges: [
+        edge('person:ana', 'ticket:10', { label: 'solicitou', isPending: true }),
+        edge('person:ana', 'part:4', { label: '1 un.' }),
+        edge('person:ana', 'inventory:8', { label: 'patrimônio' }),
+        edge('person:ana', 'disposal:part:9', { label: 'descarte' }),
+        edge('person:ana', 'task:3', { label: 'responsável', isPending: true }),
+      ],
+    };
+
+    const map = buildTraceabilityMap(personGraph, new URLSearchParams('focus=person&id=ana'));
+
+    expect(map.nodes.filter((item) => item.type === 'island').map((item) => item.id)).toEqual([
+      'island:direct:ticket',
+      'island:direct:stock',
+      'island:direct:disposal',
+      'island:direct:task',
+    ]);
+    expect(map.nodes.find((item) => item.id === 'inventory:8')).toMatchObject({
+      parentId: 'island:direct:stock',
+    });
+    expect(map.edges.map((item) => item.id)).toEqual([
+      'person:ana->island:direct:ticket',
+      'person:ana->island:direct:stock',
+      'person:ana->island:direct:disposal',
+      'person:ana->island:direct:task',
+    ]);
+    expect(map.edges.find((item) => item.id === 'person:ana->island:direct:stock')).toMatchObject({
+      label: '2 itens',
+      sourceHandle: 'right',
+      targetHandle: 'left',
+    });
+    expect(
+      traceabilityHref(
+        node('disposal:part:9', 'disposal', 'Teclado USB', { recordId: null }),
+        new URLSearchParams('focus=person&id=ana'),
+      ),
+    ).toBe('?focus=person&id=ana&disposal=part%3A9');
+    expect(
+      traceabilityHref(
+        node('disposal:ticket-stock:2', 'disposal', 'Fonte', { recordId: 10 }),
+        new URLSearchParams('focus=person&id=ana'),
+      ),
+    ).toBe('?focus=person&id=ana&ticket=10');
+    expect(
+      traceabilityHref(
+        node('inventory:8', 'inventory', 'Cadeira'),
+        new URLSearchParams('focus=person&id=ana'),
+      ),
+    ).toBe('?focus=person&id=ana&inventory=8');
+    expect(openRecordOf(new URLSearchParams('focus=person&id=ana&disposal=part:9'))).toEqual({
+      kind: 'disposal',
+      key: 'part:9',
+    });
+    expect(
+      withoutOpenRecord(new URLSearchParams('focus=person&id=ana&disposal=part:9')).toString(),
+    ).toBe('focus=person&id=ana');
+  });
+
+  // feliz
+  it('balances direct groups to the left and machines to the right in multi-column grids when both exist', () => {
+    const directTickets = Array.from({ length: 10 }, (_, idx) =>
+      node(`ticket:${idx + 100}`, 'ticket', `CH-0${idx + 100}`, { isPending: idx === 0 }),
+    );
+    const mixed: TraceabilityGraph = {
+      focusId: 'department:3',
+      nodes: [
+        node('department:3', 'department', 'Paralegal'),
+        node('computer:1', 'computer', 'Computador 01'),
+        ...directTickets,
+      ],
+      edges: [
+        edge('department:3', 'computer:1', { label: 'departamento' }),
+        ...directTickets.map((ticket) =>
+          edge('department:3', ticket.id, { label: 'chamado', isPending: ticket.isPending }),
+        ),
+      ],
+    };
+
+    const map = buildTraceabilityMap(mixed);
+    const ticketIsland = map.nodes.find((item) => item.id === 'island:direct:ticket')!;
+    const computerIsland = map.nodes.find((item) => item.id === 'island:computer:1')!;
+    const hub = map.nodes.find((item) => item.id === 'department:3')!;
+
+    expect(ticketIsland.position.x).toBeLessThan(hub.position.x);
+    expect(computerIsland.position.x).toBeGreaterThan(hub.position.x);
+    expect(ticketIsland.width).toBeGreaterThan(700);
+    expect(map.edges.find((item) => item.id === 'department:3->island:direct:ticket')).toMatchObject(
+      {
+        label: '10 chamados',
+        sourceHandle: 'left',
+        targetHandle: 'right',
+        animated: true,
+      },
+    );
+    expect(map.edges.find((item) => item.id === 'department:3->computer:1')).toMatchObject({
+      sourceHandle: 'right',
+      targetHandle: 'left',
+    });
+    expect(map.edges).toHaveLength(2);
+  });
+
+  // feliz
+  it('counts categories and filters the graph keeping bridge computers connected', () => {
+    expect(traceabilityCategoryCounts(GRAPH)).toEqual({
+      computer: 2,
+      ticket: 1,
+      stock: 1,
+      disposal: 0,
+      task: 0,
+    });
+
+    const onlyTickets = filterTraceabilityGraph(GRAPH, ['ticket']);
+    expect(onlyTickets.nodes.map((item) => item.id).sort()).toEqual([
+      'computer:1',
+      'department:3',
+      'person:ana',
+      'person:bia',
+      'ticket:9',
+    ]);
+    expect(onlyTickets.nodes.some((item) => item.id === 'computer:2')).toBe(false);
+    expect(onlyTickets.nodes.some((item) => item.id === 'part:4')).toBe(false);
+  });
+
+  // triste
+  it('returns an empty graph when a selected filter matches no nodes and rejects malformed disposal keys', () => {
+    expect(filterTraceabilityGraph(GRAPH, ['disposal'])).toEqual({
+      focusId: 'department:3',
+      nodes: [],
+      edges: [],
+    });
+    expect(openRecordOf(new URLSearchParams('disposal=invalid:abc'))).toBeNull();
+    expect(traceabilitySummaryText({ focusId: 'person:x', nodes: [], edges: [] })).toBe('');
+  });
+
+  // feliz
+  it('formats singular and plural category counts for the bottom summary pill', () => {
+    expect(traceabilitySummaryText(GRAPH)).toBe('2 máquinas · 1 chamado · 1 item de estoque');
   });
 });

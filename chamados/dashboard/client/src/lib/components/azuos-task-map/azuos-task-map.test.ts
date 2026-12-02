@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +7,7 @@ import { mapPeopleOf } from '$lib/utils/task-map.util';
 
 import TaskMap from './azuos-task-map.svelte';
 
-/* O Svelte Flow mede a área com `ResizeObserver`, que o jsdom não tem. */
+/* O Svelte Flow mede a área com `ResizeObserver` e o MiniMap usa `DOMMatrixReadOnly`. */
 beforeAll(() => {
   vi.stubGlobal(
     'ResizeObserver',
@@ -17,6 +17,14 @@ beforeAll(() => {
       disconnect() {}
     },
   );
+  if (typeof DOMMatrixReadOnly === 'undefined') {
+    vi.stubGlobal(
+      'DOMMatrixReadOnly',
+      class {
+        m22 = 1;
+      },
+    );
+  }
 });
 
 function setup(
@@ -88,6 +96,29 @@ describe('AzuosTaskMap', () => {
     );
 
     expect(people.map((person) => person.name)).toEqual(['Ana', 'Bia']);
+  });
+
+  // feliz
+  it('exposes the standardized map controls (zoom, fit, summary and two-step fullscreen)', async () => {
+    setup();
+
+    const region = screen.getByRole('region', { name: 'Mapa dos vínculos das tarefas' });
+    expect(within(region).getByRole('button', { name: 'Aproximar' })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Afastar' })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Ver tudo' })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Enquadrar' })).toBeInTheDocument();
+    expect(within(region).getByText('1 tarefa · 1 vínculo')).toBeInTheDocument();
+
+    await userEvent.click(within(region).getByRole('button', { name: 'Tela cheia' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Mapa dos vínculos' });
+    expect(within(dialog).getByRole('button', { name: 'Arrumar de novo' })).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tela cheia' }));
+    expect(within(dialog).queryByRole('button', { name: 'Arrumar de novo' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Sair da tela cheia' })).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sair da tela cheia' }));
+    expect(within(dialog).getByRole('button', { name: 'Arrumar de novo' })).toBeInTheDocument();
   });
 
   // triste

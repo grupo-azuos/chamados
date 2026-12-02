@@ -103,6 +103,8 @@ function visitingUrl(path = '/infra/tickets') {
 function setUp(path = '/infra/tickets') {
   visitingUrl(path);
   window.localStorage.clear();
+  window.sessionStorage.clear();
+  (currentPage as { data: Record<string, unknown> }).data = {};
   vi.mocked(ticketsApi.list)
     .mockReset()
     .mockResolvedValue(page([ticket()]));
@@ -167,6 +169,24 @@ describe('useTicketListModel', () => {
 
     expect(model.data.view.cardKey).toBe('open');
     expect(ticketsApi.list).toHaveBeenCalledWith(expect.objectContaining({ status: 'open' }));
+  });
+
+  // feliz
+  it('remembers the selected status card and indicator chips when returning to the queue', async () => {
+    (currentPage as { data: Record<string, unknown> }).data = { user: { id: 'u-1' } };
+    const first = await mountLoadedModel();
+    first.actions.onCardToggle('in_progress');
+    first.actions.onIndicatorToggle('high');
+    flushSync();
+
+    vi.mocked(ticketsApi.list).mockClear();
+    const returned = await mountLoadedModel();
+
+    expect(returned.data.view.cardKey).toBe('in_progress');
+    expect(returned.data.view.indicatorKeys).toEqual(['high']);
+    expect(ticketsApi.list).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'in_progress' }),
+    );
   });
 
   // feliz

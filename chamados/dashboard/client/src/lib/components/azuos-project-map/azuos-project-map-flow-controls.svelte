@@ -1,22 +1,17 @@
 <!--
   @component
-  CONTROLES FLUTUANTES DO CANVAS — barra superior direita contextual por modo (Caminho crítico,
-  Recolher raias, Expandir todos, Dependências cruzadas e Enquadrar), zoom vertical à esquerda e
-  pílula de resumo central na base.
+  CONTROLES FLUTUANTES DO MAPA DE PROJETOS — usa o componente canônico `AzuosMapControls` (zoom
+  vertical, Enquadrar, Tela cheia e pílula de resumo) acrescido dos botões contextuais de cada
+  modo do mapa (Caminho crítico, Recolher raias, Expandir todos e Dependências cruzadas).
 -->
 <script lang="ts">
   import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import GitBranch from '@lucide/svelte/icons/git-branch';
-  import Maximize from '@lucide/svelte/icons/maximize';
-  import Maximize2 from '@lucide/svelte/icons/maximize-2';
-  import Minimize2 from '@lucide/svelte/icons/minimize-2';
-  import ZoomIn from '@lucide/svelte/icons/zoom-in';
-  import ZoomOut from '@lucide/svelte/icons/zoom-out';
-  import { Panel, useSvelteFlow } from '@xyflow/svelte';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import MapControls from '$lib/components/azuos-map-controls/azuos-map-controls.svelte';
   import { type ProjectMapCanvasMode } from '$lib/utils/project-map-layouts.util';
 
   let {
@@ -44,25 +39,12 @@
       onToggleFullscreen?: () => void;
     };
   } = $props();
-
-  const flow = useSvelteFlow();
-  let lastFitKey = '';
-
-  $effect(() => {
-    const key = data.fitKey;
-    if (!key || key === lastFitKey) return;
-    lastFitKey = key;
-    const timer = setTimeout(() => {
-      void flow.fitView({ padding: 0.16, duration: 220 });
-    }, 40);
-
-    return () => clearTimeout(timer);
-  });
 </script>
 
-<Panel
-  position="top-right"
-  class="rounded-box bg-card shadow-card flex flex-wrap items-center gap-1 p-1"
+<MapControls
+  data={{ summaryText: data.summaryText, fitKey: data.fitKey }}
+  state={{ isFullCanvas: controlState.isFullCanvas }}
+  actions={{ onToggleFullscreen: actions.onToggleFullscreen }}
 >
   {#if data.mode === 'timeline'}
     <ActionButton
@@ -104,50 +86,4 @@
       actions={{ onClick: actions.onToggleCrossLinks }}
     />
   {/if}
-
-  <ActionButton
-    data={{ label: 'Enquadrar' }}
-    ui={{ variant: 'ghost', size: 'sm', icon: Maximize }}
-    actions={{ onClick: () => void flow.fitView({ padding: 0.16, duration: 240 }) }}
-  />
-
-  {#if actions.onToggleFullscreen}
-    <ActionButton
-      data={{ label: controlState.isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
-      ui={{
-        variant: 'ghost',
-        size: 'sm',
-        icon: controlState.isFullCanvas ? Minimize2 : Maximize2,
-      }}
-      actions={{ onClick: actions.onToggleFullscreen }}
-    />
-  {/if}
-</Panel>
-
-<Panel position="bottom-left" class="rounded-box bg-card shadow-card flex flex-col gap-1 p-1">
-  <ActionButton
-    data={{ label: 'Aproximar' }}
-    ui={{ variant: 'ghost', size: 'sm', icon: ZoomIn, isIconOnly: true }}
-    actions={{ onClick: () => void flow.zoomIn({ duration: 180 }) }}
-  />
-  <ActionButton
-    data={{ label: 'Afastar' }}
-    ui={{ variant: 'ghost', size: 'sm', icon: ZoomOut, isIconOnly: true }}
-    actions={{ onClick: () => void flow.zoomOut({ duration: 180 }) }}
-  />
-  <ActionButton
-    data={{ label: 'Ver tudo' }}
-    ui={{ variant: 'ghost', size: 'sm', icon: Maximize, isIconOnly: true }}
-    actions={{ onClick: () => void flow.fitView({ padding: 0.16, duration: 240 }) }}
-  />
-</Panel>
-
-{#if data.summaryText}
-  <Panel position="bottom-center">
-    <div
-      class="rounded-full bg-card text-muted-foreground shadow-card px-3.5 py-1.5 text-xs font-medium tabular-nums"
-    >
-      {data.summaryText}
-    </div>
-  </Panel>
-{/if}
+</MapControls>

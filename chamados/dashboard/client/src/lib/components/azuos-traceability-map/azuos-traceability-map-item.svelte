@@ -6,11 +6,13 @@
   à Rastreabilidade: a pessoa e o departamento viram o ponto de partida; o resto abre num diálogo.
 -->
 <script lang="ts" module>
+  import Archive from '@lucide/svelte/icons/archive';
   import Building2 from '@lucide/svelte/icons/building-2';
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import Monitor from '@lucide/svelte/icons/monitor';
   import Package from '@lucide/svelte/icons/package';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import User from '@lucide/svelte/icons/user';
   import type { LucideIcon } from '@lucide/svelte';
   import { type TraceabilityNodeKind } from '@template/shared/schemas/traceability.schema';
@@ -23,6 +25,8 @@
     person: { icon: User, tone: 'plum' },
     ticket: { icon: LifeBuoy, tone: 'red' },
     part: { icon: Package, tone: 'copper' },
+    inventory: { icon: Archive, tone: 'green' },
+    disposal: { icon: Trash2, tone: 'slate' },
     task: { icon: ListChecks, tone: 'yellow' },
   };
 </script>
@@ -45,7 +49,14 @@
 </script>
 
 {#snippet body()}
-  <Handle type="target" position={Position.Left} class="opacity-0" isConnectable={false} />
+  <!-- O ponto de saída padrão fica à direita (`id="right"`): o da esquerda (`id="left"`) só é usado
+       explicitamente quando há ilhas diretas posicionadas à esquerda da pessoa ou do departamento. -->
+  <Handle id="right" type="source" position={Position.Right} class="opacity-0" isConnectable={false} />
+  {#if data.kind === 'person' || data.kind === 'department'}
+    <Handle id="left" type="source" position={Position.Left} class="opacity-0" isConnectable={false} />
+  {:else}
+    <Handle id="left" type="target" position={Position.Left} class="opacity-0" isConnectable={false} />
+  {/if}
   {#if data.kind === 'person'}
     <PersonAvatar name={data.label} avatarUrl={data.avatarUrl} {personId} ui={{ size: 'md' }} />
   {:else}
@@ -66,7 +77,6 @@
       <span class="bg-destructive-fill relative inline-flex size-2.5 rounded-full"></span>
     </span>
   {/if}
-  <Handle type="source" position={Position.Right} class="opacity-0" isConnectable={false} />
 {/snippet}
 
 {#if data.href}

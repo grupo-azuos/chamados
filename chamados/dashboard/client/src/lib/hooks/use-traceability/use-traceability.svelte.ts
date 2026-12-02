@@ -19,6 +19,7 @@ import {
   openRecordOf,
   searchOf,
   type TraceabilityOpenKind,
+  type TraceabilityOpenRecord,
   withoutOpenRecord,
 } from '$lib/utils/traceability-map.util';
 import {
@@ -46,7 +47,7 @@ export type TraceabilityModel = {
     graph: TraceabilityGraph | null;
     /** O endereço de agora (sem o "?"): as caixas do mapa montam o link delas sobre ele. */
     params: string;
-    open: { kind: TraceabilityOpenKind; id: number } | null;
+    open: TraceabilityOpenRecord | null;
     picker: {
       isOpen: boolean;
       picks: TraceabilityPick[];
@@ -68,6 +69,9 @@ export type TraceabilityModel = {
     onSearch: (value: string) => void;
     onDepartmentChange: (value: string) => void;
     onPick: (id: string) => void;
+    onOpenRecord: (kind: TraceabilityOpenKind, id: number) => void;
+    onOpenParts: () => void;
+    onOpenInventory: () => void;
     onCloseRecord: () => void;
   };
 };
@@ -86,11 +90,12 @@ export function parseTraceabilityPrefs(raw: unknown): TraceabilityPrefs | null {
   return { focus, id: typeof value.id === 'string' ? value.id : '' };
 }
 
-/** O registro aberto, como chave ("ticket:52"); nulo sem nenhum. */
+/** O registro aberto, como chave ("ticket:52", "disposal:part:9"); nulo sem nenhum. */
 function openKeyOf(params: URLSearchParams): string | null {
   const open = openRecordOf(params);
+  if (!open) return null;
 
-  return open ? `${open.kind}:${open.id}` : null;
+  return open.kind === 'disposal' ? `disposal:${open.key}` : `${open.kind}:${open.id}`;
 }
 
 /** O ponto de partida que o endereço diz; nulo quando ele não diz nenhum. */
@@ -247,6 +252,13 @@ export function useTraceabilityModel(): TraceabilityModel {
         picker = { isOpen: false, search: '', department: '' };
         go(searchOf({ focus: current.focus, id }));
       },
+      onOpenRecord: (kind, id) => {
+        const next = withoutOpenRecord(params);
+        next.set(kind, String(id));
+        go(next.toString());
+      },
+      onOpenParts: () => void goto('/infra/parts'),
+      onOpenInventory: () => void goto('/maintenance/inventory'),
       onCloseRecord: () => {
         if (wasOpenedHere) return history.back();
         go(withoutOpenRecord(params).toString(), true);
