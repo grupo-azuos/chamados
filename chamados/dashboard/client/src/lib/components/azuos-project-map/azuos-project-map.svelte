@@ -84,7 +84,12 @@
 </script>
 
 <script lang="ts">
+  import AlertOctagon from '@lucide/svelte/icons/alert-octagon';
   import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
+  import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
+  import Clock from '@lucide/svelte/icons/clock';
+  import Flame from '@lucide/svelte/icons/flame';
+  import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
   import Link2 from '@lucide/svelte/icons/link-2';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Network from '@lucide/svelte/icons/network';
@@ -99,6 +104,9 @@
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import ExpandableScreen from '$lib/components/azuos-expandable-screen/azuos-expandable-screen.svelte';
   import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
+  import IndicatorChips, {
+    type AzuosIndicatorChip,
+  } from '$lib/components/azuos-indicator-chips/azuos-indicator-chips.svelte';
   import InputGroup from '$lib/components/azuos-input-group/azuos-input-group.svelte';
   import LoadingState from '$lib/components/azuos-loading-state/azuos-loading-state.svelte';
   import MultiSelectField from '$lib/components/azuos-multi-select-field/azuos-multi-select-field.svelte';
@@ -115,7 +123,6 @@
     PROJECT_MAP_KIND_TOGGLES,
     PROJECT_MAP_KINDS,
     PROJECT_MAP_MODE_OPTIONS,
-    PROJECT_MAP_STATUS_OPTIONS,
     type ProjectMapKind,
   } from '$lib/utils/project-map.util';
   import MapClusters from './azuos-project-map-clusters.svelte';
@@ -146,6 +153,39 @@
     value: item.kind,
     label: item.label,
   }));
+
+  const statusIndicatorChips = $derived<AzuosIndicatorChip[]>([
+    { key: 'active', label: 'Ativos', count: view.summary.active, tone: 'blue', icon: Clock },
+    {
+      key: 'review',
+      label: 'Revisão',
+      count: view.summary.review,
+      tone: 'yellow',
+      icon: GitPullRequest,
+    },
+    {
+      key: 'blocked',
+      label: 'Bloqueados',
+      count: view.summary.blocked,
+      tone: 'red',
+      icon: AlertOctagon,
+    },
+    { key: 'overdue', label: 'Atrasados', count: view.summary.overdue, tone: 'red', icon: Flame },
+    {
+      key: 'done',
+      label: 'Concluídos',
+      count: view.summary.done,
+      tone: 'green',
+      icon: CheckCircle2,
+    },
+  ]);
+
+  const selectedStatusKeys = $derived(data.statusFilter === 'all' ? [] : [data.statusFilter]);
+
+  function toggleStatusChip(key: string) {
+    const next = key as ProjectMapStatusFilter;
+    actions.onStatusFilterChange(data.statusFilter === next ? 'all' : next);
+  }
 
   function clearPanel() {
     actions.onProjectsChange([]);
@@ -298,14 +338,16 @@
       {/snippet}
     </CollapsibleFilters>
 
-    <!-- Linha 3: Situação rápida + controles do formato escolhido -->
+    <!-- Linha 3: Indicadores clicáveis (padrão do sistema) + controles do formato escolhido -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <SegmentedControl
-        data={{ value: data.statusFilter, options: PROJECT_MAP_STATUS_OPTIONS }}
-        ui={{ ariaLabel: 'Filtrar itens por situação' }}
-        actions={{
-          onChange: (value) => actions.onStatusFilterChange(value as ProjectMapStatusFilter),
+      <IndicatorChips
+        data={{
+          label: 'Indicadores',
+          items: statusIndicatorChips,
+          selectedKeys: selectedStatusKeys,
         }}
+        state={{ isLoading: mapState?.isLoading }}
+        actions={{ onToggle: toggleStatusChip }}
       />
 
       <div class="flex flex-wrap items-center gap-2">
