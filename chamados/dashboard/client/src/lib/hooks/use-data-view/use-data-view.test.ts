@@ -340,6 +340,68 @@ describe('useDataView that remembers the filters', () => {
     expect(config.panelFilters[0]?.initialValue).toBe('done');
     expect(config.featuredFilter?.initialValue).toBeUndefined();
   });
+
+  // feliz
+  it('remembers the chosen card filter and indicator chips across visits, and forgets them when deselected or cleared', () => {
+    const first = mount(ROWS, CONFIG, remember);
+    act(() => first.actions.onCardToggle('done'));
+    act(() => first.actions.onIndicatorToggle('late'));
+
+    const again = mount(ROWS, CONFIG, remember);
+    expect(again.data.cardKey).toBe('done');
+    expect(again.data.indicatorKeys).toEqual(['late']);
+    expect(ids(again.data.rows)).toEqual([4]);
+
+    /* Limpar só o painel não apaga o card nem os indicadores salvos. */
+    act(() => again.actions.onClearPanel());
+    const afterPanelClear = mount(ROWS, CONFIG, remember);
+    expect(afterPanelClear.data.cardKey).toBe('done');
+    expect(afterPanelClear.data.indicatorKeys).toEqual(['late']);
+
+    /* Clicar de novo no card desmarca e grava a desmarcação. */
+    act(() => afterPanelClear.actions.onCardToggle('done'));
+    const unchecked = mount(ROWS, CONFIG, remember);
+    expect(unchecked.data.cardKey).toBeNull();
+    expect(unchecked.data.indicatorKeys).toEqual(['late']);
+
+    /* "Limpar tudo" limpa card e indicadores salvos. */
+    act(() => unchecked.actions.onClearAll());
+    const cleared = mount(ROWS, CONFIG, remember);
+    expect(cleared.data.cardKey).toBeNull();
+    expect(cleared.data.indicatorKeys).toEqual([]);
+  });
+
+  // feliz
+  it('lets a card requested by the URL win over the saved card and indicators', () => {
+    const first = mount(ROWS, CONFIG, remember);
+    act(() => first.actions.onCardToggle('done'));
+    act(() => first.actions.onIndicatorToggle('late'));
+
+    const linked = mount(ROWS, CONFIG, { ...remember, initialCardKey: 'open' });
+    expect(linked.data.cardKey).toBe('open');
+    expect(linked.data.indicatorKeys).toEqual([]);
+    expect(ids(linked.data.rows)).toEqual([1, 2]);
+  });
+
+  // triste
+  it('ignores unknown saved card keys and broken saved indicator lists', () => {
+    window.localStorage.setItem(
+      'azuos:filters:v1:u-1',
+      JSON.stringify({
+        version: 1,
+        screens: {
+          'things-view': {
+            __cardKey: 'unknown-card',
+            __indicatorKeys: '{broken-json',
+          },
+        },
+      }),
+    );
+
+    const view = mount(ROWS, CONFIG, remember);
+    expect(view.data.cardKey).toBeNull();
+    expect(view.data.indicatorKeys).toEqual([]);
+  });
 });
 
 describe('useDataView that remembers the card page when returning from a card', () => {
