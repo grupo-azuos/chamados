@@ -11,6 +11,7 @@
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import Maximize from '@lucide/svelte/icons/maximize';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
+  import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import ZoomIn from '@lucide/svelte/icons/zoom-in';
   import ZoomOut from '@lucide/svelte/icons/zoom-out';
   import { Panel, useSvelteFlow } from '@xyflow/svelte';
@@ -33,13 +34,14 @@
       allLanesCollapsed: boolean;
       allTreeExpanded: boolean;
       showCrossLinks: boolean;
+      isFullCanvas?: boolean;
     };
     actions: {
       onToggleCritical: () => void;
       onToggleAllLanes: () => void;
       onToggleAllTree: () => void;
       onToggleCrossLinks: () => void;
-      onExpand?: () => void;
+      onToggleFullscreen?: () => void;
     };
   } = $props();
 
@@ -109,11 +111,15 @@
     actions={{ onClick: () => void flow.fitView({ padding: 0.16, duration: 240 }) }}
   />
 
-  {#if actions.onExpand}
+  {#if actions.onToggleFullscreen}
     <ActionButton
-      data={{ label: 'Tela cheia' }}
-      ui={{ variant: 'ghost', size: 'sm', icon: Maximize2 }}
-      actions={{ onClick: actions.onExpand }}
+      data={{ label: controlState.isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
+      ui={{
+        variant: 'ghost',
+        size: 'sm',
+        icon: controlState.isFullCanvas ? Minimize2 : Maximize2,
+      }}
+      actions={{ onClick: actions.onToggleFullscreen }}
     />
   {/if}
 </Panel>
