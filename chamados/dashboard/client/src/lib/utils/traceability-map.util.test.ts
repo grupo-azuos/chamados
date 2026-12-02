@@ -155,7 +155,16 @@ describe('traceability map', () => {
     expect(map.nodes.find((item) => item.id === 'inventory:8')).toMatchObject({
       parentId: 'island:direct:stock',
     });
-    expect(map.edges).toHaveLength(5);
+    expect(map.edges.map((item) => item.id)).toEqual([
+      'person:ana->island:direct:ticket',
+      'person:ana->island:direct:stock',
+      'person:ana->island:direct:disposal',
+      'person:ana->island:direct:task',
+    ]);
+    expect(map.edges.find((item) => item.id === 'person:ana->island:direct:stock')).toMatchObject({
+      label: '2 itens',
+      targetHandle: 'left',
+    });
     expect(
       traceabilityHref(
         node('disposal:part:9', 'disposal', 'Teclado USB', { recordId: null }),
@@ -181,6 +190,45 @@ describe('traceability map', () => {
     expect(
       withoutOpenRecord(new URLSearchParams('focus=person&id=ana&disposal=part:9')).toString(),
     ).toBe('focus=person&id=ana');
+  });
+
+  // feliz
+  it('balances direct groups to the left and machines to the right in multi-column grids when both exist', () => {
+    const directTickets = Array.from({ length: 10 }, (_, idx) =>
+      node(`ticket:${idx + 100}`, 'ticket', `CH-0${idx + 100}`, { isPending: idx === 0 }),
+    );
+    const mixed: TraceabilityGraph = {
+      focusId: 'department:3',
+      nodes: [
+        node('department:3', 'department', 'Paralegal'),
+        node('computer:1', 'computer', 'Computador 01'),
+        ...directTickets,
+      ],
+      edges: [
+        edge('department:3', 'computer:1', { label: 'departamento' }),
+        ...directTickets.map((ticket) =>
+          edge('department:3', ticket.id, { label: 'chamado', isPending: ticket.isPending }),
+        ),
+      ],
+    };
+
+    const map = buildTraceabilityMap(mixed);
+    const ticketIsland = map.nodes.find((item) => item.id === 'island:direct:ticket')!;
+    const computerIsland = map.nodes.find((item) => item.id === 'island:computer:1')!;
+    const hub = map.nodes.find((item) => item.id === 'department:3')!;
+
+    expect(ticketIsland.position.x).toBeLessThan(hub.position.x);
+    expect(computerIsland.position.x).toBeGreaterThan(hub.position.x);
+    expect(ticketIsland.width).toBeGreaterThan(700);
+    expect(map.edges.find((item) => item.id === 'department:3->island:direct:ticket')).toMatchObject(
+      {
+        label: '10 chamados',
+        sourceHandle: 'left',
+        targetHandle: 'right',
+        animated: true,
+      },
+    );
+    expect(map.edges).toHaveLength(2);
   });
 
   // feliz
