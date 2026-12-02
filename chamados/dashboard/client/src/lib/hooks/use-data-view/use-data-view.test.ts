@@ -93,6 +93,7 @@ function act(run: () => void) {
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.sessionStorage.clear();
   (page as { data: Record<string, unknown> }).data = { user: { id: 'u-1' } };
   page.url = new URL('http://localhost:5173/');
 });
@@ -338,6 +339,88 @@ describe('useDataView that remembers the filters', () => {
 
     expect(config.panelFilters[0]?.initialValue).toBe('done');
     expect(config.featuredFilter?.initialValue).toBeUndefined();
+  });
+});
+
+describe('useDataView that remembers the card page when returning from a card', () => {
+  const many = Array.from({ length: 30 }, (_, index) => ({ ...ROWS[0]!, id: index + 1 }));
+
+  // feliz
+  it('restores the chosen card page when returning to the screen, even without persisted filters', () => {
+    page.url = new URL('http://localhost:5173/infra/tasks');
+    const first = mount(many);
+    act(() => first.actions.onPageChange(3));
+    expect(first.data.paging.pages.page).toBe(3);
+
+    const returned = mount(many);
+
+    expect(returned.data.paging.pages.page).toBe(3);
+    expect(ids(returned.data.visibleRows)).toEqual([25, 26, 27, 28, 29, 30]);
+  });
+
+  // feliz
+  it('keeps the saved card page after async data finishes loading on return', async () => {
+    page.url = new URL('http://localhost:5173/infra/tickets');
+    const persist: DataViewOptions = { persist: { screen: 'infra-tickets-data' } };
+    const first = mount(many, CONFIG, persist);
+    act(() => first.actions.onPageChange(2));
+
+    let returned!: DataViewModel<Row>;
+    const rendered = render(Harness, {
+      props: {
+        getRows: () => [],
+        config: CONFIG,
+        options: persist,
+        onReady: (ready) => (returned = ready),
+      },
+    });
+    expect(returned.data.paging.pages.page).toBe(1);
+
+    await rendered.rerender({
+      getRows: () => many,
+      config: CONFIG,
+      options: persist,
+      onReady: (ready) => (returned = ready),
+    });
+
+    expect(returned.data.paging.pages.page).toBe(2);
+    expect(ids(returned.data.visibleRows)).toEqual([13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+  });
+
+  // feliz
+  it('keeps pages isolated across different screens and URL query cuts', () => {
+    page.url = new URL('http://localhost:5173/infra/computers');
+    const first = mount(many, CONFIG, { persist: { screen: 'computers' } });
+    act(() => first.actions.onPageChange(3));
+
+    /* Um corte vindo do painel (`?healthStatus=critical`) abre na página 1 sem herdar a página 3. */
+    page.url = new URL('http://localhost:5173/infra/computers?healthStatus=critical');
+    const filtered = mount(many, CONFIG, { persist: { screen: 'computers' } });
+    expect(filtered.data.paging.pages.page).toBe(1);
+
+    act(() => filtered.actions.onPageChange(2));
+    expect(mount(many, CONFIG, { persist: { screen: 'computers' } }).data.paging.pages.page).toBe(2);
+
+    page.url = new URL('http://localhost:5173/infra/computers');
+    expect(mount(many, CONFIG, { persist: { screen: 'computers' } }).data.paging.pages.page).toBe(3);
+  });
+
+  // triste
+  it('clears the saved page when a filter changes and clamps if the list shrank while away', () => {
+    page.url = new URL('http://localhost:5173/system/projects');
+    const first = mount(many);
+    act(() => first.actions.onPageChange(3));
+    act(() => first.actions.onSearchChange('vendas'));
+
+    /* Alterar filtro limpa a página salva: ao voltar, continua na 1. */
+    expect(mount(many).data.paging.pages.page).toBe(1);
+
+    /* Se a lista encolher enquanto a pessoa estava no card, cai na última página existente. */
+    const second = mount(many);
+    act(() => second.actions.onPageChange(3));
+    const shrunk = mount(many.slice(0, 15));
+    expect(shrunk.data.paging.pages.page).toBe(2);
+    expect(ids(shrunk.data.visibleRows)).toEqual([13, 14, 15]);
   });
 });
 
