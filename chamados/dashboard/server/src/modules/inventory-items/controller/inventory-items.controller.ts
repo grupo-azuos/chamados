@@ -56,7 +56,7 @@ import { ModuleContext } from '../../../lib/auth/module-context.decorator';
  * A foto NÃO passa por aqui: o navegador pede o link (`photo/upload-url`), envia direto para o
  * storage, e o cadastro leva só a chave dela — gravada junto com os campos, num envio só.
  */
-@ApiTags('Máquinas da Manutenção')
+@ApiTags('Inventário da Manutenção')
 @ModuleContext('manutencao')
 @Controller('inventory-items')
 export class InventoryItemsController {
@@ -64,7 +64,7 @@ export class InventoryItemsController {
 
   @Get()
   @ApiOperation({
-    summary: 'Lista os produtos de Máquinas',
+    summary: 'Lista os produtos do inventário',
     description:
       'Por categoria e depois por nome. A busca procura no nome, no lugar onde fica e no código de patrimônio.',
   })
@@ -80,7 +80,7 @@ export class InventoryItemsController {
      dela `/inventory-items/movements` seria lido como "o produto de id movements". */
   @Get('movements')
   @ApiOperation({
-    summary: 'Lista os movimentos do estoque da Manutenção',
+    summary: 'Lista os movimentos do depósito da Manutenção',
     description:
       'Do mais novo para o mais velho. `type=disposal` devolve só os descartes; `itemId` devolve o extrato de um produto.',
   })
@@ -94,7 +94,7 @@ export class InventoryItemsController {
 
   @Get('names')
   @ApiOperation({
-    summary: 'Lista os nomes de produto de Máquinas',
+    summary: 'Lista os nomes de produto do inventário',
     description:
       'Um por produto, sem diferença de maiúscula, na grafia mais usada — o campo "Nome do produto".',
   })
@@ -108,13 +108,13 @@ export class InventoryItemsController {
   @ApiOperation({
     summary: 'Registra uma entrada, uma saída ou um descarte pelo nome do produto',
     description:
-      'O Estoque conta pelo nome, sem diferença de maiúscula. A entrada vai para o produto com mais saldo; a saída tira de um em um.',
+      'O Depósito conta pelo nome, sem diferença de maiúscula. A entrada vai para o produto com mais saldo; a saída tira de um em um.',
   })
   @ApiCreatedResponse({ type: InventoryMovementDto })
   @ApiForbiddenResponse({ description: 'Seu cargo em Manutenção só permite consultar.' })
   @ApiNotFoundResponse({ description: 'Produto não encontrado.' })
   @ApiUnprocessableEntityResponse({
-    description: 'A quantidade passa do que existe no estoque, ou falta o motivo do descarte.',
+    description: 'A quantidade passa do que existe no depósito, ou falta o motivo do descarte.',
   })
   async createStockMovement(
     @CurrentUser() user: RequestUser,
@@ -144,7 +144,7 @@ export class InventoryItemsController {
   @ApiForbiddenResponse({ description: 'Seu cargo em Manutenção só permite consultar.' })
   @ApiNotFoundResponse({ description: 'Produto não encontrado.' })
   @ApiUnprocessableEntityResponse({
-    description: 'A quantidade passa do que existe no estoque, ou falta o motivo do descarte.',
+    description: 'A quantidade passa do que existe no depósito, ou falta o motivo do descarte.',
   })
   async createMovement(
     @CurrentUser() user: RequestUser,
@@ -155,7 +155,7 @@ export class InventoryItemsController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Abre um produto de Máquinas' })
+  @ApiOperation({ summary: 'Abre um produto do inventário' })
   @ApiOkResponse({ type: InventoryItemDto })
   @ApiNotFoundResponse({ description: 'Produto não encontrado.' })
   async findById(
@@ -216,7 +216,7 @@ export class InventoryItemsController {
 
   @Post()
   @ApiOperation({
-    summary: 'Cadastra um produto em Máquinas',
+    summary: 'Cadastra um produto no inventário',
     description:
       'A foto é opcional: já enviada pelo link de `photo/upload-url`, vai no campo `photo`. Ela é reduzida antes de ser guardada — o que fica no storage é um webp de até 1024px de largura.',
   })
@@ -235,7 +235,7 @@ export class InventoryItemsController {
 
   @Patch(':id')
   @ApiOperation({
-    summary: 'Altera um produto de Máquinas',
+    summary: 'Altera um produto do inventário',
     description:
       'Só o que vier no corpo muda. Uma foto nova (já enviada) no campo `photo` substitui a anterior; `removePhoto` tira a que existe sem pôr outra.',
   })
@@ -254,7 +254,7 @@ export class InventoryItemsController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
-    summary: 'Exclui (arquiva) um produto de Máquinas',
+    summary: 'Exclui (arquiva) um produto do inventário',
     description:
       'O produto sai da lista com o extrato e a foto guardados, e com quem excluiu e quando. `?archived=only` na lista traz os excluídos; `POST :id/restore` devolve.',
   })
@@ -270,7 +270,7 @@ export class InventoryItemsController {
 
   @Post(':id/restore')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Desfaz a exclusão de um produto de Máquinas' })
+  @ApiOperation({ summary: 'Desfaz a exclusão de um produto do inventário' })
   @ApiOkResponse({ type: InventoryItemDto })
   @ApiForbiddenResponse({ description: 'Seu cargo em Manutenção só permite consultar.' })
   @ApiNotFoundResponse({ description: 'Produto não encontrado.' })

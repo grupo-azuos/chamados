@@ -58,7 +58,7 @@ const PROJECT_DRILL_SOURCES: readonly DataSourceKey[] = ['softwareProjects'];
 export const PROJECT_NOT_FOUND = 'Sistema não encontrado.';
 export const DELIVERABLE_NOT_FOUND = 'Entrega não encontrada.';
 export const DELIVERABLE_OWNER_NOT_FOUND =
-  'A pessoa escolhida para a entrega não foi encontrada. Atualize a lista e tente de novo.';
+  'O responsável escolhido não atende a área de Sistema. Escolha outro.';
 /** Quem aparece como autor do que a rodada automática grava. */
 export const SYSTEM_ACTOR = 'sistema@azuos.local';
 export const GITHUB_SYNC_LINK_REQUIRED =
@@ -264,12 +264,9 @@ export class SoftwareProjectsService {
     if (ownerId === undefined || ownerId === null) return ownerId;
 
     const attendant = await this.assignees?.resolve('sistema', ownerId);
-    if (attendant) return { id: attendant.id, name: attendant.name };
+    if (!attendant) throw new UnprocessableEntityException(DELIVERABLE_OWNER_NOT_FOUND);
 
-    const person = await this.directory?.getUserById(ownerId);
-    if (person) return { id: person.id, name: person.name };
-
-    throw new UnprocessableEntityException(DELIVERABLE_OWNER_NOT_FOUND);
+    return { id: attendant.id, name: attendant.name };
   }
 
   async listDeliverables(
