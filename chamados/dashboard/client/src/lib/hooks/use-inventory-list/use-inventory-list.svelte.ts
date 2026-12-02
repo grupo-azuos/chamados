@@ -198,3 +198,32 @@ export function useInventoryListModel(): InventoryListModel {
     },
   };
 }
+
+/** Um produto do Inventário pelo id, para abrir em modo somente leitura sobre outra tela. */
+export function useInventoryItemByIdModel(id: number): {
+  readonly item: InventoryItem | null;
+  readonly isLoading: boolean;
+  readonly error: string | null;
+} {
+  const query = mirrorStore(
+    createQuery(
+      writable({
+        queryKey: [...INVENTORY_QUERY_KEY, 'detail', id],
+        queryFn: () => inventoryItemsApi.findById(id),
+        notifyOnChangeProps: 'all' as const,
+      }),
+    ),
+  );
+
+  return {
+    get item() {
+      return query.current.data ?? null;
+    },
+    get isLoading() {
+      return query.current.isPending;
+    },
+    get error() {
+      return query.current.error ? readError(query.current.error) : null;
+    },
+  };
+}

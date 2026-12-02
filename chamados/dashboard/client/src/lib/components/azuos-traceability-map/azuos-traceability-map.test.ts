@@ -103,6 +103,15 @@ describe('AzuosTraceabilityMap', () => {
     expect(within(dialog).getByRole('button', { name: 'Fiscal' })).toBeInTheDocument();
   });
 
+  // feliz
+  it('shows an explicit notice when tickets were truncated at the display limit', () => {
+    setup({ graph: { ...traceabilityGraphFixture(), hasMoreTickets: true } });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Mostrando os chamados mais recentes (abertos primeiro).',
+    );
+  });
+
   // triste
   it('asks for a choice, says when nothing is linked, when a filter has no items, and when the map failed', async () => {
     setup({ id: '', graph: null });
