@@ -1,3 +1,4 @@
+import { page as currentPage } from '$app/state';
 import {
   longestSearchTerm,
   matchesAdvancedSearch,
@@ -10,6 +11,11 @@ import { CARD_PAGE_SIZE, cardPageCountOf } from '$lib/hooks/use-card-page/use-ca
 import { useMediaQuery, XL_BREAKPOINT } from '$lib/hooks/use-media-query/use-media-query.svelte';
 import { persistedFilterStore } from '$lib/hooks/use-persisted-filters/use-persisted-filters.svelte';
 import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
+import {
+  clearCardPage,
+  loadCardPage,
+  saveCardPage,
+} from '$lib/utils/card-page-storage.util';
 
 /**
  * O ESTADO DE TODA TELA DE DADOS do grupo (skill `ui-standards`, "Tela de dados") — e o recorte da
@@ -34,9 +40,11 @@ import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svel
  *   outros indicadores, para o número de um não depender da ordem em que se clicou.
  *
  * O MODO (Cards ou Lista) é a preferência do sistema (`use-table-view`, cards por padrão; abaixo de
- * `xl`, sempre cards). Os cards andam por PÁGINA (`CARD_PAGE_SIZE`); a lista CRESCE ao rolar. Toda
- * troca de filtro volta à primeira página: na página 5 de um recorte que agora tem duas, a lista
- * pareceria vazia.
+ * `xl`, sempre cards). Os cards andam por PÁGINA (`CARD_PAGE_SIZE`); a lista CRESCE ao rolar. A
+ * página escolhida fica guardada na aba (`sessionStorage`) por tela e endereço, para que abrir um
+ * card e clicar em "Voltar" devolva a pessoa à mesma página. Toda troca de filtro volta à primeira
+ * página e limpa a página salva: na página 5 de um recorte que agora tem duas, a lista pareceria
+ * vazia.
  *
  * LEMBRAR OS FILTROS (`options.persist`): o valor de cada filtro (o em destaque e os do painel) é
  * guardado por pessoa (`persistedFilterStore`) e volta no F5, como as telas já faziam. O endereço
@@ -168,7 +176,7 @@ export function useDataView<TRow>(
       ? (options.initialCardKey ?? null)
       : null,
   });
-  let requestedPage = $state(1);
+  let requestedPage = $state(loadCardPage(currentUserId(), cardPageScreenKeyOf(options)));
   let visibleCount = $state(DATA_VIEW_SCROLL_STEP);
 
   const tableView = useTableViewModel();
@@ -183,6 +191,7 @@ export function useDataView<TRow>(
     view = change(view);
     requestedPage = 1;
     visibleCount = DATA_VIEW_SCROLL_STEP;
+    clearCardPage(currentUserId(), cardPageScreenKeyOf(options));
     options.onChange?.(view);
   };
   const save = (values: SavedDataViewValues) =>
@@ -235,13 +244,30 @@ export function useDataView<TRow>(
       },
       onPageChange: (page) => {
         /* Preso entre a primeira e a última: um botão não leva a uma página que não existe. */
-        requestedPage = Math.min(Math.max(Math.floor(page), 1), paging.pages.totalPages);
+        const next = Math.min(Math.max(Math.floor(page), 1), paging.pages.totalPages);
+        requestedPage = next;
+        saveCardPage(currentUserId(), cardPageScreenKeyOf(options), next);
       },
       onLoadMore: () => {
         visibleCount += DATA_VIEW_SCROLL_STEP;
       },
     },
   };
+}
+
+/** O endereço da tela na memória de página dos cards (por tela/rota + parâmetros da URL). */
+function cardPageScreenKeyOf(options: DataViewOptions): string {
+  const url = currentPage.url as URL | undefined;
+  const base = options.persist?.screen ?? url?.pathname ?? '';
+  const search = url?.search ?? '';
+
+  return search ? `${base}${search}` : base;
+}
+
+function currentUserId(): string | undefined {
+  const data = currentPage.data as { user?: { id?: string } } | undefined;
+
+  return data?.user?.id;
 }
 
 /** O armazenamento dos filtros da tela, quando ela lembra (`options.persist`). */

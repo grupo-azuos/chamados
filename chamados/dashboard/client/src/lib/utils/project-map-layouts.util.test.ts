@@ -48,6 +48,9 @@ describe('project-map-layouts.util', () => {
     /* Raia recolhida (projeto 2) gera pílulas compactas no lugar dos cartões individuais. */
     const collapsedPills = graph.nodes.filter((node) => node.type === 'collapsedPill');
     expect(collapsedPills.length).toBeGreaterThan(0);
+    /* O card do projeto na raia aberta fica compacto (não estica pela altura de vários itens). */
+    const openLane = graph.nodes.find((node) => node.id === 'lane::1')!;
+    expect(openLane.height).toBe(112);
     expect(graph.edges.some((edge) => edge.id.startsWith('rel::'))).toBe(true);
   });
 

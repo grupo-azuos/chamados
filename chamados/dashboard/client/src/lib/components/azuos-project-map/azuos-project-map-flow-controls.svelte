@@ -11,6 +11,7 @@
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import Maximize from '@lucide/svelte/icons/maximize';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
+  import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import ZoomIn from '@lucide/svelte/icons/zoom-in';
   import ZoomOut from '@lucide/svelte/icons/zoom-out';
   import { Panel, useSvelteFlow } from '@xyflow/svelte';
@@ -29,17 +30,18 @@
       fitKey: string;
     };
     state: {
-      criticalOnly: boolean;
-      allLanesCollapsed: boolean;
-      allTreeExpanded: boolean;
-      showCrossLinks: boolean;
+      isCriticalOnly: boolean;
+      isAllLanesCollapsed: boolean;
+      isAllTreeExpanded: boolean;
+      isCrossLinksVisible: boolean;
+      isFullCanvas?: boolean;
     };
     actions: {
       onToggleCritical: () => void;
       onToggleAllLanes: () => void;
       onToggleAllTree: () => void;
       onToggleCrossLinks: () => void;
-      onExpand?: () => void;
+      onToggleFullscreen?: () => void;
     };
   } = $props();
 
@@ -66,28 +68,28 @@
     <ActionButton
       data={{ label: 'Caminho crítico' }}
       ui={{
-        variant: controlState.criticalOnly ? 'primary' : 'ghost',
+        variant: controlState.isCriticalOnly ? 'primary' : 'ghost',
         size: 'sm',
         icon: AlertTriangle,
       }}
       actions={{ onClick: actions.onToggleCritical }}
     />
     <ActionButton
-      data={{ label: controlState.allLanesCollapsed ? 'Expandir raias' : 'Recolher raias' }}
+      data={{ label: controlState.isAllLanesCollapsed ? 'Expandir raias' : 'Recolher raias' }}
       ui={{
         variant: 'ghost',
         size: 'sm',
-        icon: controlState.allLanesCollapsed ? ChevronsUpDown : ChevronsDownUp,
+        icon: controlState.isAllLanesCollapsed ? ChevronsUpDown : ChevronsDownUp,
       }}
       actions={{ onClick: actions.onToggleAllLanes }}
     />
   {:else if data.mode === 'tree'}
     <ActionButton
-      data={{ label: controlState.allTreeExpanded ? 'Recolher todos' : 'Expandir todos' }}
+      data={{ label: controlState.isAllTreeExpanded ? 'Recolher todos' : 'Expandir todos' }}
       ui={{
         variant: 'ghost',
         size: 'sm',
-        icon: controlState.allTreeExpanded ? ChevronsDownUp : ChevronsUpDown,
+        icon: controlState.isAllTreeExpanded ? ChevronsDownUp : ChevronsUpDown,
       }}
       actions={{ onClick: actions.onToggleAllTree }}
     />
@@ -95,7 +97,7 @@
     <ActionButton
       data={{ label: 'Dependências cruzadas' }}
       ui={{
-        variant: controlState.showCrossLinks ? 'secondary' : 'ghost',
+        variant: controlState.isCrossLinksVisible ? 'secondary' : 'ghost',
         size: 'sm',
         icon: GitBranch,
       }}
@@ -109,11 +111,15 @@
     actions={{ onClick: () => void flow.fitView({ padding: 0.16, duration: 240 }) }}
   />
 
-  {#if actions.onExpand}
+  {#if actions.onToggleFullscreen}
     <ActionButton
-      data={{ label: 'Tela cheia' }}
-      ui={{ variant: 'ghost', size: 'sm', icon: Maximize2 }}
-      actions={{ onClick: actions.onExpand }}
+      data={{ label: controlState.isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
+      ui={{
+        variant: 'ghost',
+        size: 'sm',
+        icon: controlState.isFullCanvas ? Minimize2 : Maximize2,
+      }}
+      actions={{ onClick: actions.onToggleFullscreen }}
     />
   {/if}
 </Panel>
