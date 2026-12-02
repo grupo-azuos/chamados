@@ -22,11 +22,11 @@
     };
     ui?: {
       isCentral?: boolean;
-      isExpanded?: boolean;
-      isFullCanvas?: boolean;
     };
     state?: {
       canEdit?: boolean;
+      isExpanded?: boolean;
+      isFullCanvas?: boolean;
       isUpdatingStatus?: boolean;
     };
     actions?: {
@@ -231,7 +231,7 @@
     ui={{ icon: Network }}
   />
 {:else}
-  <div class={cn('flex flex-col gap-3 lg:flex-row', ui?.isExpanded ? 'h-full' : 'h-160')}>
+  <div class={cn('flex flex-col gap-3 lg:flex-row', canvasState?.isExpanded ? 'h-full' : 'h-160')}>
     <div
       role="region"
       aria-label={modeAriaLabel}
@@ -263,11 +263,11 @@
           <FlowControls
             data={{ mode: data.mode, summaryText: graph.summaryText, fitKey }}
             state={{
-              criticalOnly,
-              allLanesCollapsed,
-              allTreeExpanded,
-              showCrossLinks,
-              isFullCanvas: Boolean(ui?.isFullCanvas),
+              isCriticalOnly: criticalOnly,
+              isAllLanesCollapsed: allLanesCollapsed,
+              isAllTreeExpanded: allTreeExpanded,
+              isCrossLinksVisible: showCrossLinks,
+              isFullCanvas: Boolean(canvasState?.isFullCanvas),
             }}
             actions={{
               onToggleCritical: () => (criticalOnly = !criticalOnly),

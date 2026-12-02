@@ -18,11 +18,11 @@
     };
     ui?: {
       isCentral?: boolean;
-      isExpanded?: boolean;
-      isFullCanvas?: boolean;
     };
     state?: {
       canEdit?: boolean;
+      isExpanded?: boolean;
+      isFullCanvas?: boolean;
       isUpdatingStatus?: boolean;
     };
     actions?: {
@@ -99,7 +99,7 @@
   }
 </script>
 
-<div class={cn('flex flex-col gap-3 lg:flex-row', ui?.isExpanded && 'h-full')}>
+<div class={cn('flex flex-col gap-3 lg:flex-row', ganttState?.isExpanded && 'h-full')}>
   <div
     role="region"
     aria-label="Roadmap Gantt dos projetos"
@@ -151,11 +151,11 @@
 
         {#if actions?.onToggleFullscreen}
           <ActionButton
-            data={{ label: ui?.isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
+            data={{ label: ganttState?.isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
             ui={{
               variant: 'ghost',
               size: 'sm',
-              icon: ui?.isFullCanvas ? Minimize2 : Maximize2,
+              icon: ganttState?.isFullCanvas ? Minimize2 : Maximize2,
             }}
             actions={{ onClick: actions.onToggleFullscreen }}
           />
