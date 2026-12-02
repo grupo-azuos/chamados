@@ -15,33 +15,40 @@ beforeEach(() => {
 
 describe('useTableViewModel', () => {
   // feliz
-  it('starts on automatic when nothing was saved yet', async () => {
+  it('starts on cards when nothing was saved yet', async () => {
     const { useTableViewModel } = await freshTableView();
 
-    expect(useTableViewModel().view).toBe('auto');
-    expect(useTableViewModel().forceCards).toBe(false);
+    expect(useTableViewModel().view).toBe('cards');
+    expect(useTableViewModel().forceCards).toBe(true);
   });
 
-  it('turns on "always cards" and keeps the choice', async () => {
+  it('switches to the list (automatic) and keeps the choice', async () => {
     const { useTableViewModel } = await freshTableView();
     const tableView = useTableViewModel();
 
-    tableView.actions.onToggle();
-
-    expect(tableView.view).toBe('cards');
-    expect(tableView.forceCards).toBe(true);
-    expect(window.localStorage.getItem(STORAGE_KEY)).toBe('cards');
-  });
-
-  it('toggling again goes back to automatic', async () => {
-    const { useTableViewModel } = await freshTableView();
-    const tableView = useTableViewModel();
-
-    tableView.actions.onToggle();
     tableView.actions.onToggle();
 
     expect(tableView.view).toBe('auto');
+    expect(tableView.forceCards).toBe(false);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe('auto');
+  });
+
+  it('toggling again goes back to cards', async () => {
+    const { useTableViewModel } = await freshTableView();
+    const tableView = useTableViewModel();
+
+    tableView.actions.onToggle();
+    tableView.actions.onToggle();
+
+    expect(tableView.view).toBe('cards');
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe('cards');
+  });
+
+  it('keeps the list for whoever chose it before', async () => {
+    window.localStorage.setItem(STORAGE_KEY, 'auto');
+    const { useTableViewModel } = await freshTableView();
+
+    expect(useTableViewModel().forceCards).toBe(false);
   });
 
   it('shares the choice among every caller of the hook — not one copy per screen', async () => {
@@ -49,14 +56,14 @@ describe('useTableViewModel', () => {
 
     useTableViewModel().actions.onToggle();
 
-    expect(useTableViewModel().forceCards).toBe(true);
+    expect(useTableViewModel().forceCards).toBe(false);
   });
 
   // triste
-  it('ignores an invalid saved value and falls back to automatic', async () => {
+  it('ignores an invalid saved value and falls back to cards', async () => {
     window.localStorage.setItem(STORAGE_KEY, 'tabela-mesmo-sempre');
     const { useTableViewModel } = await freshTableView();
 
-    expect(useTableViewModel().view).toBe('auto');
+    expect(useTableViewModel().view).toBe('cards');
   });
 });

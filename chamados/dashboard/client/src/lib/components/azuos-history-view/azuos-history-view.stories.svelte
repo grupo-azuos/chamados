@@ -18,7 +18,7 @@
       action: 'tickets.update',
       kind: 'updated',
       target: { type: 'tickets', id: '7', label: 'CH-2026-0007' },
-      changes: [{ field: 'status', from: null, to: 'resolved' }],
+      changes: [{ field: 'status', from: null, to: 'Resolvido' }],
       actor: { id: 'u-exemplo-1', name: 'Pessoa de exemplo' },
       occurredAt: '2026-11-20T13:00:00.000Z',
     },
@@ -69,6 +69,24 @@
       total: 312,
       page: 2,
       entries: [{ ...entries[0]!, target: { type: 'inventory-items', id: '9', label: 'Cadeira giratória de escritório com apoio de braço regulável e encosto em tela' } }],
+    },
+    state: idle,
+    actions,
+  }}
+/>
+
+<Story
+  name="Filtros ativos"
+  args={{
+    data: {
+      ...data,
+      filter: {
+        ...EMPTY_HISTORY_FILTER,
+        targetType: 'tickets',
+        kind: 'updated',
+        from: '2026-11-01',
+        to: '2026-11-30',
+      },
     },
     state: idle,
     actions,

@@ -6,6 +6,9 @@
   de máquinas vem de fora. Por isso o modal abre no Storybook preenchido, com erro ou enviando — sem
   servidor e sem biblioteca de formulário no meio.
 
+  **A máquina se escolhe como no chamado**: o diálogo grande com busca, departamento e Aplicar,
+  composto por `AzuosComputerSearchField`.
+
   **O campo de equipamento à mão só aparece quando nenhuma máquina foi escolhida.** Os dois juntos
   deixariam o registro dizendo duas coisas diferentes sobre o mesmo serviço.
 
@@ -23,6 +26,7 @@
   } from '@template/shared/domain/maintenance.util';
   import { DESCRIPTION_MAX_LENGTH } from '@template/shared/schemas/maintenance.schema';
 
+  import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
   import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
   import { type FormFieldState } from '$lib/types/form-field.type';
 
@@ -34,7 +38,7 @@
     | 'performedByIds'
     | 'performedAt';
 
-  export type MachineOption = { value: string; label: string };
+  export type MachineOption = AzuosComputerSearchOption;
 
   export type AzuosMaintenanceFormDialogProps = {
     data: {
@@ -100,7 +104,7 @@
   /** A opção que libera o campo de texto: equipamento que não está no inventário. */
   export const OTHER_MACHINE_OPTION = {
     value: '',
-    label: 'Outro equipamento (fora do inventário)',
+    label: 'Outro equipamento (fora de Máquinas)',
   };
 </script>
 
@@ -115,9 +119,9 @@
   } from '$lib/components/ui/dialog';
   import DatePicker from '$lib/components/azuos-date-picker/azuos-date-picker.svelte';
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
-  import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
+  import ComputerSearchField from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
   import PersonMultiPickerField from '$lib/components/azuos-person-multi-picker-field/azuos-person-multi-picker-field.svelte';
   import SubmitButton from '$lib/components/azuos-submit-button/azuos-submit-button.svelte';
   import TextAreaField from '$lib/components/azuos-text-area-field/azuos-text-area-field.svelte';
@@ -134,8 +138,8 @@
   const isEdit = $derived(data.mode === 'edit');
   const fields = $derived(data.fields);
 
-  const machineOptions = $derived([OTHER_MACHINE_OPTION, ...data.machines]);
   const isOtherMachine = $derived(fields.computerId.value === '');
+  /* As opções do seletor, como no chamado: "fora do inventário" primeiro, depois as máquinas. */
   const preventiveHint = $derived(preventiveHintOf(fields.type.value));
 
   function handleSubmit(event: SubmitEvent): void {
@@ -164,18 +168,23 @@
       <fieldset class="flex flex-col gap-3">
         <legend class="contents">
           <SectionTitle
-            data={{ title: 'Equipamento', description: 'Uma máquina do inventário, ou outro equipamento.' }}
+            data={{ title: 'Equipamento', description: 'Uma máquina cadastrada, ou outro equipamento.' }}
             ui={{ icon: Monitor, className: 'mb-1' }}
           />
         </legend>
-        <OptionPicker
-          data={{ value: fields.computerId.value, options: machineOptions }}
-          ui={{ ariaLabel: 'Equipamento', fullWidth: true, searchPlaceholder: 'Buscar máquina…' }}
+        <ComputerSearchField
+          data={{ value: fields.computerId.value, options: data.machines, extraOption: OTHER_MACHINE_OPTION }}
+          ui={{
+            ariaLabel: 'Equipamento',
+            placeholder: OTHER_MACHINE_OPTION.label,
+            dialogTitle: 'Escolher o equipamento',
+            searchPlaceholder: 'Buscar máquina…',
+          }}
           state={{ isDisabled: dialogState.isSubmitting || dialogState.isMachinesLoading }}
           actions={{ onChange: (value: string) => actions.onChange('computerId', value) }}
         />
         {#if dialogState.isMachinesLoading}
-          <span class="text-muted-foreground text-xs">Carregando as máquinas do inventário…</span>
+          <span class="text-muted-foreground text-xs">Carregando as máquinas…</span>
         {/if}
         <!-- Só quando nenhuma máquina foi escolhida: é a saída para o que não está no inventário. -->
         {#if isOtherMachine}
@@ -205,9 +214,10 @@
         </legend>
         <!-- Uma escolha entre poucas, à vista: o controle segmentado da casa (pílula cinza com a
              escolhida em branco), e não pastilhas pintadas de azul. -->
-        <SegmentedControl
+        <!-- Seletor, não segmentado: são vários tipos e o segmentado cortava os últimos. -->
+        <OptionPicker
           data={{ value: fields.type.value, options: TYPE_OPTIONS }}
-          ui={{ ariaLabel: 'Tipo de manutenção' }}
+          ui={{ ariaLabel: 'Tipo de manutenção', fullWidth: true }}
           state={{ isDisabled: dialogState.isSubmitting }}
           actions={{ onChange: (value: string) => actions.onChange('type', value) }}
         />
@@ -258,7 +268,7 @@
         </legend>
         <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
           <!-- Uma manutenção pode ter mais de um responsável: o campo de VÁRIAS pessoas, com a foto. -->
-          <div class="flex flex-col gap-1.5 sm:col-span-2">
+          <div class="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
             <span class="text-sm font-medium text-muted-foreground">Quem fez</span>
             <PersonMultiPickerField
               data={{
@@ -272,7 +282,7 @@
             />
           </div>
 
-          <div class="flex flex-col gap-1.5">
+          <div class="flex min-w-0 flex-col gap-1.5">
             <span class="text-sm font-medium text-muted-foreground">Data do serviço</span>
             <DatePicker
               name="performedAt"

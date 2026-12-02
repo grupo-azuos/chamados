@@ -1,6 +1,7 @@
 import { boardDrillSchema, drillParam } from '@template/shared/schemas/board-drill.schema';
 import { type SoftwareProject } from '@template/shared/schemas/software-project.schema';
 import { render, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '$lib/api/http-client';
@@ -8,7 +9,12 @@ import Harness from './use-software-project-list-harness.test.svelte';
 import { type SoftwareProjectListModel } from './use-software-project-list.svelte';
 
 vi.mock('$lib/api/software-projects.api', () => ({
-  softwareProjectsApi: { list: vi.fn(), remove: vi.fn(), syncGithub: vi.fn(), syncAllGithub: vi.fn() },
+  softwareProjectsApi: {
+    list: vi.fn(),
+    remove: vi.fn(),
+    syncGithub: vi.fn(),
+    syncAllGithub: vi.fn(),
+  },
 }));
 
 const { softwareProjectsApi } = await import('$lib/api/software-projects.api');
@@ -23,7 +29,14 @@ vi.mock('$app/state', () => ({
   },
 }));
 
-const DRILL = boardDrillSchema.parse({ source: 'softwareProjects', groupBy: 'status', filterId: null, key: 'active', label: 'Ativo', title: 'Sistemas por situação' });
+const DRILL = boardDrillSchema.parse({
+  source: 'softwareProjects',
+  groupBy: 'status',
+  filterId: null,
+  key: 'active',
+  label: 'Ativo',
+  title: 'Sistemas por situação',
+});
 
 function openFromBoard() {
   address.search = `?drill=${encodeURIComponent(drillParam(DRILL))}`;
@@ -50,7 +63,12 @@ function project(overrides: Partial<SoftwareProject> = {}): SoftwareProject {
   };
 }
 
-const page = (items: SoftwareProject[]) => ({ items, total: items.length, page: 1, pageSize: 200 });
+const page = (items: SoftwareProject[], total = items.length) => ({
+  items,
+  total,
+  page: 1,
+  pageSize: 200,
+});
 
 function mountModel(): SoftwareProjectListModel {
   let model!: SoftwareProjectListModel;
@@ -86,25 +104,34 @@ describe('useSoftwareProjectListModel', () => {
   });
 
   // feliz
-  it('brings the systems and sends the filters to the server', async () => {
+  it('brings the systems once and filters them on screen by the card and the search', async () => {
     const model = await mountLoadedModel();
     expect(model.data.items).toHaveLength(1);
     expect(model.state.isEmpty).toBe(false);
 
-    model.actions.onSearchChange('  chamados ');
-    model.actions.onStatusChange('deprecated');
+    model.actions.onPanelFilterChange('status', 'deprecated');
+    flushSync();
+    expect(model.data.items).toHaveLength(0);
+    expect(model.state.isFilteredOut).toBe(true);
+    expect(model.data.statuses).toEqual(['active']);
 
-    await waitFor(() =>
-      expect(softwareProjectsApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ search: 'chamados', status: 'deprecated' }),
-      ),
-    );
-    expect(model.data.filter).toEqual({ search: '  chamados ', status: 'deprecated' });
+    model.actions.onClearAll();
+    model.actions.onSearchChange('  zzz ');
+    flushSync();
+    expect(model.data.items).toHaveLength(0);
+    expect(softwareProjectsApi.list).toHaveBeenCalledTimes(1);
+  });
 
-    model.actions.onClearFilters();
+  it('also searches the server when the list came cut', async () => {
+    vi.mocked(softwareProjectsApi.list).mockResolvedValue(page([project()], 300));
+    const model = await mountLoadedModel();
+
+    model.actions.onSearchChange('org chamados');
+    flushSync();
+
     await waitFor(() =>
       expect(softwareProjectsApi.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({ search: undefined, status: undefined }),
+        expect.objectContaining({ search: 'chamados' }),
       ),
     );
   });
@@ -151,9 +178,12 @@ describe('useSoftwareProjectListModel', () => {
     expect(model.state.isEmpty).toBe(true);
     expect(model.state.isFilteredOut).toBe(false);
 
-    model.actions.onSearchChange('nada');
-    await waitFor(() => expect(model.state.isFilteredOut).toBe(true));
-    expect(model.state.isEmpty).toBe(false);
+    vi.mocked(softwareProjectsApi.list).mockResolvedValue(page([project()]));
+    const filtered = await mountLoadedModel();
+    filtered.actions.onSearchChange('nada');
+    flushSync();
+    expect(filtered.state.isFilteredOut).toBe(true);
+    expect(filtered.state.isEmpty).toBe(false);
   });
 
   it('shows the errors of the list, of the deletion and of the sync', async () => {
@@ -233,7 +263,9 @@ describe('useSoftwareProjectListModel', () => {
       const model = mountModel();
 
       await waitFor(() => expect(softwareProjectsApi.list).toHaveBeenCalled());
-      expect(vi.mocked(softwareProjectsApi.list).mock.calls[0]?.[0]).toMatchObject({ drill: undefined });
+      expect(vi.mocked(softwareProjectsApi.list).mock.calls[0]?.[0]).toMatchObject({
+        drill: undefined,
+      });
       expect(model.data.drillBanner).toBeNull();
     });
   });

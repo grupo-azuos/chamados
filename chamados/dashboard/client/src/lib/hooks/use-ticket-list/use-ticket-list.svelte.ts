@@ -1,18 +1,5 @@
-import { createQuery } from '@tanstack/svelte-query';
+import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
 import { type DepartmentChoice } from '@template/shared/domain/department.util';
-import {
-  TICKET_PROBLEM_TYPES,
-  type TicketDepartment,
-  type TicketProblemType,
-} from '@template/shared/domain/ticket-catalog.util';
-import {
-  TICKET_PRIORITIES,
-  TICKET_STATUS_GROUPS,
-  TICKET_STATUSES,
-  type TicketPriority,
-  type TicketStatus,
-  type TicketStatusGroup,
-} from '@template/shared/domain/ticket-status.util';
 import { type BoardDrill } from '@template/shared/schemas/board-drill.schema';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
 import { type ReportFormat } from '@template/shared/schemas/report.schema';
@@ -21,7 +8,7 @@ import {
   type Ticket,
   type TicketAssigneeOption,
 } from '@template/shared/schemas/ticket.schema';
-import { derived, writable } from 'svelte/store';
+import { derived, get, writable } from 'svelte/store';
 
 import { replaceState } from '$app/navigation';
 import { page as currentPage } from '$app/state';
@@ -29,26 +16,37 @@ import { readError } from '$lib/api/http-client';
 import { softwareProjectsApi } from '$lib/api/software-projects.api';
 import { ticketsApi, type TicketDashboard } from '$lib/api/tickets.api';
 import { type AreaContext } from '$lib/hooks/use-area-context/use-area-context.svelte';
-import { type BoardDrillBanner, useBoardDrillModel } from '$lib/hooks/use-board-drill/use-board-drill.svelte';
+import {
+  type BoardDrillBanner,
+  useBoardDrillModel,
+} from '$lib/hooks/use-board-drill/use-board-drill.svelte';
+import {
+  dataViewListStateOf,
+  type DataViewActions,
+  type DataViewData,
+  type DataViewListState,
+  serverSearchOf,
+  useDataView,
+} from '$lib/hooks/use-data-view/use-data-view.svelte';
 import { useDepartmentOptionsModel } from '$lib/hooks/use-department-options/use-department-options.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { persistedFilterStore } from '$lib/hooks/use-persisted-filters/use-persisted-filters.svelte';
 import { contextPath } from '$lib/navigation/navigation';
 import { triggerBrowserDownload } from '$lib/utils/download-file.util';
-import {
-  fieldParser,
-  isText,
-  oneOf,
-  urlParser,
-  type FieldGuards,
-} from '$lib/utils/filter-fields.util';
+import { fieldParser, oneOf, urlParser, type FieldGuards } from '$lib/utils/filter-fields.util';
 
-export const TICKETS_PAGE_SIZE = 15;
+import {
+  ticketCardFromUrl,
+  ticketDataViewConfig,
+  ticketFiltersFromUrl,
+  ticketServerScopeOf,
+  type TicketServerScope,
+} from './ticket-data-view.util';
 
 /**
- * Quantos chamados o QUADRO traz de uma vez: o maior pedaço que a API entrega (o mesmo do antigo
- * Kanban de Sistema). O quadro não pagina — uma coluna cortada em páginas não se arrasta —, e o
- * que passar disso a tela avisa, para a pessoa estreitar pelos filtros.
+ * Quantos chamados a fila traz de uma vez: o maior pedaço que a API entrega. A lista (cards e
+ * tabela) e o quadro usam a MESMA consulta; o que passar disso a tela avisa, e a busca e os
+ * filtros vão ao servidor para chegar ao resto.
  */
 export const TICKETS_BOARD_SIZE = MAX_PAGE_SIZE;
 
@@ -59,26 +57,6 @@ export type TicketQueueView = (typeof TICKET_QUEUE_VIEWS)[number];
 
 /** O parâmetro do endereço que abre a fila já num modo (`?view=kanban`). */
 export const TICKET_VIEW_PARAM = 'view';
-
-export type TicketListFilter = {
-  search: string;
-  status: TicketStatus | '';
-  /**
-   * Um GRUPO de estágios de uma vez — o filtro dos cartões "Aguardando" e "Resolvidos", que
-   * contam mais de um estágio. Nunca vale junto com `status`: escolher um limpa o outro.
-   */
-  statusGroup: TicketStatusGroup | '';
-  priority: TicketPriority | '';
-  department: TicketDepartment | '';
-  problemType: TicketProblemType | '';
-  /** O id do responsável, `TICKET_UNASSIGNED_FILTER` para os sem ninguém, ou '' para todos. */
-  assigneeId: string;
-  /**
-   * O SISTEMA (cadastro de Sistemas e Projetos), pelo id em texto — '' para todos. Só a fila de
-   * Sistema tem sistema; nas outras áreas o campo nem aparece e não vai para a API.
-   */
-  projectId: string;
-};
 
 /** Um sistema no filtro da fila de Sistema. */
 export type TicketProjectFilterOption = { value: string; label: string };
@@ -91,26 +69,22 @@ export type TicketAssigneeFilterOption = {
   separatorBefore?: boolean;
 };
 
+/** O que a barra, o painel, os cards e os indicadores estão mostrando (o `useDataView`). */
+export type TicketListView = Omit<DataViewData<Ticket>, 'rows' | 'visibleRows'>;
+
 export type TicketListModel = {
   data: {
-    /**
-     * A ÁREA da fila — o contexto da rota (#13). A tela usa para oferecer só os tipos de
-     * problema que existem nessa área: "Certificado digital" não é assunto de Manutenção, e
-     * "Ar-condicionado" não é de Infraestrutura.
-     */
+    /** A ÁREA da fila — o contexto da rota (#13): os tipos de problema que o filtro oferece. */
     area: AreaContext;
+    /** Os chamados que passaram nos recortes — o quadro mostra todos eles. */
     tickets: Ticket[];
-    /** Quantos casaram com o filtro — pode ser mais do que os que vieram na página. */
+    /** O pedaço da lista: a página dos cards, ou o que a tabela já rolou. */
+    visibleTickets: Ticket[];
+    /** Quantos casaram no servidor — pode ser mais do que os que vieram. */
     total: number;
-    /** Os indicadores, sobre TODOS os chamados: eles não seguem o filtro da lista. */
+    fetched: number;
+    /** Os indicadores do atendimento, sobre TODOS os chamados da área: os números dos cards. */
     dashboard: TicketDashboard | null;
-    filter: TicketListFilter;
-    /** A página da lista. Ausente no quadro, que traz tudo de uma vez. */
-    paging?: {
-      page: number;
-      pageSize: number;
-      total: number;
-    };
     /** As opções do filtro de departamento: as do RH e, depois da linha, as daqui. */
     departmentOptions: DepartmentChoice[];
     /** A faixa do recorte de um clique no Painel — nula quando a fila não veio de lá. */
@@ -120,67 +94,25 @@ export type TicketListModel = {
     /** Os sistemas cadastrados — só na fila de Sistema; vazio nas outras áreas. */
     projectOptions: TicketProjectFilterOption[];
     /** Lista (tabela ou cards) ou quadro. */
-    view: TicketQueueView;
+    queueView: TicketQueueView;
+    view: TicketListView;
   };
-  state: {
-    isLoading: boolean;
-    isRefetching: boolean;
-    /** Não existe chamado nenhum: nada a fazer ainda. */
-    isEmpty: boolean;
-    /** Existem chamados, mas o filtro escondeu todos: o próximo passo é limpar o filtro. */
-    isFilteredOut: boolean;
-    isTruncated: boolean;
+  state: DataViewListState & {
     isDashboardLoading: boolean;
     error: string | null;
     /** Qual formato está sendo baixado agora — nulo quando nenhum. */
     exportingFormat: ReportFormat | null;
     exportError: string | null;
   };
-  actions: {
-    onSearchChange: (search: string) => void;
-    onStatusChange: (status: TicketStatus | '') => void;
-    onStatusGroupChange: (group: TicketStatusGroup | '') => void;
-    onPriorityChange: (priority: TicketPriority | '') => void;
-    onDepartmentChange: (department: TicketDepartment | '') => void;
-    onProblemTypeChange: (problemType: TicketProblemType | '') => void;
-    onAssigneeChange: (assigneeId: string) => void;
-    onProjectChange: (projectId: string) => void;
-    onPageChange: (page: number) => void;
+  actions: DataViewActions & {
     /** Lista ou quadro — a escolha fica guardada por fila, e no endereço. */
     onViewChange: (view: TicketQueueView) => void;
-    onClearFilters: () => void;
     onRetry: () => void;
     onExportReport: (format: ReportFormat) => void;
     /** "Limpar recorte": a fila volta aos filtros dela. */
     onClearDrill: () => void;
     onBackToBoard: () => void;
   };
-};
-
-const EMPTY_FILTER: TicketListFilter = {
-  search: '',
-  status: '',
-  statusGroup: '',
-  priority: '',
-  department: '',
-  problemType: '',
-  assigneeId: '',
-  projectId: '',
-};
-
-const isProjectId = (value: unknown): value is string =>
-  typeof value === 'string' && /^\d*$/.test(value);
-
-/** Cada campo do filtro conferido sozinho: um campo salvo que não serve volta ao padrão. */
-const FILTER_GUARDS: FieldGuards<TicketListFilter> = {
-  search: isText,
-  status: oneOf('', ...TICKET_STATUSES),
-  statusGroup: oneOf('', ...TICKET_STATUS_GROUPS),
-  priority: oneOf('', ...TICKET_PRIORITIES),
-  department: isText,
-  problemType: oneOf('', ...TICKET_PROBLEM_TYPES),
-  assigneeId: isText,
-  projectId: isProjectId,
 };
 
 type ViewChoice = { view: TicketQueueView };
@@ -191,31 +123,18 @@ const VIEW_GUARDS: FieldGuards<ViewChoice> = { view: oneOf(...TICKET_QUEUE_VIEWS
 
 export const TICKETS_QUERY_KEY = ['tickets'] as const;
 
-/**
- * `areaContext` é o contexto da rota (#13) — a área em que a pessoa está trabalhando.
- * A fila é SEMPRE dessa área: não existe mais um "Todas" misturando chamado de computador com
- * chamado de ar-condicionado na mesma lista. Ele SOMA ao filtro, não o substitui.
- */
-function scopeOf(filter: TicketListFilter, areaContext: AreaContext, drill: BoardDrill | null = null) {
+/** O recorte da tela no formato da API, com a área (a fila é SEMPRE da área) e o do Painel. */
+function apiScopeOf(scope: TicketServerScope, area: AreaContext, drill: BoardDrill | null) {
   return {
+    ...scope,
+    area,
     drill: drill ?? undefined,
-    search: filter.search.trim() || undefined,
-    status: filter.status || undefined,
-    statusGroup: filter.statusGroup || undefined,
-    priority: filter.priority || undefined,
-    area: areaContext,
-    department: filter.department || undefined,
-    problemType: filter.problemType || undefined,
-    assigneeId: filter.assigneeId || undefined,
-    projectId: projectIdOf(filter, areaContext),
+    /* Sistema só existe na fila de Sistema: um filtro salvo noutra área nunca vai para a API. */
+    projectId:
+      area === 'sistema' && /^\d+$/.test(scope.projectId ?? '')
+        ? Number(scope.projectId)
+        : undefined,
   };
-}
-
-/* Sistema só existe na fila de Sistema: um filtro salvo noutra área nunca vai para a API. */
-function projectIdOf(filter: TicketListFilter, areaContext: AreaContext): number | undefined {
-  if (areaContext !== 'sistema' || filter.projectId === '') return undefined;
-
-  return Number(filter.projectId);
 }
 
 /**
@@ -258,34 +177,27 @@ export function toProjectFilterOptions(
 }
 
 /**
- * Estado, consultas e handlers da fila de chamados do painel. ZERO marcação — a view recebe
- * tudo por props e não sabe de onde o dado veio (CONTRIBUTING §3).
+ * Estado, consultas e handlers da fila de chamados do painel. ZERO marcação — a view recebe tudo
+ * por props e não sabe de onde o dado veio (CONTRIBUTING §3).
  *
- * Atender um chamado NÃO está aqui: ele tem a própria ficha (`/<contexto>/tickets/[id]`), com
- * os view-models dela (`use-ticket-detail`, `use-ticket-history-form`, `use-ticket-data-form`).
+ * TELA DE DADOS (skill `ui-standards`): a busca avançada, o departamento, os filtros do painel, o
+ * card e os indicadores vêm do `useDataView` (`ticket-data-view.util.ts`). A fila é a lista mais
+ * longa do sistema, então o recorte TAMBÉM vai ao servidor (`ticketServerScopeOf`): a consulta
+ * traz até `MAX_PAGE_SIZE` chamados do que casou, a lista pagina os cards e rola a tabela aqui, e o
+ * quadro mostra o mesmo recorte. Com a fila cortada, o termo mais longo da busca vai também.
  *
- * `area` chega por parâmetro, e não de um estado global: cada contexto tem a própria rota
- * (`/infra/tickets`, `/system/tickets`, `/maintenance/tickets`), e é a rota que sabe de quem
- * é a fila. Ela não muda enquanto a tela vive — trocar de contexto é trocar de rota, e a tela
- * nova monta um model novo.
+ * Os números dos cards são os do atendimento inteiro da área (`/tickets/dashboard`), como já eram:
+ * "quanto tempo levamos para resolver" não depende da busca. Os selos contam o que veio.
+ *
+ * Atender um chamado NÃO está aqui: ele tem a própria ficha (`/<contexto>/tickets/[id]`).
+ *
+ * `area` chega por parâmetro, e não de um estado global: cada contexto tem a própria rota, e a
+ * área não muda enquanto a tela vive.
  */
 export function useTicketListModel(input: { area: AreaContext }): TicketListModel {
   const { area } = input;
-
-  /* O filtro mora numa STORE, e não num `$state`: esta versão do @tanstack/svelte-query
-     recebe as opções como store e é ela quem decide quando refazer a busca. Com `$state`,
-     duas mudanças seguidas de filtro chegariam à consulta como uma emissão só, com o valor
-     do meio — e a API seria chamada sem um dos filtros. */
-  /* Uma entrada por fila: o recorte de Infra não vaza para a de Sistema. */
-  const filterStore = persistedFilterStore<TicketListFilter>({
-    screen: `${area}-tickets`,
-    defaults: EMPTY_FILTER,
-    parse: fieldParser(EMPTY_FILTER, FILTER_GUARDS),
-    fromUrl: urlParser(EMPTY_FILTER, FILTER_GUARDS),
-  });
-  const filter = mirrorStore(filterStore);
-  const pageStore = writable<number>(1);
-  const page = mirrorStore(pageStore);
+  /* "Agora" fica parado enquanto a tela está aberta: o chamado não muda de selo no meio da leitura. */
+  const now = Date.now();
   /* O recorte de um clique no Painel (`?drill=`): soma ao filtro da fila. */
   const drill = useBoardDrillModel({ module: area, path: contextPath(area, '/tickets') });
 
@@ -300,42 +212,46 @@ export function useTicketListModel(input: { area: AreaContext }): TicketListMode
     parse: fieldParser(VIEW_DEFAULTS, VIEW_GUARDS),
     fromUrl: urlParser(VIEW_DEFAULTS, VIEW_GUARDS),
   });
-  const view = mirrorStore(viewStore);
+  const queueView = mirrorStore(viewStore);
 
-  /* Só o modo à vista busca: a página de 15 da lista e o quadro inteiro (até 200) nunca saem
-     juntos. Os dois com o MESMO recorte — busca, departamento, painel e cartões do topo. */
+  const config = ticketDataViewConfig(now);
+  /* O recorte que vai ao servidor. Uma STORE, e não `$state`: esta versão do
+     @tanstack/svelte-query recebe as opções como store. Nasce do estado de abertura da tela (o
+     filtro guardado, ou o que o endereço pediu). */
+  const serverScope = writable<TicketServerScope>({});
+
   const list = mirrorStore(
     createQuery(
-      derived(
-        [filterStore, pageStore, drill.store, viewStore],
-        ([currentFilter, currentPageNumber, currentDrill, currentView]) => ({
-          queryKey: [...TICKETS_QUERY_KEY, 'list', scopeOf(currentFilter, area, currentDrill), currentPageNumber],
-          queryFn: () =>
-            ticketsApi.list({
-              ...scopeOf(currentFilter, area, currentDrill),
-              page: currentPageNumber,
-              pageSize: TICKETS_PAGE_SIZE,
-            }),
-          enabled: currentView.view === 'list',
-        }),
-      ),
+      derived([serverScope, drill.store], ([scope, currentDrill]) => {
+        const query = apiScopeOf(scope, area, currentDrill);
+
+        return {
+          queryKey: [...TICKETS_QUERY_KEY, 'list', query],
+          queryFn: () => ticketsApi.list({ ...query, page: 1, pageSize: TICKETS_BOARD_SIZE }),
+          placeholderData: keepPreviousData,
+        };
+      }),
     ),
   );
 
-  const board = mirrorStore(
-    createQuery(
-      derived([filterStore, drill.store, viewStore], ([currentFilter, currentDrill, currentView]) => ({
-        queryKey: [...TICKETS_QUERY_KEY, 'board', scopeOf(currentFilter, area, currentDrill)],
-        queryFn: () =>
-          ticketsApi.list({
-            ...scopeOf(currentFilter, area, currentDrill),
-            page: 1,
-            pageSize: TICKETS_BOARD_SIZE,
+  const items = (): Ticket[] => list.current.data?.items ?? [];
+  const dataView = useDataView(items, config, {
+    /* Uma entrada por fila: o recorte de Infra não vaza para a de Sistema. */
+    persist: { screen: `${area}-tickets-data`, fromUrl: ticketFiltersFromUrl },
+    initialCardKey: ticketCardFromUrl(currentPage.url.searchParams),
+    onChange: (next) =>
+      serverScope.set(
+        ticketServerScopeOf(
+          next,
+          serverSearchOf({
+            search: next.search,
+            isTruncated: (list.current.data?.total ?? 0) > items().length,
+            current: get(serverScope).search ?? '',
           }),
-        enabled: currentView.view === 'kanban',
-      })),
-    ),
-  );
+        ),
+      ),
+  });
+  serverScope.set(ticketServerScopeOf(dataView.current, ''));
 
   /* Os sistemas só existem na fila de Sistema: nas outras áreas a consulta nem sai. */
   const projects = mirrorStore(
@@ -349,15 +265,9 @@ export function useTicketListModel(input: { area: AreaContext }): TicketListMode
     ),
   );
 
-  const activeQuery = () => (view.current.view === 'kanban' ? board.current : list.current);
-
   /* Os indicadores NÃO recebem o filtro: "quanto tempo levamos para resolver" é uma pergunta
-     sobre o atendimento inteiro. Recalculá-los a cada filtro faria o número mudar enquanto a
-     pessoa procura um chamado, como se o desempenho do time dependesse da busca.
-
-     Mas eles RECEBEM O CONTEXTO (#13), pelo motivo oposto: o contexto não é um filtro da
-     tela, é a área em que a pessoa está trabalhando. Sem ele, os "98 abertos" de
-     Infraestrutura apareciam em cima da fila de Manutenção, que não tem nenhum. */
+     sobre o atendimento inteiro. Mas eles RECEBEM O CONTEXTO (#13): o contexto não é um filtro
+     da tela, é a área em que a pessoa está trabalhando. */
   const dashboard = mirrorStore(
     createQuery(
       writable({
@@ -370,7 +280,7 @@ export function useTicketListModel(input: { area: AreaContext }): TicketListMode
   const departments = useDepartmentOptionsModel();
 
   /* Quem atende a área muda pouco: a lista vale por 5 minutos, e o filtro funciona mesmo
-     enquanto ela não chega (ou se o admin-console não responder) — só sem as fotos. */
+     enquanto ela não chega — só sem as fotos. */
   const assignees = mirrorStore(
     createQuery(
       writable({
@@ -382,68 +292,43 @@ export function useTicketListModel(input: { area: AreaContext }): TicketListMode
   );
 
   return {
-    /* `get` em vez de valor: o objeto é montado uma vez e a tela lê dele a cada mudança. Com
-       valores fixos, a lista congelaria no primeiro carregamento. */
+    /* `get` em vez de valor: o objeto é montado uma vez e a tela lê dele a cada mudança. */
     get data() {
-      return buildData({
+      const { rows, visibleRows, ...view } = dataView.data;
+
+      return {
+        area,
+        tickets: rows,
+        visibleTickets: visibleRows,
+        total: list.current.data?.total ?? 0,
+        fetched: items().length,
+        dashboard: dashboard.current.data ?? null,
         departmentOptions: departments.options,
         assigneeOptions: toAssigneeFilterOptions(assignees.current.data ?? []),
         projectOptions: toProjectFilterOptions(projects.current.data?.items ?? []),
-        area,
-        view: view.current.view,
-        page: activeQuery().data,
-        currentPage: page.current,
-        dashboard: dashboard.current.data ?? null,
-        filter: filter.current,
         drillBanner: drill.banner,
-      });
+        queueView: queueView.current.view,
+        view,
+      };
     },
     get state() {
       return {
-        ...buildListState(activeQuery(), filter.current, drill.drill !== null),
+        ...dataViewListStateOf({
+          query: list.current,
+          filteredCount: dataView.data.rows.length,
+          /* O recorte do Painel também é filtro: vazio com ele é "o recorte escondeu tudo". */
+          hasFilter: dataView.state.hasFilter || drill.drill !== null,
+        }),
         isDashboardLoading: dashboard.current.isPending,
+        error: readError(list.current.error),
         exportingFormat,
         exportError,
       };
     },
     actions: {
-      onSearchChange: (search) => {
-        pageStore.set(1);
-        filterStore.update((current) => ({ ...current, search }));
-      },
-      onStatusChange: (status) => {
-        pageStore.set(1);
-        /* Estágio e grupo são o MESMO filtro em dois tamanhos: os dois juntos pediriam
-           "aberto E aguardando", que não acha nada. */
-        filterStore.update((current) => ({ ...current, status, statusGroup: '' }));
-      },
-      onStatusGroupChange: (statusGroup) => {
-        pageStore.set(1);
-        filterStore.update((current) => ({ ...current, statusGroup, status: '' }));
-      },
-      onPriorityChange: (priority) => {
-        pageStore.set(1);
-        filterStore.update((current) => ({ ...current, priority }));
-      },
-      onDepartmentChange: (department) => {
-        pageStore.set(1);
-        filterStore.update((current) => ({ ...current, department }));
-      },
-      onProblemTypeChange: (problemType) => {
-        pageStore.set(1);
-        filterStore.update((current) => ({ ...current, problemType }));
-      },
-      onAssigneeChange: (assigneeId) => {
-        pageStore.set(1);
-        filterStore.update((current) => ({ ...current, assigneeId }));
-      },
-      onProjectChange: (projectId) => {
-        pageStore.set(1);
-        filterStore.update((current) => ({ ...current, projectId }));
-      },
-      onPageChange: (newPage) => pageStore.set(newPage),
+      ...dataView.actions,
       onViewChange: (nextView) => {
-        if (view.current.view === nextView) return;
+        if (queueView.current.view === nextView) return;
         viewStore.update(() => ({ view: nextView }));
         syncViewParam(nextView);
       },
@@ -452,7 +337,7 @@ export function useTicketListModel(input: { area: AreaContext }): TicketListMode
         exportingFormat = format;
 
         ticketsApi
-          .exportReport(scopeOf(filter.current, area, drill.drill), format)
+          .exportReport(apiScopeOf(get(serverScope), area, drill.drill), format)
           .then(({ blob, fileName }) => triggerBrowserDownload(blob, fileName))
           .catch((error: unknown) => {
             exportError = readError(error) ?? 'Não consegui gerar o relatório.';
@@ -461,104 +346,12 @@ export function useTicketListModel(input: { area: AreaContext }): TicketListMode
             exportingFormat = null;
           });
       },
-      onClearFilters: () => {
-        pageStore.set(1);
-        filterStore.clear();
-      },
-      onClearDrill: () => {
-        pageStore.set(1);
-        drill.onClear();
-      },
+      onClearDrill: drill.onClear,
       onBackToBoard: drill.onBack,
       onRetry: () => {
-        void activeQuery().refetch();
+        void list.current.refetch();
         void dashboard.current.refetch();
       },
     },
-  };
-}
-
-type TicketPage = { items: Ticket[]; total: number } | undefined;
-
-/**
- * `data` e `state` saem em funções próprias porque cada `??` conta como decisão — o hook
- * passava do teto de complexidade sem ter nenhuma decisão de verdade dentro.
- */
-function buildData(input: {
-  departmentOptions: DepartmentChoice[];
-  assigneeOptions: TicketAssigneeFilterOption[];
-  projectOptions: TicketProjectFilterOption[];
-  area: AreaContext;
-  view: TicketQueueView;
-  page: TicketPage;
-  currentPage: number;
-  dashboard: TicketDashboard | null;
-  filter: TicketListFilter;
-  drillBanner: BoardDrillBanner | null;
-}): TicketListModel['data'] {
-  const total = input.page?.total ?? 0;
-
-  return {
-    area: input.area,
-    tickets: input.page?.items ?? [],
-    total,
-    dashboard: input.dashboard,
-    filter: input.filter,
-    /* O quadro não pagina: sem `paging`, a tela não desenha a barra de páginas e avisa quando
-       veio menos do que casou. */
-    paging:
-      input.view === 'kanban'
-        ? undefined
-        : { page: input.currentPage, pageSize: TICKETS_PAGE_SIZE, total },
-    departmentOptions: input.departmentOptions,
-    assigneeOptions: input.assigneeOptions,
-    projectOptions: input.projectOptions,
-    drillBanner: input.drillBanner,
-    view: input.view,
-  };
-}
-
-type ListQueryLike = {
-  isPending: boolean;
-  isSuccess: boolean;
-  isRefetching: boolean;
-  error: unknown;
-  data: TicketPage;
-};
-
-function hasAnyFilter(filter: TicketListFilter): boolean {
-  if (filter.search.trim() !== '') return true;
-
-  return (
-    filter.status !== '' ||
-    filter.statusGroup !== '' ||
-    filter.priority !== '' ||
-    filter.department !== '' ||
-    filter.problemType !== '' ||
-    filter.assigneeId !== '' ||
-    filter.projectId !== ''
-  );
-}
-
-function buildListState(
-  list: ListQueryLike,
-  filter: TicketListFilter,
-  hasDrill = false,
-): Omit<TicketListModel['state'], 'isDashboardLoading' | 'exportingFormat' | 'exportError'> {
-  const count = list.data?.items.length ?? 0;
-  /* Vazio só é vazio DEPOIS que a consulta terminou. Mostrar "nenhum chamado" durante o
-     carregamento faz a pessoa achar que os dados sumiram — e recarregar. */
-  const isSettledEmpty = list.isSuccess && count === 0;
-  /* O recorte do Painel também é filtro: vazio com ele é "o recorte escondeu tudo". */
-  const filtered = hasDrill || hasAnyFilter(filter);
-
-  return {
-    isLoading: list.isPending,
-    isRefetching: list.isRefetching,
-    isEmpty: isSettledEmpty && !filtered,
-    isFilteredOut: isSettledEmpty && filtered,
-    /* Veio menos do que casou: a tela precisa dizer, nunca truncar calada. */
-    isTruncated: (list.data?.total ?? 0) > count,
-    error: readError(list.error),
   };
 }

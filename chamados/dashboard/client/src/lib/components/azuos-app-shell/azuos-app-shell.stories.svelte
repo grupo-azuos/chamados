@@ -9,6 +9,23 @@
   import { fn } from 'storybook/test';
 
   import AppShell from './azuos-app-shell.svelte';
+  import NotificationBell, {
+    type NotificationBellPlacement,
+  } from '../azuos-notification-bell/azuos-notification-bell.svelte';
+
+  /* Uma notificação inventada, para o sininho ter número. */
+  const bellItems = [
+    {
+      id: '0196f3e8-0000-7000-8000-00000000a001',
+      topic: 'ticket.assigned' as const,
+      severity: 'important' as const,
+      title: 'Chamado CH-0042 é seu',
+      body: 'Impressora: a impressora da recepção não puxa papel.',
+      action: { label: 'Abrir o chamado', to: '/infra/tickets/42' },
+      createdAt: new Date().toISOString(),
+      readAt: null,
+    },
+  ];
 
   const actions = { onOpenProfile: fn() };
 
@@ -141,5 +158,20 @@
         <p>Linha de conteúdo {index + 1}, só para esticar a tela.</p>
       {/each}
     </div>
+  </AppShell>
+</Story>
+
+{#snippet bell(placement: NotificationBellPlacement)}
+  <NotificationBell
+    data={{ items: bellItems, unread: 3 }}
+    ui={{ placement }}
+    actions={{ onOpen: fn(), onMarkAllRead: fn() }}
+  />
+{/snippet}
+
+<!-- Com o sininho: sempre o item logo acima do perfil (no celular, no topo do conteúdo). -->
+<Story name="WithNotifications" asChild>
+  <AppShell ui={{ items: manyItems, notifications: bell }} data={{ user }} state={{ activeKey: 'tickets' }} {actions}>
+    <div class="text-ink-700 p-8 text-sm">Conteúdo da rota entra aqui.</div>
   </AppShell>
 </Story>

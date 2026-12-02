@@ -127,6 +127,7 @@
     TableRow,
     TableText,
   } from '$lib/components/azuos-table/azuos-table';
+  import { personDisplayNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
   import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
   import { cn } from '$lib/utils/cn';
   import { formatDateTime } from '$lib/utils/format-date';
@@ -135,6 +136,10 @@
 
   const balance = $derived(currentBalanceOf(data));
   const tableView = useTableViewModel();
+
+  function handlerLabelOf(raw: string): string {
+    return personDisplayNameOf({ email: raw.includes('@') ? raw : null, name: raw });
+  }
 </script>
 
 <Dialog
@@ -257,7 +262,7 @@
             >
               <span>Máquina: <strong class="text-foreground">{destinationOf(movement)}</strong></span>
               {#if movement.handledBy}
-                <span>Por: {movement.handledBy}</span>
+                <span>Por: {handlerLabelOf(movement.handledBy)}</span>
               {/if}
             </div>
           </div>
@@ -317,9 +322,14 @@
                      diretório. -->
                 <TableCell class="text-ink-500 text-xs">
                   {#if movement.handledBy}
+                    {@const handlerName = handlerLabelOf(movement.handledBy)}
                     <span class="flex min-w-0 items-center gap-2">
-                      <PersonAvatar name={movement.handledBy} ui={{ size: 'sm' }} />
-                      <TableText data={{ text: movement.handledBy }} ui={{ className: 'max-w-36' }} />
+                      <PersonAvatar
+                        name={handlerName}
+                        email={movement.handledBy.includes('@') ? movement.handledBy : null}
+                        ui={{ size: 'sm' }}
+                      />
+                      <TableText data={{ text: handlerName }} ui={{ className: 'max-w-36' }} />
                     </span>
                   {:else}
                     —

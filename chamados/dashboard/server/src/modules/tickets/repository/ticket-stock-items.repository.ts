@@ -133,7 +133,7 @@ export class TicketStockItemsRepository {
         .update(ticketStockItems)
         .set({ settledAt: at })
         .where(inArray(ticketStockItems.id, [...ids])),
-      'marcar os itens do chamado como movidos no depósito',
+      'marcar os itens do chamado como movidos no estoque',
     );
   }
 
@@ -152,7 +152,7 @@ export class TicketStockItemsRepository {
         .where(eq(table.id, itemId))
         .limit(1)
         .for('update'),
-      'buscar o item do depósito',
+      'buscar o item do estoque',
     );
   }
 
@@ -165,7 +165,7 @@ export class TicketStockItemsRepository {
         .from(table)
         .where(and(eq(table.id, itemId), activeShelfItem(source)))
         .limit(1),
-      'buscar o item do depósito',
+      'buscar o item do estoque',
     );
   }
 
@@ -179,7 +179,7 @@ export class TicketStockItemsRepository {
         .from(table)
         .where(activeShelfItem(source))
         .orderBy(asc(table.name), asc(table.id)),
-      'listar os itens do depósito',
+      'listar os itens do estoque',
     );
   }
 
@@ -203,7 +203,7 @@ export class TicketStockItemsRepository {
           ),
         )
         .groupBy(column),
-      'somar o que os chamados reservaram no depósito',
+      'somar o que os chamados reservaram no estoque',
     );
 
     return new Map(

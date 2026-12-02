@@ -23,12 +23,17 @@ import {
 import { CurrentUser } from '../../../lib/auth/current-user.decorator';
 import { type RequestUser } from '../../../lib/auth/request-user.type';
 import {
+  CreateSoftwareProjectDeliverableDto,
   CreateSoftwareProjectDto,
+  CreateSoftwareProjectStatusDto,
   ProjectMapDto,
   ProjectMapQueryDto,
+  SoftwareProjectDeliverableDto,
   SoftwareProjectDto,
   SoftwareProjectListQueryDto,
   SoftwareProjectListResponseDto,
+  SoftwareProjectStatusOptionDto,
+  UpdateSoftwareProjectDeliverableDto,
   UpdateSoftwareProjectDto,
 } from '../dto/software-project.dto';
 import {
@@ -68,6 +73,69 @@ export class SoftwareProjectsController {
     @Query() query: ProjectMapQueryDto,
   ): Promise<ProjectMapDto> {
     return this.service.map(user, query);
+  }
+
+  @Get('statuses')
+  @ApiOperation({ summary: 'Lista as situações cadastradas e já usadas pelos sistemas' })
+  @ApiOkResponse({ type: SoftwareProjectStatusOptionDto, isArray: true })
+  async statusOptions(@CurrentUser() user: RequestUser): Promise<SoftwareProjectStatusOptionDto[]> {
+    return this.service.statusOptions(user);
+  }
+
+  @Post('statuses')
+  @ApiOperation({ summary: 'Cadastra uma situação pela busca do campo, sem duplicar nomes' })
+  @ApiCreatedResponse({ type: SoftwareProjectStatusOptionDto })
+  async registerStatus(@CurrentUser() user: RequestUser, @Body() body: CreateSoftwareProjectStatusDto): Promise<SoftwareProjectStatusOptionDto> {
+    return this.service.registerStatus(user, body.name);
+  }
+
+  @Get(':id/deliverables')
+  @ApiOperation({ summary: 'Lista as entregas e prazos cadastrados em um sistema' })
+  @ApiOkResponse({ type: SoftwareProjectDeliverableDto, isArray: true })
+  @ApiNotFoundResponse({ description: 'Sistema não encontrado.' })
+  async listDeliverables(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<SoftwareProjectDeliverableDto[]> {
+    return this.service.listDeliverables(user, id);
+  }
+
+  @Post(':id/deliverables')
+  @ApiOperation({ summary: 'Cadastra uma entrega com prazo e responsável em um sistema' })
+  @ApiCreatedResponse({ type: SoftwareProjectDeliverableDto })
+  @ApiNotFoundResponse({ description: 'Sistema não encontrado.' })
+  async createDeliverable(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: CreateSoftwareProjectDeliverableDto,
+  ): Promise<SoftwareProjectDeliverableDto> {
+    return this.service.createDeliverable(user, id, body);
+  }
+
+  @Patch(':id/deliverables/:deliverableId')
+  @ApiOperation({ summary: 'Atualiza situação, prazo, responsável ou dados de uma entrega' })
+  @ApiOkResponse({ type: SoftwareProjectDeliverableDto })
+  @ApiNotFoundResponse({ description: 'Sistema ou entrega não encontrado.' })
+  async updateDeliverable(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('deliverableId', ParseIntPipe) deliverableId: number,
+    @Body() body: UpdateSoftwareProjectDeliverableDto,
+  ): Promise<SoftwareProjectDeliverableDto> {
+    return this.service.updateDeliverable(user, id, deliverableId, body);
+  }
+
+  @Delete(':id/deliverables/:deliverableId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remove (arquiva) uma entrega de um sistema' })
+  @ApiNoContentResponse({ description: 'Entrega removida.' })
+  @ApiNotFoundResponse({ description: 'Sistema ou entrega não encontrado.' })
+  async removeDeliverable(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('deliverableId', ParseIntPipe) deliverableId: number,
+  ): Promise<void> {
+    return this.service.removeDeliverable(user, id, deliverableId);
   }
 
   @Get(':id')

@@ -20,8 +20,17 @@ import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picke
 import { MAINTENANCES_QUERY_KEY } from '$lib/hooks/use-maintenance-list/use-maintenance-list.svelte';
 import { COMPUTERS_QUERY_KEY } from '$lib/hooks/use-computer-list/use-computer-list.svelte';
 import { type FormFieldState } from '$lib/types/form-field.type';
+import { computerDepartmentLabel } from '$lib/utils/computer-place.util';
 
-export type MachineOption = { value: string; label: string };
+export type MachineOption = {
+  value: string;
+  label: string;
+  /** O nome na lista da busca: o apelido, ou o nome do Windows. */
+  name: string;
+  /** O código da máquina: o nome do Windows, o da etiqueta. */
+  code: string;
+  department: string;
+};
 
 /** A lista de pessoas — a mesma chave da casca, que já a carrega para os rostos. */
 const PEOPLE_KEY = ['tickets', 'staff-options'] as const;
@@ -185,12 +194,20 @@ export function useMaintenanceFormModel({
  * procura "o computador da recepção", e o técnico que lê depois precisa do RECEPCAO-01.
  */
 function toMachineOptions(computers: readonly Computer[]): MachineOption[] {
-  return computers.map((computer) => ({
-    value: String(computer.id),
-    label: computer.displayName?.trim()
-      ? `${computer.displayName} (${computer.hardware?.hostname?.trim() || computer.name})`
-      : computer.hardware?.hostname?.trim() || computer.name,
-  }));
+  return computers.map((computer) => {
+    const code = computer.hardware?.hostname?.trim() || computer.name;
+    const nickname = computer.displayName?.trim();
+
+    return {
+      value: String(computer.id),
+      label: nickname ? `${nickname} (${code})` : code,
+      name: nickname || code,
+      code,
+      department: computerDepartmentLabel(computer),
+      responsibleName: computer.responsibleName,
+      isOnline: computer.isOnline,
+    };
+  });
 }
 
 /** Hoje, no formato que o campo de data do navegador entende. */

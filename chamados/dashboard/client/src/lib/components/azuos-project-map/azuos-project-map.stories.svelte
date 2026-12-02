@@ -6,9 +6,9 @@
   import Component from './azuos-project-map.svelte';
 
   /**
-   * O mapa dos projetos: cada sistema numa ilha, com o git graph (commits e branches na cor do
-   * git-flow; a branch nova pulsa), issues, PRs, merges, chamados e tarefas. O que está em aberto
-   * tem a linha tracejada e animada. Período e Responsável recortam tudo.
+   * O mapa dos projetos nos cinco formatos solicitados: **Timeline Fluxo**, **Árvore Progressiva**,
+   * **Constelação**, **Roadmap Gantt** e **Clusters**, com painel lateral de detalhes, isolamento
+   * de cadeia e transição rápida de status das entregas.
    */
   const { Story } = defineMeta({
     title: 'Components/AzuosProjectMap',
@@ -19,19 +19,28 @@
 
 <script lang="ts">
   const actions = {
+    onSearchChange: fn(),
     onProjectsChange: fn(),
-    onIslandMove: fn(),
-    onResetLayout: fn(),
     onPeriodChange: fn(),
     onPersonChange: fn(),
-    onOnlyMergesChange: fn(),
+    onMapModeChange: fn(),
+    onStatusFilterChange: fn(),
+    onGroupByChange: fn(),
+    onCopyShareLink: fn(),
+    onAddDeliverable: fn(),
+    onEditDeliverable: fn(),
+    onDeliverableStatusChange: fn(),
   };
-  const filters = {
+  const base = {
+    search: '',
     period: { from: null, to: null },
     personId: '',
-    people: [{ id: 'u-1', name: 'Ana Souza', photo: null }],
-    personLogin: null,
-    onlyMerges: false,
+    people: [
+      { id: 'u-ana', name: 'Ana Exemplo', photo: null },
+      { id: 'u-bruno', name: 'Bruno Teste', photo: null },
+    ],
+    statusFilter: 'all' as const,
+    groupBy: 'project' as const,
   };
   const projects = [
     { id: 1, name: 'Paralegal' },
@@ -40,7 +49,58 @@
   const entries = [projectMapEntryFixture(1, 'Paralegal'), projectMapEntryFixture(2, 'Chamados')];
 </script>
 
-<Story name="Default" args={{ data: { entries, projects, projectIds: [], positions: {}, ...filters }, actions }} />
-<Story name="Só merges e branches" args={{ data: { entries, projects, projectIds: [], positions: {}, ...filters, onlyMerges: true }, actions }} />
-<Story name="Vazio" args={{ data: { entries: [], projects, projectIds: ['9'], positions: {}, ...filters }, actions }} />
-<Story name="Carregando" args={{ data: { entries: [], projects, projectIds: [], positions: {}, ...filters }, state: { isLoading: true }, actions }} />
+<Story
+  name="Timeline Fluxo"
+  args={{
+    data: { entries, projects, projectIds: [], mapMode: 'timeline', ...base },
+    state: { canEdit: true },
+    actions,
+  }}
+/>
+<Story
+  name="Árvore Progressiva"
+  args={{
+    data: { entries, projects, projectIds: [], mapMode: 'tree', ...base },
+    state: { canEdit: true },
+    actions,
+  }}
+/>
+<Story
+  name="Constelação"
+  args={{
+    data: { entries, projects, projectIds: [], mapMode: 'constellation', ...base },
+    state: { canEdit: true },
+    actions,
+  }}
+/>
+<Story
+  name="Roadmap Gantt"
+  args={{
+    data: { entries, projects, projectIds: [], mapMode: 'gantt', ...base },
+    state: { canEdit: true },
+    actions,
+  }}
+/>
+<Story
+  name="Clusters"
+  args={{
+    data: { entries, projects, projectIds: [], mapMode: 'clusters', ...base },
+    state: { canEdit: true },
+    actions,
+  }}
+/>
+<Story
+  name="Vazio"
+  args={{
+    data: { entries: [], projects, projectIds: ['9'], mapMode: 'clusters', ...base },
+    actions,
+  }}
+/>
+<Story
+  name="Carregando"
+  args={{
+    data: { entries: [], projects, projectIds: [], mapMode: 'clusters', ...base },
+    state: { isLoading: true },
+    actions,
+  }}
+/>

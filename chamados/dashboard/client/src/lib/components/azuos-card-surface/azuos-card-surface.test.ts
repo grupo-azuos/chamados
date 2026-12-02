@@ -35,12 +35,13 @@ describe('AzuosCardSurface (Svelte)', () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
-  it('turns light blue with white text when selected', () => {
+  it('keeps the neutral surface and readable text when selected', () => {
     render(CardSurface, {
       props: { data: { label: 'Filtro' }, state: { isSelected: true }, children },
     });
 
-    expect(screen.getByRole('group', { name: 'Filtro' })).toHaveClass('bg-card-selected');
+    expect(screen.getByRole('group', { name: 'Filtro' })).toHaveClass('bg-card', 'text-card-foreground');
+    expect(screen.getByRole('group', { name: 'Filtro' })).not.toHaveClass('bg-card-selected', 'text-on-card-selected');
   });
 
   // triste

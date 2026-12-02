@@ -1,77 +1,62 @@
-import { type ComputerListItem } from '@template/shared/schemas/computer.schema';
+import { type DisposalEntry } from '@template/shared/schemas/disposal.schema';
 import { render, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '$lib/api/http-client';
 import Harness from './use-disposal-list-harness.test.svelte';
-import { summarizeDisposal, type DisposalListModel } from './use-disposal-list.svelte';
+import { type DisposalListModel } from './use-disposal-list.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-
-vi.mock('$lib/api/computers.api', () => ({
-  computersApi: { list: vi.fn(), restore: vi.fn() },
+vi.mock('$lib/api/disposals.api', () => ({
+  disposalsApi: {
+    list: vi.fn(),
+    reasons: vi.fn(),
+    createReason: vi.fn(),
+    create: vi.fn(),
+    updateManual: vi.fn(),
+    revert: vi.fn(),
+  },
 }));
+vi.mock('$lib/api/computers.api', () => ({ computersApi: { list: vi.fn() } }));
+vi.mock('$lib/api/parts.api', () => ({
+  partsApi: { list: vi.fn(), categories: vi.fn(), createCategory: vi.fn() },
+}));
+vi.mock('$lib/api/tickets.api', () => ({ ticketsApi: { list: vi.fn() } }));
 
+const { disposalsApi } = await import('$lib/api/disposals.api');
 const { computersApi } = await import('$lib/api/computers.api');
+const { partsApi } = await import('$lib/api/parts.api');
+const { ticketsApi } = await import('$lib/api/tickets.api');
 const { goto } = await import('$app/navigation');
+const { page: routePage } = await import('$app/state');
 
-const GB = 1024 ** 3;
-
-function computer(over: Partial<ComputerListItem> = {}): ComputerListItem {
+function entry(over: Partial<DisposalEntry> = {}): DisposalEntry {
   return {
-    ticketsThisMonth: 0,
-    preventiveStatus: 'ok',
-    lastPreventiveAt: '2026-10-01T12:00:00.000Z',
-    activeAlerts: 0,
-    activeAlertMetrics: [],
-    id: 9,
-    name: 'RECEPCAO-09',
-    displayName: 'Recepção — micro antigo do balcão',
-    responsibleId: 'person-bia-costa',
+    key: 'computer:9',
+    origin: 'computer',
+    recordId: 9,
+    name: 'Recepção — micro antigo',
+    code: 'RECEPCAO-09',
+    category: 'desktop',
+    quantity: 1,
+    type: 'defect',
+    reason: 'Fonte queimada.',
+    department: 'Financeiro',
+    responsibleId: 'person-bia',
     responsibleName: 'Bia Costa',
-    responsibleAvatarUrl: null,
-    departmentId: null, departmentName: null,
-    notes: null,
-    kind: 'desktop',
-    hardware: {
-      os: null,
-      platform: null,
-      platformVersion: null,
-      kernelVersion: null,
-      arch: null,
-      cpuModel: null,
-      logicalCpus: null,
-      physicalCpus: null,
-      totalMemoryBytes: 4 * GB,
-      macAddress: null,
-      localIp: null,
-      totalDiskBytes: null,
-      freeDiskBytes: null,
-      uptimeSeconds: null,
-      bootTime: null,
-    },
-    healthScore: 88,
-    healthStatus: 'attention',
-    warnings: [],
-    isOnline: false,
-    lastSeenAt: null,
-    agentVersion: null,
-    isArchived: false,
-    isBlocked: false,
-    blockReason: null,
+    computerKind: 'desktop',
+    computerId: 9,
+    computerLabel: 'Recepção — micro antigo',
+    partId: null,
+    partName: null,
+    ticketId: null,
+    ticketProtocol: null,
+    canRevert: true,
     disposedAt: '2026-08-09T12:00:00.000Z',
-    disposalType: 'defect',
-    disposalReason: 'Fonte queimada.',
-    createdAt: '2026-05-01T12:00:00.000Z',
-    createdBy: 'suporte@azuos.local',
-    updatedAt: null,
-    updatedBy: null,
+    createdBy: 'suporte@empresa.com.br',
     ...over,
   };
-}
-
-function page(items: ComputerListItem[], total = items.length) {
-  return { items, total, page: 1, pageSize: 200 };
 }
 
 function mountModel(): DisposalListModel {
@@ -88,133 +73,173 @@ async function mountLoadedModel(): Promise<DisposalListModel> {
   return model;
 }
 
-describe('summarizeDisposal', () => {
-  // feliz
-  /* "Com defeito" e "lixo" levam a decisões diferentes: a primeira ainda rende peça. */
-  it('counts each kind of disposal apart', () => {
-    const summary = summarizeDisposal([
-      computer(),
-      computer({ id: 10, disposalType: 'scrap' }),
-      computer({ id: 11, disposalType: 'scrap' }),
-    ]);
-
-    expect(summary).toEqual({ total: 3, defect: 1, scrap: 2 });
-  });
-
-  // triste
-  it('counts nothing discarded as zero, not as missing', () => {
-    expect(summarizeDisposal([])).toEqual({ total: 0, defect: 0, scrap: 0 });
-  });
-});
-
 describe('useDisposalListModel', () => {
   beforeEach(() => {
-    vi.mocked(computersApi.list).mockResolvedValue(page([computer()]));
-    vi.mocked(computersApi.restore).mockResolvedValue(computer({ disposedAt: null }));
+    routePage.data = { user: { role: 'superadmin' } };
+    vi.mocked(disposalsApi.list).mockResolvedValue([entry()]);
+    vi.mocked(disposalsApi.reasons).mockResolvedValue([
+      { value: 'Placa queimada', label: 'Placa queimada' },
+    ]);
+    vi.mocked(disposalsApi.createReason).mockResolvedValue({
+      value: 'Obsolescência',
+      label: 'Obsolescência',
+    });
+    vi.mocked(disposalsApi.create).mockReset().mockResolvedValue(entry());
+    vi.mocked(disposalsApi.updateManual).mockReset().mockResolvedValue(entry());
+    vi.mocked(disposalsApi.revert).mockReset().mockResolvedValue(undefined);
+    vi.mocked(computersApi.list).mockResolvedValue({
+      items: [{ id: 9, name: 'FIN-09', displayName: 'Micro 09', disposedAt: null, isArchived: false } as never],
+      total: 1,
+      page: 1,
+      pageSize: 200,
+    });
+    vi.mocked(partsApi.list).mockResolvedValue({
+      items: [{ id: 7, name: 'Monitor 24P', category: 'monitor', condition: 'new', balance: 5 } as never],
+      total: 1,
+      page: 1,
+      pageSize: 200,
+    });
+    vi.mocked(partsApi.categories).mockResolvedValue([
+      { value: 'monitor', label: 'Monitor' },
+      { value: 'Monitor 24P', label: 'Monitor 24P' },
+    ]);
+    vi.mocked(partsApi.createCategory).mockResolvedValue({
+      value: 'Fonte ATX',
+      label: 'Fonte ATX',
+    });
+    vi.mocked(ticketsApi.list).mockResolvedValue({
+      items: [{ id: 12, description: 'Troca de fonte' } as never],
+      total: 1,
+      page: 1,
+      pageSize: 200,
+    });
     vi.mocked(goto).mockClear();
   });
 
   // feliz
-  /* Esta tela é a das descartadas: sem o recorte, ela mostraria o parque inteiro. */
-  it('asks only for the machines that left', async () => {
-    await mountLoadedModel();
-
-    expect(computersApi.list).toHaveBeenCalledWith(
-      expect.objectContaining({ onlyDisposed: true }),
-    );
-  });
-
-  it('asks again when the kind of disposal is filtered', async () => {
+  it('loads unified entries, filters by card and opens detail dialog on click', async () => {
+    const partEntry = entry({
+      key: 'part:4',
+      origin: 'part',
+      recordId: 4,
+      type: 'Tela trincada',
+      ticketId: 12,
+      ticketProtocol: 'CH-0012',
+    });
+    vi.mocked(disposalsApi.list).mockResolvedValue([entry(), partEntry]);
     const model = await mountLoadedModel();
 
-    model.actions.onTypeChange('scrap');
+    model.actions.onCardToggle('origin-part');
+    flushSync();
+    expect(model.data.entries.map((row) => row.key)).toEqual(['part:4']);
 
-    await waitFor(() =>
-      expect(computersApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ disposalType: 'scrap' }),
-      ),
-    );
-  });
+    model.actions.onOpenEntry(partEntry);
+    flushSync();
+    expect(model.data.inspecting?.key).toBe('part:4');
 
-  it('opens the record of a machine that left', async () => {
-    const model = await mountLoadedModel();
+    model.actions.onCloseDetail();
+    flushSync();
+    expect(model.data.inspecting).toBeNull();
 
-    model.actions.onOpenMachine(computer({ id: 42 }));
-
+    model.actions.onOpenComputer(42);
     expect(goto).toHaveBeenCalledWith('/infra/computers/42');
+
+    model.actions.onOpenTicket(12);
+    expect(goto).toHaveBeenCalledWith('/infra/tickets/12');
   });
 
-  /* Devolver ao inventário é desfazer uma decisão: pergunta antes. */
-  it('does not put a machine back until the question is answered', async () => {
+  // feliz
+  it('loads options and creates disposals from deposit parts or manual items', async () => {
     const model = await mountLoadedModel();
 
-    model.actions.onAskRestore(computer());
-    expect(computersApi.restore).not.toHaveBeenCalled();
+    model.actions.onRegister();
+    await waitFor(() => expect(model.data.partOptions).toHaveLength(1));
+    expect(model.data.ticketOptions[0]?.label).toContain('CH-0012');
 
-    model.actions.onConfirmRestore();
-
-    await waitFor(() => expect(computersApi.restore).toHaveBeenCalledWith(9));
-  });
-
-  // triste
-  it('hands the screen the reason the list did not load', async () => {
-    vi.mocked(computersApi.list).mockRejectedValue(new ApiError(500, 'O servidor tropeçou.'));
-
-    const model = mountModel();
-
-    await waitFor(() => expect(model.state.error).toBe('O servidor tropeçou.'));
-  });
-
-  it('keeps the list on screen when the restore is refused', async () => {
-    vi.mocked(computersApi.restore).mockRejectedValue(
-      new ApiError(403, 'Seu perfil não permite alterar o cadastro.'),
-    );
-
-    const model = await mountLoadedModel();
-    model.actions.onAskRestore(computer());
-    model.actions.onConfirmRestore();
+    model.actions.onConfirmDisposal({
+      origin: 'part',
+      partId: 7,
+      quantity: 2,
+      type: 'defect',
+      reason: 'Sem sinal de vídeo',
+      ticketId: 12,
+    });
 
     await waitFor(() =>
-      expect(model.state.actionError).toBe('Seu perfil não permite alterar o cadastro.'),
+      expect(disposalsApi.create).toHaveBeenCalledWith({
+        origin: 'part',
+        partId: 7,
+        quantity: 2,
+        type: 'defect',
+        reason: 'Sem sinal de vídeo',
+        ticketId: 12,
+      }),
     );
-    expect(model.data.computers).toHaveLength(1);
-    expect(model.state.error).toBeNull();
+    await waitFor(() => expect(model.state.isRegistering).toBe(false));
   });
 
-  it('does not call the list empty while it is still loading', () => {
-    const model = mountModel();
-
-    expect(model.state.isLoading).toBe(true);
-    expect(model.state.isEmpty).toBe(false);
-  });
-});
-
-describe('useDisposalListModel — the filters, retry and the unanswered question', () => {
   // feliz
-  it('searches, clears the filters and asks the server again', async () => {
-    let model!: DisposalListModel;
-    render(Harness, { props: { onReady: (ready: DisposalListModel) => (model = ready) } });
-    await waitFor(() => expect(model.state.isLoading).toBe(false));
+  it('asks before reverting an entry and calls revert with origin and recordId', async () => {
+    const target = entry({ key: 'manual:11', origin: 'manual', recordId: 11 });
+    const model = await mountLoadedModel();
 
-    model.actions.onSearchChange('recep');
-    await waitFor(() => expect(model.data.filter.search).toBe('recep'));
-    model.actions.onClearFilters();
-    await waitFor(() => expect(model.data.filter.search).toBe(''));
+    model.actions.onAskRestore(target);
+    expect(disposalsApi.revert).not.toHaveBeenCalled();
 
-    vi.mocked(computersApi.list).mockClear();
-    model.actions.onRetry();
-    await waitFor(() => expect(computersApi.list).toHaveBeenCalled());
+    model.actions.onConfirmRestore();
+    await waitFor(() => expect(disposalsApi.revert).toHaveBeenCalledWith('manual', 11));
+  });
+
+  // feliz
+  it('opens editing for manual items and submits changes via updateManual', async () => {
+    const manual = entry({ key: 'manual:11', origin: 'manual', recordId: 11, name: 'Fonte ATX' });
+    const model = await mountLoadedModel();
+
+    model.actions.onEdit(manual);
+    expect(model.data.editing).toEqual(manual);
+
+    model.actions.onUpdateManual(11, { name: 'Fonte 600W', reason: 'Revisada' });
+    await waitFor(() =>
+      expect(disposalsApi.updateManual).toHaveBeenCalledWith(11, {
+        name: 'Fonte 600W',
+        reason: 'Revisada',
+      }),
+    );
+    await waitFor(() => expect(model.data.editing).toBeNull());
   });
 
   // triste
-  it('drops the restore question when the person changes her mind', async () => {
-    let model!: DisposalListModel;
-    render(Harness, { props: { onReady: (ready: DisposalListModel) => (model = ready) } });
-    await waitFor(() => expect(model.state.isLoading).toBe(false));
+  it('surfaces load, create and revert errors without hiding the list', async () => {
+    vi.mocked(disposalsApi.list).mockRejectedValueOnce(new ApiError(500, 'O servidor tropeçou.'));
+    const failed = mountModel();
+    await waitFor(() => expect(failed.state.error).toBe('O servidor tropeçou.'));
 
-    model.actions.onAskRestore({ id: 9 } as never);
-    expect(model.data.restoring).not.toBeNull();
-    model.actions.onCancelRestore();
-    expect(model.data.restoring).toBeNull();
+    vi.mocked(disposalsApi.revert).mockRejectedValueOnce(
+      new ApiError(422, 'Reabra o chamado para desfazer.'),
+    );
+    const model = await mountLoadedModel();
+    model.actions.onAskRestore(entry({ origin: 'part', recordId: 4 }));
+    model.actions.onConfirmRestore();
+    await waitFor(() => expect(model.state.actionError).toBe('Reabra o chamado para desfazer.'));
+    expect(model.data.entries).toHaveLength(1);
+  });
+
+  // triste
+  it('blocks opening the create modal for read-only users', async () => {
+    routePage.data = { user: { role: 'user', roles: { infra: 'user' } } };
+    const model = await mountLoadedModel();
+
+    model.actions.onRegister();
+    model.actions.onConfirmDisposal({
+      origin: 'manual',
+      name: 'Cabo',
+      category: 'other',
+      quantity: 1,
+      type: 'scrap',
+      reason: 'Rompido',
+    });
+
+    expect(model.state.isRegistering).toBe(false);
+    expect(disposalsApi.create).not.toHaveBeenCalled();
   });
 });

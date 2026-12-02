@@ -5,6 +5,7 @@ import {
   type TraceabilityPerson,
   type TraceabilityQuery,
 } from '@template/shared/schemas/traceability.schema';
+import { type DirectoryUser } from '@template/shared/schemas/user.schema';
 
 import { type RequestUser } from '../../../lib/auth/request-user.type';
 import { USER_DIRECTORY_PROVIDER } from '../../../lib/auth/user-directory.token';
@@ -43,23 +44,14 @@ export class TraceabilityService {
   async people(user: RequestUser): Promise<TraceabilityPerson[]> {
     assertCanRead(getRoleInContext(user, 'infra'), 'a rastreabilidade');
     const [directory, counts] = await Promise.all([
-      this.directory?.listAllUsers() ?? Promise.resolve([]),
+      this.directoryPeople(),
       this.repository.computersByResponsible(),
     ]);
 
     return directory
       .filter((person) => !person.banned)
-      .map((person) => ({
-        id: person.id,
-        name: person.name,
-        avatarUrl: person.image ?? null,
-        computers: counts.get(person.id) ?? 0,
-      }))
-      .sort(
-        (a, b) =>
-          Number(b.computers > 0) - Number(a.computers > 0) ||
-          a.name.localeCompare(b.name, 'pt-BR'),
-      );
+      .map((person) => toTraceabilityPerson(person, counts))
+      .sort(compareTraceabilityPeople);
   }
 
   async graph(user: RequestUser, query: TraceabilityQuery): Promise<TraceabilityGraph> {
@@ -103,6 +95,17 @@ export class TraceabilityService {
     };
   }
 
+  /** Lê todo o escritório e completa fotos com a lista de acesso; falha do diretório aparece. */
+  private async directoryPeople(): Promise<DirectoryUser[]> {
+    if (!this.directory) return [];
+    const [everyone, access] = await Promise.all([
+      this.directory.listAllUsers(),
+      this.directory.listUsers().catch(() => []),
+    ]);
+
+    return mergeDirectoryUsers(everyone, access);
+  }
+
   /** Os nomes vêm do cache do sistema; uma leitura das listas o põe em dia. Falhar não para o mapa. */
   private async refreshNames(): Promise<void> {
     await Promise.allSettled([
@@ -112,4 +115,36 @@ export class TraceabilityService {
       this.directory?.listAllUsers().then((users) => rememberPeople(users)),
     ]);
   }
+}
+
+function mergeDirectoryUsers(
+  everyone: readonly DirectoryUser[],
+  access: readonly DirectoryUser[],
+): DirectoryUser[] {
+  const byId = new Map<string, DirectoryUser>();
+  for (const person of [...access, ...everyone]) {
+    const current = byId.get(person.id);
+    byId.set(person.id, { ...person, image: person.image ?? current?.image ?? null });
+  }
+
+  return [...byId.values()];
+}
+
+function toTraceabilityPerson(
+  person: DirectoryUser,
+  counts: ReadonlyMap<string, number>,
+): TraceabilityPerson {
+  return {
+    id: person.id,
+    name: person.name.trim() || person.email,
+    avatarUrl: person.image ?? null,
+    computers: counts.get(person.id) ?? 0,
+  };
+}
+
+function compareTraceabilityPeople(left: TraceabilityPerson, right: TraceabilityPerson): number {
+  return (
+    Number(right.computers > 0) - Number(left.computers > 0) ||
+    left.name.localeCompare(right.name, 'pt-BR')
+  );
 }

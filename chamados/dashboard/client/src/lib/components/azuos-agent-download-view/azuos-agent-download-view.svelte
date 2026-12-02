@@ -163,7 +163,7 @@
           </div>
           <p class="text-muted-foreground text-sm">
             O agente coleta informações para a Infraestrutura. O acesso por Sistema permite baixar
-            os mesmos arquivos; o inventário continua na Infraestrutura.
+            os mesmos arquivos; a lista de Máquinas continua na Infraestrutura.
           </p>
         </div>
       {/snippet}

@@ -263,11 +263,13 @@
               </span>
             </div>
             <div class={previewHeightClass(current.kind, false)}>
-              <AzuosBoardWidget
-                data={{ widget: { ...current, title: current.title || 'Sem título' }, result: preview, filterName: previewFilterName }}
-                state={{ isEditing: false, isPreview: true }}
-                actions={{ onEdit: () => undefined, onRemove: () => undefined }}
-              />
+              {#key `${current.kind}-${widgetCalendarView(current)}`}
+                <AzuosBoardWidget
+                  data={{ widget: { ...current, title: current.title || 'Sem título' }, result: preview, filterName: previewFilterName }}
+                  state={{ isEditing: false, isPreview: true }}
+                  actions={{ onEdit: () => undefined, onRemove: () => undefined }}
+                />
+              {/key}
             </div>
           </section>
           <!-- A CONSULTA: de onde vêm os números, como se agrupam e quais entram na conta. -->
@@ -446,12 +448,12 @@
           {#if DAY_WIDGETS.includes(current.kind)}
             {#snippet calendarGroup()}
               <AzuosFilterField data={{ label: 'Abre em' }}>
-                <AzuosSegmentedControl
+                <AzuosSelectField
                   data={{
                     value: widgetCalendarView(current),
                     options: CALENDAR_VIEWS.map((value) => ({ value, label: CALENDAR_VIEW_LABELS[value] })),
                   }}
-                  ui={{ ariaLabel: 'Visão em que o calendário abre' }}
+                  ui={{ ariaLabel: 'Visão em que o calendário abre', className: 'w-full' }}
                   actions={{ onChange: (view) => change({ calendarView: view as CalendarView }) }}
                 />
               </AzuosFilterField>

@@ -40,7 +40,7 @@
   }}
 />
 
-<!-- Caso limite: muitas opções num celular quebram linha dentro do trilho. -->
+<!-- Caso limite: muitas opções num celular. Numa linha só: rola por dentro, com a seta na ponta. -->
 <Story name="ManyOnPhone" asChild>
   <div class="w-[320px]">
     <SegmentedControl
@@ -56,4 +56,28 @@
       actions={{ onChange: () => {} }}
     />
   </div>
+</Story>
+
+<!-- Caso limite: os seis tipos de manutenção num diálogo estreito. O trilho fica numa linha, na
+     largura do diálogo, e rola por dentro; a seta da ponta aparece do lado em que há mais. Nada
+     passa da borda nem é cortado na lateral. -->
+<Story name="ManyOptionsInNarrowDialog" asChild>
+  <fieldset class="bg-card rounded-dialog flex w-[420px] flex-col gap-3 p-6 shadow-card">
+    <legend class="sr-only">O serviço</legend>
+    <SegmentedControl
+      data={{
+        value: 'cleaning',
+        options: [
+          { value: 'preventive', label: 'Preventiva' },
+          { value: 'corrective', label: 'Corretiva' },
+          { value: 'part_replacement', label: 'Troca de peça' },
+          { value: 'reinstall', label: 'Reinstalação' },
+          { value: 'cleaning', label: 'Limpeza' },
+          { value: 'other', label: 'Outro' },
+        ],
+      }}
+      ui={{ ariaLabel: 'Tipo de manutenção' }}
+      actions={{ onChange: () => {} }}
+    />
+  </fieldset>
 </Story>

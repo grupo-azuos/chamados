@@ -71,6 +71,7 @@ function computerRow(over: Partial<ComputerRow> = {}): ComputerRow {
     disposedAt: null,
     disposalType: null,
     disposalReason: null,
+    disposalTicketId: null,
     createdAt: new Date('2026-09-20T10:00:00.000Z'),
     createdBy: ana.email,
     updatedAt: null,
@@ -550,7 +551,7 @@ describe('ComputersService.exportList', () => {
     const report = await service.exportList(ana, { format: 'pdf', departmentId: 3 });
 
     expect(listAll).toHaveBeenCalledWith({ format: 'pdf', departmentId: 3 }, undefined, undefined, undefined, []);
-    expect(report.fileName).toBe('inventario.pdf');
+    expect(report.fileName).toBe('maquinas.pdf');
     expect(report.buffer.length).toBeGreaterThan(0);
   });
 

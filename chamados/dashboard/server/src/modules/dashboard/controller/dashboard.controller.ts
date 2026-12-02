@@ -23,7 +23,7 @@ export class DashboardController {
   @ApiOperation({
     summary: 'O resumo do parque no período',
     description:
-      'Cruza chamados, inventário, manutenção e depósito. Tudo é calculado a cada consulta — guardar esses números daria um painel que envelhece em silêncio. `days` recorta o período (30 por padrão).',
+      'Cruza chamados, máquinas, manutenção e estoque. Tudo é calculado a cada consulta — guardar esses números daria um painel que envelhece em silêncio. `days` recorta o período (30 por padrão).',
   })
   @ApiOkResponse({ type: DashboardDto })
   async summary(

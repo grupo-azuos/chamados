@@ -1,104 +1,328 @@
 import {
+  deadlineDaysDiff,
+  projectDeadlineStateOf,
+  projectDeliverableStatusLabel,
+  projectDeliverableStatusTone,
+  SCHEDULE_EVENT_CATEGORY_LABELS,
   TIMELINE_EVENT_TYPE_LABELS,
+  type ProjectDeadlineState,
+  type ProjectDeliverableStatus,
   type TimelineEventType,
 } from '@template/shared/domain/software-project.util';
 import { TASK_STATUS_LABELS } from '@template/shared/domain/task-flow.util';
 import { formatTicketProtocol } from '@template/shared/domain/ticket-protocol.util';
-import { ticketStatusLabel } from '@template/shared/domain/ticket-status.util';
+import { ticketStatusLabel, ticketStatusTone } from '@template/shared/domain/ticket-status.util';
 import {
+  type ProjectMapDeliverable,
   type ProjectMapEntry,
   type ProjectMapEvent,
+  type ProjectMapSchedule,
+  type ProjectMapTask,
   type ProjectMapTicket,
 } from '@template/shared/schemas/project-map.schema';
-import { type Edge, type Node } from '@xyflow/svelte';
 
-import { ANCHOR_TOP, type AnchorRefs, anchorOf } from '$lib/utils/project-anchor.util';
-import {
-  buildGitGraph,
-  GIT_ROW_HEIGHT,
-  type GitGraphFilter,
-  type GitGraphRow,
-} from '$lib/utils/git-graph.util';
+import { type StatusBadgeTone } from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
+import { type AzuosCardHue, cardHueFromHex } from '$lib/utils/card-tone.util';
 
 /**
- * O MAPA DOS PROJETOS — cada sistema numa ILHA gigante, e o EIXO da ilha é o GIT GRAPH (o
- * `git log --graph`, no desenho do lazygit): cada commit uma linha, a develop e a main em lanes
- * próprias, cada branch ao lado voltando no merge `--no-ff`, na cor do git-flow, a branch nova
- * pulsando e a versão (tag) em amarelo.
+ * PROJEÇÃO LEVE DO MAPA DE PROJETOS — transforma os dados de todos os projetos (entregas, tarefas,
+ * chamados, PRs/issues e cronograma) nas duas visões instantâneas para o gestor:
  *
- * Cada issue, PR e chamado sai da LINHA DO COMMIT ONDE FECHOU (ver `anchorOf`): o que o cita na
- * mensagem, ou a primeira versão depois de fechar; o que está em aberto sai do topo. À direita, o
- * que ele puxa: a issue leva ao chamado dela (1:1) e o chamado à tarefa. O PR que cita uma issue
- * no título ("#12") liga nela. O que está EM ABERTO tem a linha tracejada e animada.
+ * 1. **Clusters**: cartões por projeto (ou por faixa de prazo) com progresso, foco atual, alertas
+ *    de atraso/bloqueio e rastreio de vínculos ao passar o mouse.
+ * 2. **Timeline Fluxo**: matriz de colunas de prazo × raias recolhíveis por projeto, sem canvas
+ *    pesado nem renderização de centenas de commits.
  */
-export type ProjectMapKind = 'issues' | 'prs' | 'tickets' | 'tasks';
+export const PROJECT_MAP_MODES = [
+  'timeline',
+  'tree',
+  'constellation',
+  'gantt',
+  'clusters',
+] as const;
+export type ProjectMapMode = (typeof PROJECT_MAP_MODES)[number];
 
-export const PROJECT_MAP_KINDS: readonly ProjectMapKind[] = ['issues', 'prs', 'tickets', 'tasks'];
+export const PROJECT_MAP_STATUS_FILTERS = [
+  'all',
+  'active',
+  'review',
+  'blocked',
+  'overdue',
+  'done',
+] as const;
+export type ProjectMapStatusFilter = (typeof PROJECT_MAP_STATUS_FILTERS)[number];
 
-export const PROJECT_MAP_KIND_TOGGLES: { kind: ProjectMapKind; label: string }[] = [
-  { kind: 'issues', label: 'Issues' },
-  { kind: 'prs', label: 'Pull requests' },
-  { kind: 'tickets', label: 'Chamados' },
-  { kind: 'tasks', label: 'Tarefas' },
+export const PROJECT_MAP_GROUP_BY = ['project', 'deadline'] as const;
+export type ProjectMapGroupBy = (typeof PROJECT_MAP_GROUP_BY)[number];
+
+export type ProjectMapKind =
+  | 'deliverables'
+  | 'tasks'
+  | 'tickets'
+  | 'prs'
+  | 'issues'
+  | 'schedule'
+  | 'releases';
+
+export const PROJECT_MAP_KINDS: readonly ProjectMapKind[] = [
+  'deliverables',
+  'tasks',
+  'tickets',
+  'prs',
+  'issues',
+  'schedule',
+  'releases',
 ];
 
-/** O que cada caixa é — o ícone e a cor dela vêm daqui. */
-export type ProjectMapItemKind = TimelineEventType | 'ticket' | 'task';
+export const PROJECT_MAP_KIND_TOGGLES: { kind: ProjectMapKind; label: string }[] = [
+  { kind: 'deliverables', label: 'Entregas' },
+  { kind: 'tasks', label: 'Tarefas' },
+  { kind: 'tickets', label: 'Chamados' },
+  { kind: 'prs', label: 'Pull requests' },
+  { kind: 'issues', label: 'Issues' },
+  { kind: 'schedule', label: 'Cronograma' },
+  { kind: 'releases', label: 'Releases e merges' },
+];
 
-export type ProjectMapProjectData = { name: string; repository: string; hidden: number };
-export type ProjectMapItemData = {
-  kind: ProjectMapItemKind;
+export const PROJECT_MAP_MODE_OPTIONS: { value: ProjectMapMode; label: string }[] = [
+  { value: 'timeline', label: 'Timeline Fluxo' },
+  { value: 'tree', label: 'Árvore Progressiva' },
+  { value: 'constellation', label: 'Constelação' },
+  { value: 'gantt', label: 'Roadmap Gantt' },
+  { value: 'clusters', label: 'Clusters' },
+];
+
+export const PROJECT_MAP_STATUS_OPTIONS: { value: ProjectMapStatusFilter; label: string }[] = [
+  { value: 'all', label: 'Todos' },
+  { value: 'active', label: 'Ativos' },
+  { value: 'review', label: 'Revisão' },
+  { value: 'blocked', label: 'Bloqueados' },
+  { value: 'overdue', label: 'Atrasados' },
+  { value: 'done', label: 'Concluídos' },
+];
+
+export const PROJECT_MAP_GROUP_OPTIONS: { value: ProjectMapGroupBy; label: string }[] = [
+  { value: 'project', label: 'Por projeto' },
+  { value: 'deadline', label: 'Por prazo' },
+];
+
+export type ProjectMapWorkKind =
+  | 'deliverable'
+  | 'task'
+  | 'ticket'
+  | 'schedule'
+  | TimelineEventType;
+
+export type ProjectMapWorkStatus = 'active' | 'review' | 'blocked' | 'planned' | 'done';
+
+export type ProjectMapPerson = { id: string | null; name: string };
+
+export type ProjectMapWorkItem = {
+  key: string;
+  projectId: number;
+  projectName: string;
+  projectColor: AzuosCardHue;
+  kind: ProjectMapWorkKind;
+  filterKind: ProjectMapKind;
+  kindLabel: string;
+  ref: string;
   title: string;
-  sublabel: string;
+  subtitle: string | null;
+  status: ProjectMapWorkStatus;
+  statusLabel: string;
+  statusTone: StatusBadgeTone;
+  startDate: string | null;
+  dueDate: string | null;
+  eventDate: string | null;
+  deadlineState: ProjectDeadlineState;
+  deadlineLabel: string | null;
+  deadlineTone: StatusBadgeTone;
+  person: ProjectMapPerson | null;
   href: string | null;
-  /** Fora do sistema (o GitHub): abre em nova aba. */
   isExternal: boolean;
-  isPending: boolean;
+  deliverable: ProjectMapDeliverable | null;
+  /** Chaves de itens ligados diretamente (ex.: chamado ↔ tarefa ↔ issue ↔ PR). */
+  relatedKeys: string[];
 };
-export type ProjectMapIslandData = { title: string };
-/**
- * O git graph do sistema: as linhas que cabem, quantas o recorte tinha e os commits de onde sai
- * alguma linha para um item (cada um ganha a sua ponta, na altura da linha dele).
- */
-export type ProjectMapGitData = { rows: GitGraphRow[]; total: number; anchors: string[] };
 
-export type ProjectMapNode =
-  | Node<ProjectMapIslandData, 'island'>
-  | Node<ProjectMapProjectData, 'project'>
-  | Node<ProjectMapItemData, 'item'>
-  | Node<ProjectMapGitData, 'git'>;
+export type ProjectMapDeadlineBucketKey =
+  | 'overdue'
+  | 'this_week'
+  | 'upcoming'
+  | 'no_deadline'
+  | 'done';
 
-export type ProjectMapGraph = { nodes: ProjectMapNode[]; edges: Edge[] };
-
-/** Onde cada ilha foi deixada, pelo id do projeto. */
-export type ProjectMapPositions = Record<string, { x: number; y: number }>;
-
-const PAD = 20;
-const GAP = 16;
-const COLUMN_GAP = 56;
-const SIZE = {
-  project: { width: 240, height: 76 },
-  item: { width: 280, height: 60 },
+export type ProjectMapCluster = {
+  project: ProjectMapEntry['project'];
+  tone: AzuosCardHue;
+  done: number;
+  total: number;
+  percentage: number;
+  activeCount: number;
+  reviewCount: number;
+  blockedCount: number;
+  overdueCount: number;
+  deadlineState: ProjectDeadlineState;
+  deadlineLabel: string | null;
+  deadlineTone: StatusBadgeTone;
+  items: ProjectMapWorkItem[];
+  allItemsCount: number;
+  hiddenEvents: number;
 };
-/* O git graph: a largura da coluna, o cabeçalho e o rodapé (as alturas da caixa dele) e quantos
-   commits cabem — o resto fica no rodapé ("150 de 200"), como no lazygit. */
-export const GIT_VISIBLE_ROWS = 150;
-export const GIT_BOX = { width: 600, header: 44, footer: 32 };
-const GIT_TOP = PAD + SIZE.project.height + GAP;
-const COLUMNS = {
-  item: PAD + GIT_BOX.width + COLUMN_GAP,
-  ticket: PAD + GIT_BOX.width + SIZE.item.width + COLUMN_GAP * 2,
-  task: PAD + GIT_BOX.width + SIZE.item.width * 2 + COLUMN_GAP * 3,
+
+export type ProjectMapDeadlineGroup = {
+  key: ProjectMapDeadlineBucketKey;
+  label: string;
+  hint: string;
+  tone: StatusBadgeTone;
+  items: ProjectMapWorkItem[];
 };
-const ISLAND_WIDTH = COLUMNS.task + SIZE.item.width + PAD;
-const ISLAND_COLUMNS = 2;
-const ISLAND_GAP = 64;
-const ROW = SIZE.item.height + GAP;
 
-const EVENT_STATUS_LABELS = { open: 'Aberto', merged: 'Juntado', closed: 'Fechado' } as const;
+export type ProjectMapTimelineColumn = {
+  key: ProjectMapDeadlineBucketKey;
+  label: string;
+  hint: string;
+  tone: StatusBadgeTone;
+  count: number;
+};
 
-export function projectIdOfIsland(nodeId: string): string | null {
-  return nodeId.startsWith('island:') ? nodeId.slice('island:'.length) : null;
+export type ProjectMapSummary = {
+  visible: number;
+  total: number;
+  active: number;
+  review: number;
+  blocked: number;
+  overdue: number;
+  done: number;
+};
+
+export type ProjectMapView = {
+  clusters: ProjectMapCluster[];
+  deadlineGroups: ProjectMapDeadlineGroup[];
+  timelineColumns: ProjectMapTimelineColumn[];
+  itemsByProjectAndBucket: Record<
+    number,
+    Record<ProjectMapDeadlineBucketKey, ProjectMapWorkItem[]>
+  >;
+  summary: ProjectMapSummary;
+};
+
+export type ProjectMapViewFilters = {
+  kinds: readonly ProjectMapKind[];
+  status: ProjectMapStatusFilter;
+  urgentOnly?: boolean;
+  isCentral?: boolean;
+  todayIso?: string;
+};
+
+export type ProjectMapShareState = {
+  mapMode: ProjectMapMode;
+  statusFilter: ProjectMapStatusFilter;
+  groupBy: ProjectMapGroupBy;
+  projectIds: string[];
+  personId: string;
+  from: string | null;
+  to: string | null;
+  search?: string;
+};
+
+const COLOR_TO_HUE: Record<string, AzuosCardHue> = {
+  blue: 'blue',
+  green: 'green',
+  amber: 'yellow',
+  purple: 'plum',
+  rose: 'red',
+  indigo: 'steel',
+};
+
+const DELIVERABLE_TO_WORK_STATUS: Record<ProjectDeliverableStatus, ProjectMapWorkStatus> = {
+  planned: 'planned',
+  in_progress: 'active',
+  review: 'review',
+  blocked: 'blocked',
+  done: 'done',
+};
+
+const BUCKET_META: Record<
+  ProjectMapDeadlineBucketKey,
+  { label: string; hint: string; tone: StatusBadgeTone }
+> = {
+  overdue: { label: 'Atrasados', hint: 'Prazo já venceu', tone: 'danger' },
+  this_week: { label: 'Esta semana', hint: 'Hoje ou próximos 7 dias', tone: 'warning' },
+  upcoming: { label: 'Próximas entregas', hint: 'Acima de 7 dias', tone: 'info' },
+  no_deadline: { label: 'Sem prazo', hint: 'Em fila ou acompanhamento', tone: 'neutral' },
+  done: { label: 'Concluídos', hint: 'Entregues recentemente', tone: 'success' },
+};
+
+const BUCKET_ORDER: readonly ProjectMapDeadlineBucketKey[] = [
+  'overdue',
+  'this_week',
+  'upcoming',
+  'no_deadline',
+  'done',
+];
+
+const STATUS_SORT_RANK: Record<ProjectMapWorkStatus, number> = {
+  blocked: 1,
+  active: 2,
+  review: 3,
+  planned: 4,
+  done: 5,
+};
+
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Data local de hoje em formato ISO `YYYY-MM-DD`. */
+export function localTodayIso(now: Date = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+/** Traduz a cor cadastrada no projeto (nome antigo ou hex do seletor) para o sotaque canônico. */
+export function projectColorTone(color?: string | null): AzuosCardHue {
+  if (!color) return 'blue';
+  if (color in COLOR_TO_HUE) return COLOR_TO_HUE[color]!;
+  if (color.startsWith('#')) return cardHueFromHex(color);
+
+  return 'blue';
+}
+
+/** Formata uma data ISO `YYYY-MM-DD` de forma curta (`dd/mm`) para caber em badges compactos. */
+export function formatShortDate(iso: string): string {
+  const parts = iso.split('-');
+  if (parts.length !== 3) return iso;
+
+  return `${parts[2]}/${parts[1]}`;
+}
+
+/** Rótulo legível de prazo ("Atrasado 2d", "Hoje", "Amanhã", "Em 4d · 05/12", "18/12"). */
+export function formatDeadlineLabel(
+  dueDate: string | null | undefined,
+  state: ProjectDeadlineState,
+  todayIso: string,
+): string | null {
+  if (!dueDate || state === 'none') return null;
+  if (state === 'done') return formatShortDate(dueDate);
+  if (state === 'today') return 'Hoje';
+
+  const diff = deadlineDaysDiff(dueDate, todayIso);
+  if (state === 'overdue') return `Atrasado ${Math.abs(diff)}d`;
+  if (diff === 1) return 'Amanhã';
+  if (state === 'soon') return `Em ${diff}d · ${formatShortDate(dueDate)}`;
+
+  return formatShortDate(dueDate);
+}
+
+export function deadlineToneOf(state: ProjectDeadlineState): StatusBadgeTone {
+  if (state === 'overdue') return 'danger';
+  if (state === 'today' || state === 'soon') return 'warning';
+  if (state === 'done') return 'success';
+  if (state === 'upcoming') return 'info';
+
+  return 'neutral';
 }
 
 /** Os números de issue que o título cita: "Corrige a tela (#12)", "fixes #12". */
@@ -106,340 +330,592 @@ export function issueRefsOf(text: string): number[] {
   return [...text.matchAll(/#(\d+)/g)].map((match) => Number(match[1]));
 }
 
-function numberOf(event: ProjectMapEvent): number | null {
+function eventNumberOf(event: ProjectMapEvent): number | null {
   const match = /^#(\d+)$/.exec(event.externalId ?? '');
 
   return match ? Number(match[1]) : null;
 }
 
-function eventItem(event: ProjectMapEvent): ProjectMapItemData {
-  return {
-    kind: event.type,
-    title: event.title,
-    sublabel: [event.externalId, EVENT_STATUS_LABELS[event.status], event.author]
-      .filter(Boolean)
-      .join(' · '),
-    href: event.url,
-    isExternal: true,
-    isPending: event.status === 'open',
-  };
-}
+function buildDeliverableItem(
+  entry: ProjectMapEntry,
+  deliverable: ProjectMapDeliverable,
+  todayIso: string,
+): ProjectMapWorkItem {
+  const status = DELIVERABLE_TO_WORK_STATUS[deliverable.status];
+  const deadlineState = projectDeadlineStateOf(deliverable.dueDate, status === 'done', todayIso);
 
-function ticketItem(ticket: ProjectMapTicket): ProjectMapItemData {
   return {
-    kind: 'ticket',
-    title: formatTicketProtocol(ticket.id),
-    sublabel: `${ticketStatusLabel(ticket.status)} · ${ticket.description.replace(/\s+/g, ' ').slice(0, 60)}`,
-    href: `/system/tickets/${ticket.id}`,
+    key: `p:${entry.project.id}:deliverable:${deliverable.id}`,
+    projectId: entry.project.id,
+    projectName: entry.project.name,
+    projectColor: projectColorTone(entry.project.color),
+    kind: 'deliverable',
+    filterKind: 'deliverables',
+    kindLabel: 'Entrega',
+    ref: 'Entrega',
+    title: deliverable.title,
+    subtitle: deliverable.description,
+    status,
+    statusLabel: projectDeliverableStatusLabel(deliverable.status),
+    statusTone: projectDeliverableStatusTone(deliverable.status),
+    startDate: null,
+    dueDate: deliverable.dueDate,
+    eventDate: deliverable.updatedAt ?? null,
+    deadlineState,
+    deadlineLabel: formatDeadlineLabel(deliverable.dueDate, deadlineState, todayIso),
+    deadlineTone: deadlineToneOf(deadlineState),
+    person: deliverable.ownerName
+      ? { id: deliverable.ownerId ?? null, name: deliverable.ownerName }
+      : null,
+    href: null,
     isExternal: false,
-    isPending: !ticket.isClosed,
+    deliverable,
+    relatedKeys: [],
   };
 }
 
-/** A linha: cheia; tracejada e animada, na cor da marca, quando o destino está em aberto. */
-function edgeOf(source: string, target: string, isPending: boolean): Edge {
-  return {
-    id: `${source}->${target}`,
-    source,
-    target,
-    type: 'smoothstep',
-    animated: isPending,
-    selectable: false,
-    focusable: false,
-    style: isPending
-      ? 'stroke: var(--primary); stroke-width: 2; stroke-dasharray: 6 4;'
-      : 'stroke: var(--muted-foreground); stroke-width: 1.5;',
-  };
+function taskStatusOf(status: ProjectMapTask['status']): ProjectMapWorkStatus {
+  if (status === 'done') return 'done';
+
+  return 'active';
 }
 
-/** Um item da coluna do trabalho: a issue, o PR ou o chamado sem issue, e o que o pendura. */
-type WorkItem = {
-  nodeId: string;
-  data: ProjectMapItemData;
-  refs: AnchorRefs;
-  event?: ProjectMapEvent;
-  ticket?: ProjectMapTicket;
-};
+function taskToneOf(status: ProjectMapWorkStatus): StatusBadgeTone {
+  if (status === 'done') return 'success';
+  if (status === 'blocked') return 'danger';
+  if (status === 'active') return 'info';
 
-function eventWork(
+  return 'neutral';
+}
+
+function buildTaskItem(
   entry: ProjectMapEntry,
-  event: ProjectMapEvent,
-  ticketByIssue: ReadonlyMap<number, ProjectMapTicket>,
-): WorkItem {
-  const number = numberOf(event);
-  const linked = number !== null ? ticketByIssue.get(number) : undefined;
+  task: ProjectMapTask,
+  isCentral: boolean,
+  todayIso: string,
+): ProjectMapWorkItem {
+  const status = taskStatusOf(task.status);
+  const dueDate = task.dueDate ?? null;
+  const deadlineState = projectDeadlineStateOf(dueDate, status === 'done', todayIso);
+  const progress =
+    task.progress && task.progress.total > 0
+      ? `${task.progress.done}/${task.progress.total} etapas`
+      : null;
 
   return {
-    nodeId: `${entry.project.id}/event:${event.id}`,
-    data: eventItem(event),
-    refs: {
-      numbers: number !== null ? [number] : [],
-      protocols: linked ? [linked.id] : [],
-      closedAt: event.status === 'open' ? null : event.eventDate,
-    },
-    event,
+    key: `p:${entry.project.id}:task:${task.id}`,
+    projectId: entry.project.id,
+    projectName: entry.project.name,
+    projectColor: projectColorTone(entry.project.color),
+    kind: 'task',
+    filterKind: 'tasks',
+    kindLabel: 'Tarefa',
+    ref: `Tarefa #${task.id}`,
+    title: task.title,
+    subtitle: progress,
+    status,
+    statusLabel: task.stageLabel ?? TASK_STATUS_LABELS[task.status],
+    statusTone: taskToneOf(status),
+    startDate: task.startDate ?? null,
+    dueDate,
+    eventDate: null,
+    deadlineState,
+    deadlineLabel: formatDeadlineLabel(dueDate, deadlineState, todayIso),
+    deadlineTone: deadlineToneOf(deadlineState),
+    person: task.ownerName ? { id: task.ownerId ?? null, name: task.ownerName } : null,
+    href: isCentral ? null : `/system/tasks/${task.id}`,
+    isExternal: false,
+    deliverable: null,
+    relatedKeys: [],
   };
 }
 
-/** A coluna do trabalho: as issues, os PRs e os chamados sem issue, conforme o "Mostrar". */
-function workOf(entry: ProjectMapEntry, kinds: readonly ProjectMapKind[]): WorkItem[] {
-  const ticketByIssue = new Map(
-    entry.tickets.flatMap((ticket) =>
-      ticket.githubIssueNumber ? [[ticket.githubIssueNumber, ticket] as const] : [],
-    ),
-  );
-  const byType = (type: TimelineEventType) => entry.events.filter((event) => event.type === type);
-  const issues = byType('issue');
-  const issueNumbers = new Set(issues.flatMap((issue) => numberOf(issue) ?? []));
-  const loose = entry.tickets.filter(
-    (ticket) => !ticket.githubIssueNumber || !issueNumbers.has(ticket.githubIssueNumber),
-  );
+function ticketWorkStatusOf(ticket: ProjectMapTicket): ProjectMapWorkStatus {
+  if (ticket.isClosed) return 'done';
+  if (ticket.status === 'waiting_requester' || ticket.status === 'waiting_third_party') {
+    return 'blocked';
+  }
+  if (ticket.status === 'in_progress' || ticket.status === 'requester_reply') return 'active';
 
-  return [
-    ...(kinds.includes('issues')
-      ? issues.map((issue) => eventWork(entry, issue, ticketByIssue))
-      : []),
-    ...(kinds.includes('prs') ? byType('pr').map((pr) => eventWork(entry, pr, ticketByIssue)) : []),
-    ...(kinds.includes('tickets')
-      ? loose.map((ticket) => ({
-          nodeId: `${entry.project.id}/ticket:${ticket.id}`,
-          data: ticketItem(ticket),
-          refs: {
-            numbers: ticket.githubIssueNumber ? [ticket.githubIssueNumber] : [],
-            protocols: [ticket.id],
-            closedAt: ticket.isClosed ? (ticket.closedAt ?? null) : null,
-          },
-          ticket,
-        }))
-      : []),
-  ];
+  return 'planned';
 }
 
-/** O meio da linha do commit, na altura da ilha. */
-function rowCenterOf(index: number): number {
-  return GIT_TOP + GIT_BOX.header + index * GIT_ROW_HEIGHT + GIT_ROW_HEIGHT / 2;
+function ticketHeadlineOf(description: string): string {
+  const clean = description.replace(/\s+/g, ' ').trim();
+  if (clean.length <= 88) return clean;
+
+  return `${clean.slice(0, 87)}…`;
 }
 
-function gitHeightOf(rows: number): number {
-  return GIT_BOX.header + Math.max(rows, 1) * GIT_ROW_HEIGHT + GIT_BOX.footer;
+function buildTicketItem(
+  entry: ProjectMapEntry,
+  ticket: ProjectMapTicket,
+  isCentral: boolean,
+): ProjectMapWorkItem {
+  const status = ticketWorkStatusOf(ticket);
+  const person: ProjectMapPerson | null = ticket.assignee
+    ? { id: ticket.assigneeId ?? null, name: ticket.assignee }
+    : ticket.requesterName
+      ? { id: null, name: ticket.requesterName }
+      : null;
+
+  return {
+    key: `p:${entry.project.id}:ticket:${ticket.id}`,
+    projectId: entry.project.id,
+    projectName: entry.project.name,
+    projectColor: projectColorTone(entry.project.color),
+    kind: 'ticket',
+    filterKind: 'tickets',
+    kindLabel: 'Chamado',
+    ref: formatTicketProtocol(ticket.id),
+    title: ticketHeadlineOf(ticket.description),
+    subtitle: ticket.requesterName ? `Solicitante: ${ticket.requesterName}` : null,
+    status,
+    statusLabel: ticketStatusLabel(ticket.status),
+    statusTone: ticketStatusTone(ticket.status),
+    startDate: ticket.createdAt ? ticket.createdAt.slice(0, 10) : null,
+    dueDate: null,
+    eventDate: ticket.closedAt ?? ticket.createdAt ?? null,
+    deadlineState: status === 'done' ? 'done' : 'none',
+    deadlineLabel: null,
+    deadlineTone: 'neutral',
+    person,
+    href: isCentral ? null : `/system/tickets/${ticket.id}`,
+    isExternal: false,
+    deliverable: null,
+    relatedKeys: [],
+  };
 }
 
-type IslandBuilder = {
-  entry: ProjectMapEntry;
-  kinds: readonly ProjectMapKind[];
-  child: { parentId: string; extent: 'parent'; draggable: false };
-  nodes: ProjectMapNode[];
-  edges: Edge[];
-};
+function eventFilterKindOf(type: TimelineEventType): ProjectMapKind {
+  if (type === 'pr') return 'prs';
+  if (type === 'issue') return 'issues';
 
-function itemNode(
-  builder: IslandBuilder,
-  nodeId: string,
-  x: number,
-  y: number,
-  data: ProjectMapItemData,
+  return 'releases';
+}
+
+function eventWorkMetaOf(event: ProjectMapEvent): {
+  status: ProjectMapWorkStatus;
+  label: string;
+  tone: StatusBadgeTone;
+} {
+  if (event.type === 'pr' && event.status === 'open') {
+    return { status: 'review', label: 'Revisão', tone: 'warning' };
+  }
+  if (event.type === 'pr' && event.status === 'merged') {
+    return { status: 'done', label: 'Juntado', tone: 'success' };
+  }
+  if (event.type === 'issue' && event.status === 'open') {
+    return { status: 'active', label: 'Aberta', tone: 'info' };
+  }
+  if (event.type === 'issue') {
+    return { status: 'done', label: 'Resolvida', tone: 'success' };
+  }
+  if (event.type === 'pr') {
+    return { status: 'done', label: 'Fechado', tone: 'neutral' };
+  }
+
+  return { status: 'done', label: 'Entregue', tone: 'success' };
+}
+
+function buildEventItem(entry: ProjectMapEntry, event: ProjectMapEvent): ProjectMapWorkItem {
+  const meta = eventWorkMetaOf(event);
+  const refPrefix = event.type === 'pr' ? 'PR ' : '';
+  const ref = event.externalId
+    ? `${refPrefix}${event.externalId}`
+    : TIMELINE_EVENT_TYPE_LABELS[event.type];
+
+  return {
+    key: `p:${entry.project.id}:event:${event.id}`,
+    projectId: entry.project.id,
+    projectName: entry.project.name,
+    projectColor: projectColorTone(entry.project.color),
+    kind: event.type,
+    filterKind: eventFilterKindOf(event.type),
+    kindLabel: TIMELINE_EVENT_TYPE_LABELS[event.type],
+    ref,
+    title: event.title,
+    subtitle: null,
+    status: meta.status,
+    statusLabel: meta.label,
+    statusTone: meta.tone,
+    startDate: null,
+    dueDate: null,
+    eventDate: event.eventDate,
+    deadlineState: meta.status === 'done' ? 'done' : 'none',
+    deadlineLabel: null,
+    deadlineTone: 'neutral',
+    person: event.author ? { id: null, name: event.author } : null,
+    href: event.url ?? null,
+    isExternal: Boolean(event.url),
+    deliverable: null,
+    relatedKeys: [],
+  };
+}
+
+function buildScheduleItem(
+  entry: ProjectMapEntry,
+  schedule: ProjectMapSchedule,
+  todayIso: string,
+): ProjectMapWorkItem {
+  const isDone = schedule.kind === 'record' || schedule.date < todayIso;
+  const status: ProjectMapWorkStatus = isDone ? 'done' : 'planned';
+  const deadlineState = projectDeadlineStateOf(schedule.date, isDone, todayIso);
+
+  return {
+    key: `p:${entry.project.id}:schedule:${schedule.id}`,
+    projectId: entry.project.id,
+    projectName: entry.project.name,
+    projectColor: projectColorTone(entry.project.color),
+    kind: 'schedule',
+    filterKind: 'schedule',
+    kindLabel: 'Cronograma',
+    ref: schedule.startTime,
+    title: schedule.title,
+    subtitle: SCHEDULE_EVENT_CATEGORY_LABELS[schedule.category],
+    status,
+    statusLabel: isDone ? 'Realizado' : 'Agendado',
+    statusTone: isDone ? 'success' : 'info',
+    startDate: schedule.date,
+    dueDate: schedule.date,
+    eventDate: null,
+    deadlineState,
+    deadlineLabel: formatDeadlineLabel(schedule.date, deadlineState, todayIso),
+    deadlineTone: deadlineToneOf(deadlineState),
+    person: { id: schedule.createdById ?? null, name: schedule.createdByName },
+    href: null,
+    isExternal: false,
+    deliverable: null,
+    relatedKeys: [],
+  };
+}
+
+function connectPair(
+  byKey: ReadonlyMap<string, ProjectMapWorkItem>,
+  keyA: string,
+  keyB: string,
 ): void {
-  builder.nodes.push({
-    ...builder.child,
-    id: nodeId,
-    type: 'item',
-    position: { x, y },
-    ...SIZE.item,
-    data,
-  });
+  const itemA = byKey.get(keyA);
+  const itemB = byKey.get(keyB);
+  if (!itemA || !itemB || keyA === keyB) return;
+  if (!itemA.relatedKeys.includes(keyB)) itemA.relatedKeys.push(keyB);
+  if (!itemB.relatedKeys.includes(keyA)) itemB.relatedKeys.push(keyA);
 }
 
-/** As tarefas do chamado, uma embaixo da outra; devolve quantas linhas ocuparam. */
-function addTasks(
-  builder: IslandBuilder,
-  ticketNode: string,
-  ticketId: number,
-  x: number,
-  y: number,
-): number {
-  if (!builder.kinds.includes('tasks')) return 1;
-  const tasks = builder.entry.tasks.filter((task) => task.ticketId === ticketId);
-  tasks.forEach((task, index) => {
-    const taskNode = `${builder.entry.project.id}/task:${task.id}`;
-    itemNode(builder, taskNode, x, y + index * ROW, {
-      kind: 'task',
-      title: task.title,
-      sublabel: TASK_STATUS_LABELS[task.status],
-      href: `/system/tasks/${task.id}`,
-      isExternal: false,
-      isPending: task.status !== 'done',
-    });
-    builder.edges.push(edgeOf(ticketNode, taskNode, task.status !== 'done'));
-  });
-
-  return Math.max(tasks.length, 1);
-}
-
-/** O que o item puxa à direita: a issue, o chamado dela; o chamado, as tarefas. Devolve as linhas. */
-function addChain(
-  builder: IslandBuilder,
-  item: WorkItem,
-  y: number,
-  ticketByIssue: ReadonlyMap<number, ProjectMapTicket>,
-): number {
-  if (item.ticket) return addTasks(builder, item.nodeId, item.ticket.id, COLUMNS.ticket, y);
-  const number = item.event?.type === 'issue' ? numberOf(item.event) : null;
-  const linked =
-    number !== null && builder.kinds.includes('tickets') ? ticketByIssue.get(number) : undefined;
-  if (!linked) return 1;
-  const ticketNode = `${builder.entry.project.id}/ticket:${linked.id}`;
-  itemNode(builder, ticketNode, COLUMNS.ticket, y, ticketItem(linked));
-  builder.edges.push(edgeOf(item.nodeId, ticketNode, !linked.isClosed));
-
-  return addTasks(builder, ticketNode, linked.id, COLUMNS.task, y);
-}
-
-function islandOf(
-  entry: ProjectMapEntry,
-  kinds: readonly ProjectMapKind[],
-  filter: GitGraphFilter,
-  now: Date,
-): ProjectMapGraph & { height: number } {
-  const id = entry.project.id;
-  const frameId = `island:${id}`;
-  const gitNode = `${id}/git`;
-  const allRows = buildGitGraph(entry.commits, entry.branches, filter, now, entry.tags ?? []);
-  const rows = allRows.slice(0, GIT_VISIBLE_ROWS);
-  const commits = rows.map((row) => row.commit);
-  const topSha = rows[0]?.commit.sha ?? ANCHOR_TOP;
-  const builder: IslandBuilder = {
-    entry,
-    kinds,
-    child: { parentId: frameId, extent: 'parent', draggable: false },
-    nodes: [],
-    edges: [],
-  };
-  const ticketByIssue = new Map(
-    entry.tickets.flatMap((ticket) =>
-      ticket.githubIssueNumber ? [[ticket.githubIssueNumber, ticket] as const] : [],
-    ),
-  );
-  const indexOf = new Map(rows.map((row, index) => [row.commit.sha, index]));
-  const placed = workOf(entry, kinds)
-    .map((item, order) => {
-      const anchor = anchorOf(item.refs, commits, entry.tags ?? []);
-      const sha = anchor === ANCHOR_TOP ? topSha : anchor;
-
-      return { item, sha, index: indexOf.get(sha) ?? 0, order };
-    })
-    .sort((a, b) => a.index - b.index || a.order - b.order);
-
-  let nextY = GIT_TOP;
-  for (const { item, sha, index } of placed) {
-    const y = Math.max(rowCenterOf(index) - SIZE.item.height / 2, nextY);
-    itemNode(builder, item.nodeId, COLUMNS.item, y, item.data);
-    builder.edges.push({
-      ...edgeOf(gitNode, item.nodeId, item.data.isPending),
-      sourceHandle: `row:${sha}`,
-    });
-    nextY = y + addChain(builder, item, y, ticketByIssue) * ROW;
+function issueKeyMapOf(entry: ProjectMapEntry): Map<number, string> {
+  const map = new Map<number, string>();
+  for (const event of entry.events) {
+    if (event.type !== 'issue') continue;
+    const number = eventNumberOf(event);
+    if (number !== null) map.set(number, `p:${entry.project.id}:event:${event.id}`);
   }
-  builder.edges.push(...prIssueEdges(entry, kinds));
 
-  const gitHeight = gitHeightOf(rows.length);
-  const height = Math.max(GIT_TOP + gitHeight, nextY - GAP) + PAD;
-  const anchors = [...new Set(placed.map((entryItem) => entryItem.sha))];
+  return map;
+}
+
+function connectPullRequestsToIssues(
+  entry: ProjectMapEntry,
+  byKey: ReadonlyMap<string, ProjectMapWorkItem>,
+  issueKeyByNumber: ReadonlyMap<number, string>,
+): void {
+  const prs = entry.events.filter((event) => event.type === 'pr');
+  for (const pr of prs) {
+    const prNumber = eventNumberOf(pr);
+    const prKey = `p:${entry.project.id}:event:${pr.id}`;
+    const refs = issueRefsOf(pr.title).filter((ref) => ref !== prNumber);
+    refs.forEach((ref) => {
+      const issueKey = issueKeyByNumber.get(ref);
+      if (issueKey) connectPair(byKey, prKey, issueKey);
+    });
+  }
+}
+
+/** Liga itens relacionados dentro do projeto (chamado ↔ tarefa, issue ↔ chamado, PR ↔ issue). */
+function wireRelationships(entry: ProjectMapEntry, items: readonly ProjectMapWorkItem[]): void {
+  const byKey = new Map(items.map((item) => [item.key, item]));
+  const issueKeyByNumber = issueKeyMapOf(entry);
+
+  for (const ticket of entry.tickets) {
+    const issueKey = ticket.githubIssueNumber ? issueKeyByNumber.get(ticket.githubIssueNumber) : undefined;
+    if (issueKey) connectPair(byKey, `p:${entry.project.id}:ticket:${ticket.id}`, issueKey);
+  }
+
+  for (const task of entry.tasks) {
+    if (!task.ticketId) continue;
+    connectPair(
+      byKey,
+      `p:${entry.project.id}:task:${task.id}`,
+      `p:${entry.project.id}:ticket:${task.ticketId}`,
+    );
+  }
+
+  connectPullRequestsToIssues(entry, byKey, issueKeyByNumber);
+}
+
+function buildEntryItems(
+  entry: ProjectMapEntry,
+  isCentral: boolean,
+  todayIso: string,
+): ProjectMapWorkItem[] {
+  const items: ProjectMapWorkItem[] = [
+    ...(entry.deliverables ?? []).map((item) => buildDeliverableItem(entry, item, todayIso)),
+    ...entry.tasks.map((task) => buildTaskItem(entry, task, isCentral, todayIso)),
+    ...entry.tickets.map((ticket) => buildTicketItem(entry, ticket, isCentral)),
+    ...entry.events.map((event) => buildEventItem(entry, event)),
+    ...(entry.schedule ?? []).map((item) => buildScheduleItem(entry, item, todayIso)),
+  ];
+  wireRelationships(entry, items);
+
+  return items;
+}
+
+function matchesStatusFilter(
+  item: ProjectMapWorkItem,
+  status: ProjectMapStatusFilter,
+  urgentOnly: boolean,
+): boolean {
+  if (urgentOnly && !isUrgentItem(item)) return false;
+  if (status === 'all') return true;
+  if (status === 'overdue') return item.deadlineState === 'overdue';
+
+  return item.status === status;
+}
+
+export function isUrgentItem(item: ProjectMapWorkItem): boolean {
+  if (item.status === 'done') return false;
+
+  return (
+    item.deadlineState === 'overdue' ||
+    item.deadlineState === 'today' ||
+    item.deadlineState === 'soon' ||
+    item.status === 'blocked'
+  );
+}
+
+function compareDates(a: string | null, b: string | null): number {
+  if (a && b) return a.localeCompare(b);
+  if (a) return -1;
+  if (b) return 1;
+
+  return 0;
+}
+
+function compareItems(a: ProjectMapWorkItem, b: ProjectMapWorkItem): number {
+  const overdueDiff = Number(b.deadlineState === 'overdue') - Number(a.deadlineState === 'overdue');
+  if (overdueDiff !== 0) return overdueDiff;
+
+  const statusDiff = STATUS_SORT_RANK[a.status] - STATUS_SORT_RANK[b.status];
+  if (statusDiff !== 0) return statusDiff;
+
+  const dueDiff = compareDates(a.dueDate, b.dueDate);
+  if (dueDiff !== 0) return dueDiff;
+
+  return (
+    (b.eventDate ?? '').localeCompare(a.eventDate ?? '') ||
+    a.title.localeCompare(b.title, 'pt-BR')
+  );
+}
+
+export function bucketOfItem(item: ProjectMapWorkItem): ProjectMapDeadlineBucketKey {
+  if (item.status === 'done') return 'done';
+  if (item.deadlineState === 'overdue') return 'overdue';
+  if (item.deadlineState === 'today' || item.deadlineState === 'soon') return 'this_week';
+  if (item.deadlineState === 'upcoming') return 'upcoming';
+
+  return 'no_deadline';
+}
+
+function emptyBuckets(): Record<ProjectMapDeadlineBucketKey, ProjectMapWorkItem[]> {
+  return { overdue: [], this_week: [], upcoming: [], no_deadline: [], done: [] };
+}
+
+function clusterOf(
+  entry: ProjectMapEntry,
+  allKindItems: readonly ProjectMapWorkItem[],
+  visibleItems: readonly ProjectMapWorkItem[],
+  todayIso: string,
+): ProjectMapCluster {
+  const done = allKindItems.filter((item) => item.status === 'done').length;
+  const total = allKindItems.length;
+  const targetDate = entry.project.targetDate ?? null;
+  const deadlineState = projectDeadlineStateOf(targetDate, total > 0 && done === total, todayIso);
 
   return {
-    nodes: [
-      {
-        id: frameId,
-        type: 'island',
-        position: { x: 0, y: 0 },
-        width: ISLAND_WIDTH,
-        height,
-        data: { title: entry.project.name },
-        selectable: false,
-      },
-      {
-        ...builder.child,
-        id: `${id}/project`,
-        type: 'project',
-        position: { x: PAD, y: PAD },
-        ...SIZE.project,
-        data: {
-          name: entry.project.name,
-          repository: entry.project.repositoryUrl,
-          hidden: entry.hiddenEvents,
-        },
-      },
-      {
-        ...builder.child,
-        id: gitNode,
-        type: 'git',
-        position: { x: PAD, y: GIT_TOP },
-        width: GIT_BOX.width,
-        height: gitHeight,
-        data: { rows, total: allRows.length, anchors },
-      },
-      ...builder.nodes,
-    ],
-    edges: builder.edges,
-    height,
+    project: entry.project,
+    tone: projectColorTone(entry.project.color),
+    done,
+    total,
+    percentage: total > 0 ? Math.round((done / total) * 100) : 0,
+    activeCount: allKindItems.filter((item) => item.status === 'active').length,
+    reviewCount: allKindItems.filter((item) => item.status === 'review').length,
+    blockedCount: allKindItems.filter((item) => item.status === 'blocked').length,
+    overdueCount: allKindItems.filter((item) => item.deadlineState === 'overdue').length,
+    deadlineState,
+    deadlineLabel: formatDeadlineLabel(targetDate, deadlineState, todayIso),
+    deadlineTone: deadlineToneOf(deadlineState),
+    items: [...visibleItems],
+    allItemsCount: total,
+    hiddenEvents: entry.hiddenEvents,
   };
 }
 
-/** O PR que cita uma issue no título ("#12") liga nela. */
-function prIssueEdges(entry: ProjectMapEntry, kinds: readonly ProjectMapKind[]): Edge[] {
-  if (!kinds.includes('prs') || !kinds.includes('issues')) return [];
-  const issueNodeByNumber = new Map(
-    entry.events
-      .filter((event) => event.type === 'issue')
-      .flatMap((issue) => {
-        const number = numberOf(issue);
-
-        return number !== null ? [[number, `${entry.project.id}/event:${issue.id}`] as const] : [];
-      }),
-  );
-
-  return entry.events
-    .filter((event) => event.type === 'pr')
-    .flatMap((pr) =>
-      issueRefsOf(pr.title)
-        .filter((ref) => ref !== numberOf(pr) && issueNodeByNumber.has(ref))
-        .map((ref) =>
-          edgeOf(
-            `${entry.project.id}/event:${pr.id}`,
-            issueNodeByNumber.get(ref)!,
-            pr.status === 'open',
-          ),
-        ),
-    );
-}
-
-/** As ilhas, duas lado a lado; a que a pessoa arrastou volta onde ela deixou. */
-export function buildProjectMap(
+/** Constrói a projeção completa para Clusters e Timeline Fluxo num único passe linear. */
+export function buildProjectMapView(
   entries: readonly ProjectMapEntry[],
-  kinds: readonly ProjectMapKind[],
-  positions: ProjectMapPositions = {},
-  filter: GitGraphFilter = {},
-  now: Date = new Date(),
-): ProjectMapGraph {
-  const heights = Array.from({ length: ISLAND_COLUMNS }, () => 0);
-  const graph: ProjectMapGraph = { nodes: [], edges: [] };
+  filters: ProjectMapViewFilters,
+): ProjectMapView {
+  const todayIso = filters.todayIso ?? localTodayIso();
+  const allowedKinds = new Set(filters.kinds);
+  const urgentOnly = Boolean(filters.urgentOnly);
+  const isCentral = Boolean(filters.isCentral);
+
+  const clusters: ProjectMapCluster[] = [];
+  const itemsByProjectAndBucket: Record<
+    number,
+    Record<ProjectMapDeadlineBucketKey, ProjectMapWorkItem[]>
+  > = {};
+  const globalBuckets = emptyBuckets();
+  const summary: ProjectMapSummary = {
+    visible: 0,
+    total: 0,
+    active: 0,
+    review: 0,
+    blocked: 0,
+    overdue: 0,
+    done: 0,
+  };
+
   for (const entry of entries) {
-    const island = islandOf(entry, kinds, filter, now);
-    const column = heights.indexOf(Math.min(...heights));
-    const frame = graph.nodes.length;
-    graph.nodes.push(...island.nodes);
-    graph.edges.push(...island.edges);
-    graph.nodes[frame]!.position = positions[String(entry.project.id)] ?? {
-      x: column * (ISLAND_WIDTH + ISLAND_GAP),
-      y: heights[column]!,
-    };
-    heights[column] = heights[column]! + island.height + ISLAND_GAP;
+    const kindItems = buildEntryItems(entry, isCentral, todayIso).filter((item) =>
+      allowedKinds.has(item.filterKind),
+    );
+    const visibleItems = kindItems
+      .filter((item) => matchesStatusFilter(item, filters.status, urgentOnly))
+      .sort(compareItems);
+
+    const projectBuckets = emptyBuckets();
+    for (const item of visibleItems) {
+      const bucket = bucketOfItem(item);
+      projectBuckets[bucket].push(item);
+      globalBuckets[bucket].push(item);
+    }
+
+    summary.total += kindItems.length;
+    summary.visible += visibleItems.length;
+    summary.active += kindItems.filter((item) => item.status === 'active').length;
+    summary.review += kindItems.filter((item) => item.status === 'review').length;
+    summary.blocked += kindItems.filter((item) => item.status === 'blocked').length;
+    summary.overdue += kindItems.filter((item) => item.deadlineState === 'overdue').length;
+    summary.done += kindItems.filter((item) => item.status === 'done').length;
+
+    itemsByProjectAndBucket[entry.project.id] = projectBuckets;
+    clusters.push(clusterOf(entry, kindItems, visibleItems, todayIso));
   }
 
-  return graph;
+  for (const key of BUCKET_ORDER) globalBuckets[key].sort(compareItems);
+
+  const deadlineGroups: ProjectMapDeadlineGroup[] = BUCKET_ORDER.map((key) => ({
+    key,
+    ...BUCKET_META[key],
+    items: globalBuckets[key],
+  }));
+
+  const timelineColumns: ProjectMapTimelineColumn[] = BUCKET_ORDER.map((key) => ({
+    key,
+    ...BUCKET_META[key],
+    count: globalBuckets[key].length,
+  }));
+
+  return { clusters, deadlineGroups, timelineColumns, itemsByProjectAndBucket, summary };
 }
 
-export const PROJECT_MAP_ITEM_LABELS: Record<ProjectMapItemKind, string> = {
-  ...TIMELINE_EVENT_TYPE_LABELS,
-  ticket: 'Chamado',
-  task: 'Tarefa',
+/** Monta a URL completa com os filtros do mapa para compartilhar em 1 clique com o gestor. */
+export function buildProjectMapShareUrl(originAndPath: string, state: ProjectMapShareState): string {
+  const params = new URLSearchParams();
+  params.set('view', 'map');
+  params.set('mapMode', state.mapMode);
+  if (state.statusFilter !== 'all') params.set('status', state.statusFilter);
+  if (state.groupBy !== 'project') params.set('group', state.groupBy);
+  if (state.projectIds.length > 0) params.set('projects', state.projectIds.join(','));
+  if (state.personId) params.set('person', state.personId);
+  if (state.from) params.set('from', state.from);
+  if (state.to) params.set('to', state.to);
+  if (state.search?.trim()) params.set('q', state.search.trim());
+
+  return `${originAndPath}?${params.toString()}`;
+}
+
+const SHARE_PARAM_KEYS = [
+  'view',
+  'mapMode',
+  'status',
+  'group',
+  'projects',
+  'person',
+  'from',
+  'to',
+  'q',
+] as const;
+
+function pickValidEnum<T extends string>(list: readonly T[], value: string | null): T | undefined {
+  return value && list.includes(value as T) ? (value as T) : undefined;
+}
+
+function parseProjectIdParam(raw: string | null): string[] | undefined {
+  if (raw === null) return undefined;
+
+  return raw
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => /^\d+$/.test(value));
+}
+
+function parseIsoDayParam(raw: string | null): string | undefined {
+  return raw && ISO_DAY_RE.test(raw) ? raw : undefined;
+}
+
+export type ParsedProjectMapShare = {
+  hasShareParams: boolean;
+  view?: 'map';
+  mapMode?: ProjectMapMode;
+  statusFilter?: ProjectMapStatusFilter;
+  groupBy?: ProjectMapGroupBy;
+  projectIds?: string[];
+  personId?: string;
+  from?: string | null;
+  to?: string | null;
+  search?: string;
 };
+
+function assignIfDefined<T extends object, K extends keyof T>(
+  target: T,
+  key: K,
+  value: T[K] | undefined,
+): void {
+  if (value !== undefined) target[key] = value;
+}
+
+/** Lê os parâmetros da URL compartilhada (se presentes) sem quebrar quando vierem inválidos. */
+export function parseProjectMapShareParams(searchParams: URLSearchParams): ParsedProjectMapShare {
+  const hasAny = SHARE_PARAM_KEYS.some((key) =>
+    key === 'view' ? searchParams.get('view') === 'map' : searchParams.has(key),
+  );
+  if (!hasAny) return { hasShareParams: false };
+
+  const out: ParsedProjectMapShare = { hasShareParams: true };
+  assignIfDefined(out, 'view', searchParams.get('view') === 'map' ? 'map' : undefined);
+  assignIfDefined(out, 'mapMode', pickValidEnum(PROJECT_MAP_MODES, searchParams.get('mapMode')));
+  assignIfDefined(
+    out,
+    'statusFilter',
+    pickValidEnum(PROJECT_MAP_STATUS_FILTERS, searchParams.get('status')),
+  );
+  assignIfDefined(out, 'groupBy', pickValidEnum(PROJECT_MAP_GROUP_BY, searchParams.get('group')));
+  assignIfDefined(out, 'projectIds', parseProjectIdParam(searchParams.get('projects')));
+  assignIfDefined(out, 'personId', searchParams.get('person')?.trim());
+  assignIfDefined(out, 'from', parseIsoDayParam(searchParams.get('from')));
+  assignIfDefined(out, 'to', parseIsoDayParam(searchParams.get('to')));
+  assignIfDefined(out, 'search', searchParams.get('q') ?? undefined);
+
+  return out;
+}

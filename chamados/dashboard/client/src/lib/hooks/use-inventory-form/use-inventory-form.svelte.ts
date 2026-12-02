@@ -1,7 +1,7 @@
 import { createForm } from '@tanstack/svelte-form';
 import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 import { refuseInventoryPhoto } from '@template/shared/domain/inventory-photo.util';
-import { departmentNames, LOCAL_DEPARTMENTS } from '@template/shared/domain/department.util';
+import { departmentNames } from '@template/shared/domain/department.util';
 import {
   type InventoryItem,
   type InventoryItemFormValues,
@@ -146,9 +146,8 @@ export function useInventoryFormModel({
           const catalog = departmentsQuery.current.data;
           const isValidCatalog =
             catalog && Array.isArray(catalog.rh) && Array.isArray(catalog.local);
-          const base = isValidCatalog ? departmentNames(catalog) : [...LOCAL_DEPARTMENTS];
-          const current = values.current.department?.trim();
-          if (current && !base.includes(current)) return [current, ...base];
+          /* Só os do RH: sem a lista, nada a oferecer — nunca os fixos antigos. */
+          const base = isValidCatalog ? departmentNames(catalog) : [];
           return base;
         })(),
         names: Array.isArray(namesQuery.current.data) ? namesQuery.current.data : [],

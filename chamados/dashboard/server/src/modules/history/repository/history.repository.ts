@@ -12,9 +12,14 @@ import { and, count, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from
 import { runQuery } from '../../../lib/db/db-error.util';
 import { DB } from '../../../lib/db/db.token';
 import { type Database } from '../../../lib/db/db.type';
-import { history, type HistoryInsert, type HistoryRow } from '../../../lib/db/schema/history.schema';
+import {
+  history,
+  type HistoryInsert,
+  type HistoryRow,
+} from '../../../lib/db/schema/history.schema';
 import { taskStages, tasks } from '../../../lib/db/schema/tasks.schema';
 import { tickets } from '../../../lib/db/schema/tickets.schema';
+import { computers } from '../../../lib/db/schema/computers.schema';
 import { ticketInArea } from '../../../lib/db/ticket-area.util';
 
 /**
@@ -24,6 +29,19 @@ import { ticketInArea } from '../../../lib/db/ticket-area.util';
 @Injectable()
 export class HistoryRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
+
+  /** Resolve em uma consulta os nomes das máquinas citadas na página já autorizada. */
+  async computerNames(ids: number[]): Promise<Map<number, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await runQuery(
+      this.db
+        .select({ id: computers.id, name: computers.name, displayName: computers.displayName })
+        .from(computers)
+        .where(inArray(computers.id, ids)),
+      'ler os nomes do histórico',
+    );
+    return new Map(rows.map((row) => [row.id, row.displayName || row.name]));
+  }
 
   /** O repository não tem regra: grava a linha que recebeu. */
   async insert(values: HistoryInsert): Promise<void> {
@@ -103,7 +121,10 @@ export function kindPattern(kind: HistoryKind): { pattern: string; isNegated: bo
     return { pattern: `^(${HISTORY_KIND_PREFIXES[kind].join('|')})`, isNegated: false };
   }
 
-  return { pattern: `^(${Object.values(HISTORY_KIND_PREFIXES).flat().join('|')})`, isNegated: true };
+  return {
+    pattern: `^(${Object.values(HISTORY_KIND_PREFIXES).flat().join('|')})`,
+    isNegated: true,
+  };
 }
 
 function kindCondition(kind: HistoryKind): SQL {

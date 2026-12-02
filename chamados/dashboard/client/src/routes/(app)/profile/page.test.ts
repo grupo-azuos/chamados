@@ -17,6 +17,8 @@ vi.mock('$lib/api/http-client', async (importOriginal) => {
   };
 });
 
+const EMPTY_NOTIFICATION_PAGE = { items: [], total: 0, page: 1, pageSize: 5 };
+
 describe('a rota profile', () => {
   // feliz
   it('mounts the screen and titles the tab', async () => {
@@ -58,6 +60,8 @@ describe('the profile route of someone who administers everything', () => {
     vi.mocked(apiRequest).mockImplementation(async (path: string) => {
       if (path === '/integrations/whatsapp/status') return connection;
       if (path === '/integrations/whatsapp/templates') return [];
+      /* O histórico de notificações do perfil pede uma página, não uma lista. */
+      if (path === '/notifications') return EMPTY_NOTIFICATION_PAGE;
       return [];
     });
     visiting({});
@@ -94,6 +98,8 @@ describe('the profile route of someone who administers one module only', () => {
     vi.mocked(apiRequest).mockImplementation(async (path: string) => {
       if (path === '/integrations/whatsapp/status')
         return { ...connection, state: 'connected', phone: '5562988887777' };
+      /* O histórico de notificações do perfil pede uma página, não uma lista. */
+      if (path === '/notifications') return EMPTY_NOTIFICATION_PAGE;
       return [];
     });
     const admin = { ...ADMIN, role: 'admin' as const };
@@ -122,5 +128,42 @@ describe('the profile route without a session', () => {
 
     expect(container).toBeTruthy();
     await vi.waitFor(() => expect(document.title).toContain('Meu perfil'), { timeout: 4_000 });
+  });
+});
+
+describe('the profile route and what the system notifies', () => {
+  // feliz
+  it('gives the administrator the "O que notificar" section, with the subjects of the catalog', async () => {
+    vi.mocked(apiRequest).mockImplementation(async (path: string) => {
+      if (path === '/notifications/settings')
+        return { items: [{ topic: 'ticket.opened', isEnabled: true, severity: 'important' }] };
+      if (path === '/integrations/whatsapp/status') return connection;
+      /* O histórico de notificações do perfil pede uma página, não uma lista. */
+      if (path === '/notifications') return EMPTY_NOTIFICATION_PAGE;
+      return [];
+    });
+    const admin = { ...ADMIN, role: 'admin' as const };
+    visiting({}, admin as never);
+    renderPage(Page as never, { data: { user: admin } });
+
+    expect(await screen.findByRole('link', { name: 'O que notificar' })).toBeInTheDocument();
+    expect(await screen.findByRole('checkbox', { name: /Chamado aberto/ })).toBeChecked();
+  });
+
+  // triste
+  it('shows no such section to a manager, and does not even ask the server', async () => {
+    vi.mocked(apiRequest).mockClear();
+    vi.mocked(apiRequest).mockImplementation(async (path: string) =>
+      path === '/integrations/whatsapp/status' ? connection : [],
+    );
+    const manager = { ...ADMIN, role: 'manager' as const };
+    visiting({}, manager as never);
+    renderPage(Page as never, { data: { user: manager } });
+
+    expect(await screen.findByRole('link', { name: 'WhatsApp' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'O que notificar' })).not.toBeInTheDocument();
+    expect(
+      vi.mocked(apiRequest).mock.calls.some(([path]) => path === '/notifications/settings'),
+    ).toBe(false);
   });
 });

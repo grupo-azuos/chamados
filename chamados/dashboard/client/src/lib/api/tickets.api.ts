@@ -275,6 +275,15 @@ export const ticketsApi = {
   /** Todas as pessoas com a foto: o diretório de onde o rosto de qualquer tela tira a foto. */
   peopleDirectory: () => apiRequest<TicketPerson[]>('/tickets/people-directory'),
 
+  /**
+   * Quem tem acesso a um módulo (com `area`) ou a algum (sem ela), com a foto — o "Responsável" e
+   * os "Participantes" da tarefa e o filtro de responsável. Não é o diretório inteiro.
+   */
+  teamOptions: (area?: TicketArea) =>
+    apiRequest<TicketAssigneeOption[]>(
+      area ? `/tickets/team-options?area=${encodeURIComponent(area)}` : '/tickets/team-options',
+    ),
+
   /** A equipe do sistema: gestores e administradores com módulo — o "Quem fez" da manutenção. */
   staffOptions: () => apiRequest<TicketAssigneeOption[]>('/tickets/staff-options'),
 

@@ -1,81 +1,120 @@
 <!--
   @component
-  O DESCARTE DA MANUTENÇÃO: o que saiu de uso, quando, quanto e por quê.
+  O DESCARTE DA MANUTENÇÃO: o que saiu de uso, quando, quanto e por quê — na TELA DE DADOS do grupo
+  (`AzuosDataView`, skill `ui-standards`).
 
   É um REGISTRO, não um cadastro: descarte não se edita nem se apaga, porque é a prova de para onde
-  foi o que não está mais na prateleira. Por isso a tela só tem um botão — "Registrar descarte".
-  Tem o filtro por motivo, o resumo (descartes e unidades, que são números diferentes) e um cartão
-  por descarte: o produto, a quantidade, o motivo, a observação, a data, quem registrou e quanto
-  ficou no depósito. Lista cortada avisa que os mais antigos continuam guardados.
+  foi o que não está mais na prateleira. Por isso a tela só tem um botão — "Registrar descarte" — e
+  o card e a linha não abrem nada.
 
-  Função pura de props: não busca nada e não navega. Por isso abre no Storybook carregando, vazia,
-  filtrada sem resultado e em erro.
+  - Cards principais: No mês, Zeraram o depósito, Quebrados e Vencidos.
+  - Outros indicadores: Sumiram e Com observação.
+  - Barra: a busca avançada, o MOTIVO em destaque e o "Filtros" com o produto, quem registrou (com
+    a foto) e quando. Logo abaixo, o resumo: descartes e unidades, que são números diferentes.
+  - Lista: cards (padrão, paginados) ou a tabela (rola). Lista cortada avisa que os mais antigos
+    continuam guardados.
 
-  - `data`: `disposals`, `total`, `units` e `filter` (o motivo).
-  - `state`: `isLoading`, `isRefetching`, `isEmpty`, `isFilteredOut`, `isTruncated` e `error`.
-  - `actions`: `onReasonChange`, `onClearFilters`, `onRetry` e `onRegister`.
+  Função pura de props: não busca nada e não navega.
 -->
 <script lang="ts" module>
   import { inventoryUnitShortLabel } from '@template/shared/domain/inventory-catalog.util';
-  import {
-    disposalReasonLabel,
-    disposalReasonOptions,
-    type DisposalReason,
-  } from '@template/shared/domain/inventory-stock.util';
+  import { disposalReasonLabel, disposalReasonOptions } from '@template/shared/domain/inventory-stock.util';
   import { type InventoryMovement } from '@template/shared/schemas/inventory-movement.schema';
 
-  /**
-   * O DESCARTE DA MANUTENÇÃO: o que saiu de uso, quando, quanto e por quê.
-   *
-   * É um REGISTRO, não um cadastro: descarte não se edita nem se apaga, porque é a prova de
-   * para onde foi o que não está mais na prateleira. Por isso a tela só tem um botão — o de
-   * registrar outro.
-   *
-   * Função pura de props: não busca nada e não navega. Por isso abre no Storybook carregando,
-   * vazia, filtrada sem resultado e em erro.
-   */
+  import { type FilterPanelField } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
+  import { type DataViewActions, type DataViewListState } from '$lib/hooks/use-data-view/use-data-view.svelte';
+  import { type InventoryDisposalListView } from '$lib/hooks/use-inventory-disposal-list/use-inventory-disposal-list.svelte';
+  import { DATA_VIEW_PERIOD_OPTIONS } from '$lib/utils/data-view-filter.util';
+
   export type AzuosInventoryDisposalListViewProps = {
     data: {
       disposals: InventoryMovement[];
-      total: number;
+      visibleDisposals: InventoryMovement[];
       units: number;
-      filter: { reason: DisposalReason | '' };
+      items: string[];
+      authors: { id: string; name: string; photo: null }[];
+      view: InventoryDisposalListView;
     };
-    state: {
-      isLoading: boolean;
-      isRefetching?: boolean;
-      isEmpty: boolean;
-      isFilteredOut: boolean;
-      isTruncated: boolean;
-      error: string | null;
-    };
-    actions: {
-      onReasonChange: (reason: DisposalReason | '') => void;
-      onClearFilters: () => void;
-      onRetry: () => void;
-      onRegister: () => void;
-    };
+    state: DataViewListState & { error: string | null };
+    actions: DataViewActions & { onRetry: () => void; onRegister: () => void };
   };
 
-  const REASON_FILTER_OPTIONS = disposalReasonOptions();
+  /** O motivo, à vista ao lado da busca. */
+  export function disposalReasonField(value: string): FilterPanelField {
+    return {
+      key: 'reason',
+      label: 'Motivo',
+      control: 'select',
+      ariaLabel: 'Filtrar por motivo',
+      allLabel: 'Todos os motivos',
+      value,
+      options: disposalReasonOptions(),
+    };
+  }
+
+  /** O painel "Todos os filtros": o produto, quem registrou (com a foto) e quando. */
+  export function inventoryDisposalPanelFields(
+    values: Record<string, string>,
+    items: string[],
+    authors: { id: string; name: string; photo: null }[],
+  ): FilterPanelField[] {
+    return [
+      {
+        key: 'item',
+        label: 'Produto',
+        control: 'select',
+        ariaLabel: 'Filtrar por produto',
+        allLabel: 'Todos os produtos',
+        value: values.item ?? '',
+        options: items.map((item) => ({ value: item, label: item })),
+        searchPlaceholder: 'Buscar produto…',
+      },
+      {
+        key: 'author',
+        label: 'Quem registrou',
+        control: 'person',
+        ariaLabel: 'Filtrar por quem registrou',
+        allLabel: 'Qualquer pessoa',
+        value: values.author ?? '',
+        options: [],
+        people: authors,
+      },
+      {
+        key: 'createdIn',
+        label: 'Quando',
+        control: 'select',
+        ariaLabel: 'Filtrar por data do descarte',
+        allLabel: 'Qualquer data',
+        value: values.createdIn ?? '',
+        options: DATA_VIEW_PERIOD_OPTIONS,
+      },
+    ];
+  }
+
+  /** "3 descartes · 7 unidades": linhas e unidades são números diferentes, e os dois importam. */
+  export function disposalSummaryOf(count: number, units: number): string {
+    return `${count} ${count === 1 ? 'descarte' : 'descartes'} · ${units} ${units === 1 ? 'unidade' : 'unidades'}`;
+  }
+
+  function reasonOf(disposal: InventoryMovement): string {
+    return disposal.reason ? disposalReasonLabel(disposal.reason) : 'Descarte';
+  }
 </script>
 
 <script lang="ts">
+  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+  import CalendarX from '@lucide/svelte/icons/calendar-x';
+  import MessageSquareText from '@lucide/svelte/icons/message-square-text';
+  import PackageX from '@lucide/svelte/icons/package-x';
   import Plus from '@lucide/svelte/icons/plus';
   import SearchX from '@lucide/svelte/icons/search-x';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Wrench from '@lucide/svelte/icons/wrench';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
-  import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
-  import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
-  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
-  import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
-  import CollapsibleFilters from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
-  import ListToolbar from '$lib/components/azuos-list-toolbar/azuos-list-toolbar.svelte';
+  import DataView from '$lib/components/azuos-data-view/azuos-data-view.svelte';
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
-  import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import {
     Table,
@@ -86,249 +125,175 @@
     TableRow,
     TableText,
   } from '$lib/components/azuos-table/azuos-table';
-  import { useCardPage } from '$lib/hooks/use-card-page/use-card-page.svelte';
-  import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
-  import { cn } from '$lib/utils/cn';
+  import { personDisplayNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
   import { formatDate } from '$lib/utils/format-date';
 
   let { data, state: listState, actions }: AzuosInventoryDisposalListViewProps = $props();
-  /* A grade de cards pagina no navegador: a lista chega inteira (até o teto da consulta). A
-     tabela rola inteira (padrão do grupo). */
-  const cardPage = useCardPage(() => data.disposals);
-  const tableView = useTableViewModel();
 
-  /* "3 descartes · 7 unidades": linhas e unidades são números diferentes, e os dois importam. */
-  const summary = $derived(
-    `${data.total} ${data.total === 1 ? 'descarte' : 'descartes'} · ${data.units} ${
-      data.units === 1 ? 'unidade' : 'unidades'
-    }`,
-  );
-
-  function reasonOf(disposal: InventoryMovement): string {
-    return disposal.reason ? disposalReasonLabel(disposal.reason) : 'Descarte';
+  function creatorNameOf(raw: string): string {
+    return personDisplayNameOf({ email: raw.includes('@') ? raw : null, name: raw });
   }
+
+  const view = $derived(data.view);
+
+  const summaryCards = $derived([
+    { key: 'month', label: 'No mês', value: view.cardCounts.month ?? 0, icon: CalendarClock, tone: 'brand' as const },
+    { key: 'emptied', label: 'Zeraram o depósito', value: view.cardCounts.emptied ?? 0, icon: PackageX, tone: 'danger' as const },
+    { key: 'broken', label: 'Quebrados', value: view.cardCounts.broken ?? 0, icon: Wrench, tone: 'copper' as const },
+    { key: 'expired', label: 'Vencidos', value: view.cardCounts.expired ?? 0, icon: CalendarX, tone: 'warning' as const },
+  ]);
+
+  const indicators = $derived([
+    { key: 'lost', label: 'Sumiram', count: view.indicatorCounts.lost ?? 0, tone: 'plum' as const, icon: SearchX },
+    { key: 'with-note', label: 'Com observação', count: view.indicatorCounts['with-note'] ?? 0, tone: 'steel' as const, icon: MessageSquareText },
+  ]);
 </script>
 
-<div class="flex w-full flex-col gap-6">
-  <PageHeader
-    data={{
-      title: 'Descarte',
-      description: 'O que saiu de uso, e por quê: quebrou, venceu, sumiu ou não serve mais.',
-    }}
-  >
-    <ActionButton
-      data={{ label: 'Registrar descarte' }}
-      ui={{ icon: Plus }}
-      actions={{ onClick: actions.onRegister }}
-    />
-  </PageHeader>
+<DataView
+  data={{
+    title: 'Descarte',
+    description: 'O que saiu de uso, e por quê: quebrou, venceu, sumiu ou não serve mais.',
+    noun: ['descarte', 'descartes'],
+    cards: summaryCards,
+    selectedCardKey: view.cardKey,
+    indicators,
+    selectedIndicatorKeys: view.indicatorKeys,
+    search: { value: view.search, placeholder: 'Produto, motivo, observação ou quem registrou' },
+    featured: disposalReasonField(view.featuredValue),
+    panelFields: inventoryDisposalPanelFields(view.panelValues, data.items, data.authors),
+    panelActiveCount: view.panelActiveCount,
+    paging: view.paging,
+    empty: {
+      title: 'Nenhum descarte registrado',
+      description: 'Quando algo quebrar, vencer ou sumir, registre aqui para o depósito fechar.',
+    },
+  }}
+  ui={{ emptyIcon: Trash2 }}
+  state={{
+    isLoading: listState.isLoading,
+    isRefetching: listState.isRefetching,
+    error: listState.error,
+    isEmpty: listState.isEmpty,
+    isFilteredOut: listState.isFilteredOut,
+    hasFilter: listState.hasFilter,
+  }}
+  {actions}
+>
+  {#snippet headerActions()}
+    <ActionButton data={{ label: 'Registrar descarte' }} ui={{ icon: Plus }} actions={{ onClick: actions.onRegister }} />
+  {/snippet}
 
-  <!-- O cartão de filtros do grupo (o de Empresas do paralegal): os filtros à vista.
-       "Limpar filtros" só aparece quando há o que limpar; quando o filtro escondeu tudo,
-       quem o oferece é o aviso de lista vazia — dois botões iguais só confundem. -->
-  <div class="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-x-4">
-    <CollapsibleFilters
-      data={{ label: 'Filtros dos descartes', activeCount: 0 }}
-      state={{ hasFilter: data.filter.reason !== '' && !listState.isFilteredOut }}
-      actions={{ onClear: actions.onClearFilters }}
-    >
-      {#snippet primary()}
-        <FilterField ui={{ className: 'sm:w-full' }} data={{ label: 'Motivo' }}>
-          <OptionPicker
-            data={{ value: data.filter.reason, options: REASON_FILTER_OPTIONS }}
-            ui={{ ariaLabel: 'Filtrar por motivo', allLabel: 'Todos os motivos' }}
-            actions={{
-              onChange: (value: string) => actions.onReasonChange(value as DisposalReason | ''),
-            }}
-          />
-        </FilterField>
-      {/snippet}
-    </CollapsibleFilters>
-  </div>
+  {#snippet emptyAction()}
+    <ActionButton data={{ label: 'Registrar descarte' }} ui={{ icon: Plus }} actions={{ onClick: actions.onRegister }} />
+  {/snippet}
 
-  <!-- A barra da lista: cards ou tabela à esquerda; à direita as páginas (cards) ou a contagem
-       (tabela, que rola inteira). Carregando, vazia ou com erro, não há lista para contar. -->
-  {#if !listState.isLoading && !listState.error && !listState.isEmpty}
-    <ListToolbar
-      data={{
-        scroll: { loaded: data.disposals.length, totalItems: data.total },
-        pages: { page: cardPage.page, pageSize: cardPage.pageSize, totalItems: cardPage.total },
-        noun: ['descarte', 'descartes'],
-      }}
-      actions={{ onPageChange: cardPage.actions.onPageChange }}
-    />
-  {/if}
+  {#snippet notice()}
+    {#if !listState.isLoading && !listState.error && data.disposals.length > 0}
+      <p class="text-muted-foreground text-xs">{disposalSummaryOf(data.disposals.length, data.units)}</p>
+    {/if}
+    {#if listState.isTruncated}
+      <p class="text-muted-foreground text-xs">
+        A lista mostra os descartes mais recentes. Os mais antigos continuam guardados.
+      </p>
+    {/if}
+  {/snippet}
 
-  <!-- Os estados vêm PRIMEIRO, e cada um encerra a leitura (CONTRIBUTING §2). -->
-  {#if listState.error}
-    <ErrorState
-      data={{ message: listState.error, title: 'Não consegui carregar os descartes' }}
-      state={{ isRetrying: listState.isRefetching }}
-      actions={{ onRetry: actions.onRetry }}
-    />
-  {:else if listState.isLoading}
-    <!-- O esqueleto tem a FORMA da grade: sem isso, a tela pula quando o conteúdo chega. -->
-    <div class="card-grid" aria-busy="true" aria-label="Carregando os descartes" role="status">
-      {#each Array.from({ length: 6 }, (_, index) => index) as index (index)}
-        <div class="bg-card shadow-card rounded-surface flex flex-col gap-3 p-4">
-          <Skeleton class="h-3 w-1/4" />
-          <Skeleton class="h-4 w-2/3" />
-          <Skeleton class="h-10 w-full" />
-          <Skeleton class="mt-4 h-6 w-1/2" />
-        </div>
-      {/each}
-    </div>
-  {:else if listState.isEmpty}
-    <EmptyState
-      data={{
-        title: 'Nenhum descarte registrado',
-        description: 'Quando algo quebrar, vencer ou sumir, registre aqui para o depósito fechar.',
-      }}
-      ui={{ icon: Trash2 }}
-    >
-      <ActionButton
-        data={{ label: 'Registrar descarte' }}
-        ui={{ icon: Plus }}
-        actions={{ onClick: actions.onRegister }}
-      />
-    </EmptyState>
-  {:else if listState.isFilteredOut}
-    <EmptyState
-      data={{
-        title: 'Nenhum descarte por esse motivo',
-        description: 'Tente outro motivo, ou limpe o filtro para ver todos.',
-      }}
-      ui={{ icon: SearchX }}
-    >
-      <ActionButton
-        data={{ label: 'Limpar filtros' }}
-        ui={{ variant: 'secondary' }}
-        actions={{ onClick: actions.onClearFilters }}
-      />
-    </EmptyState>
-  {:else}
-    <section class="flex flex-col gap-3" aria-label="Lista de descartes">
-      <p class="text-muted-foreground text-xs">{summary}</p>
-
-      <!-- 1. Cards: sempre no estreito (< xl), ou quando a pessoa pediu cards. O descarte é
-           história: o cartão não abre nada nem tem ação. -->
-      <div
-        class={cn('card-grid', !tableView.forceCards && 'xl:hidden')}
-        data-slot="inventory-disposal-cards"
+  {#snippet cards()}
+    {#each data.visibleDisposals as disposal (disposal.id)}
+      <!-- O descarte é história: o cartão não abre nada nem tem ação. -->
+      <ContentCard
+        data={{
+          label: disposal.itemName,
+          title: disposal.itemName,
+          meta: `Descartado em ${formatDate(disposal.createdAt)}`,
+          status: disposal.reason
+            ? { label: disposalReasonLabel(disposal.reason), tone: 'danger' }
+            : { label: 'Descarte', tone: 'neutral' },
+          metrics: [
+            {
+              key: 'quantity',
+              label: 'Descartado',
+              value: `${disposal.quantity} ${inventoryUnitShortLabel(disposal.itemUnit)}`,
+              tone: 'red',
+            },
+            {
+              key: 'balance',
+              label: 'No depósito',
+              value: String(disposal.balanceAfter),
+              tone: 'green',
+              isOn: disposal.balanceAfter > 0,
+            },
+          ],
+          /* Quem registrou, com o rosto e nome resolvido no diretório. */
+          footer: {
+            title: creatorNameOf(disposal.createdBy),
+            subtitle: 'Quem registrou',
+            person: {
+              name: creatorNameOf(disposal.createdBy),
+              email: disposal.createdBy.includes('@') ? disposal.createdBy : null,
+            },
+          },
+        }}
+        ui={{ icon: Trash2, iconTone: 'danger', slot: 'inventory-disposal-card' }}
       >
-        {#each cardPage.items as disposal (disposal.id)}
-          <ContentCard
-            data={{
-              label: disposal.itemName,
-              title: disposal.itemName,
-              meta: `Descartado em ${formatDate(disposal.createdAt)}`,
-              status: disposal.reason
-                ? { label: disposalReasonLabel(disposal.reason), tone: 'danger' }
-                : { label: 'Descarte', tone: 'neutral' },
-              metrics: [
-                {
-                  key: 'quantity',
-                  label: 'Descartado',
-                  value: `${disposal.quantity} ${inventoryUnitShortLabel(disposal.itemUnit)}`,
-                  tone: 'red',
-                },
-                {
-                  key: 'balance',
-                  label: 'No depósito',
-                  value: String(disposal.balanceAfter),
-                  tone: 'green',
-                  isOn: disposal.balanceAfter > 0,
-                },
-              ],
-              /* Quem registrou, com o rosto (o diretório acha a foto pelo nome). */
-              footer: {
-                title: disposal.createdBy,
-                subtitle: 'Quem registrou',
-                person: { name: disposal.createdBy },
-              },
-            }}
-            ui={{ icon: Trash2, iconTone: 'danger', slot: 'inventory-disposal-card' }}
-          >
-            {#snippet body()}
-              {#if disposal.note}
-                <p class="text-muted-foreground line-clamp-3 text-xs">{disposal.note}</p>
-              {/if}
-            {/snippet}
-          </ContentCard>
-        {/each}
-      </div>
-    <!-- No pé dos cards, a mesma barra de páginas: quem chegou ao último card troca de página
-         sem rolar de volta. Na tabela, que rola inteira, ela não aparece. -->
-    <ListToolbar
-      data={{
-        scroll: { loaded: data.disposals.length, totalItems: data.total },
-        pages: { page: cardPage.page, pageSize: cardPage.pageSize, totalItems: cardPage.total },
-        noun: ['descarte', 'descartes'],
-      }}
-      ui={{ position: 'bottom' }}
-      actions={{ onPageChange: cardPage.actions.onPageChange }}
-    />
+        {#snippet body()}
+          {#if disposal.note}
+            <p class="text-muted-foreground line-clamp-3 text-xs">{disposal.note}</p>
+          {/if}
+        {/snippet}
+      </ContentCard>
+    {/each}
+  {/snippet}
 
-      <!-- 2. Tabela: só quando a tela cabe (>= xl) E a pessoa não preferiu cards. Rola inteira. -->
-      <div
-        class={cn('overflow-x-auto', tableView.forceCards ? 'hidden' : 'hidden xl:block')}
-        data-slot="inventory-disposal-table"
-      >
-        <Table class="min-w-[880px]">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Produto</TableHead>
-              <TableHead>Motivo</TableHead>
-              <TableHead>Descartado</TableHead>
-              <TableHead>No depósito</TableHead>
-              <TableHead>Quando</TableHead>
-              <TableHead>Quem registrou</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {#each data.disposals as disposal (disposal.id)}
-              <TableRow class="align-top">
-                <TableCell>
-                  <!-- O nome e a nota numa linha cada, cortados com "…" no teto da coluna. -->
-                  <span class="text-foreground block font-medium">
-                    <TableText data={{ text: disposal.itemName }} ui={{ className: 'max-w-72' }} />
+  {#snippet table()}
+    <div class="min-w-0" data-slot="inventory-disposal-table">
+      <Table class="min-w-[880px]">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Produto</TableHead>
+            <TableHead>Motivo</TableHead>
+            <TableHead>Descartado</TableHead>
+            <TableHead>No depósito</TableHead>
+            <TableHead>Quando</TableHead>
+            <TableHead>Quem registrou</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {#each data.visibleDisposals as disposal (disposal.id)}
+            <TableRow class="align-top">
+              <TableCell>
+                <span class="text-foreground block font-medium">
+                  <TableText data={{ text: disposal.itemName }} ui={{ className: 'max-w-72' }} />
+                </span>
+                {#if disposal.note}
+                  <span class="text-muted-foreground block text-xs">
+                    <TableText data={{ text: disposal.note }} ui={{ className: 'max-w-72' }} />
                   </span>
-                  {#if disposal.note}
-                    <span class="text-muted-foreground block text-xs">
-                      <TableText data={{ text: disposal.note }} ui={{ className: 'max-w-72' }} />
-                    </span>
-                  {/if}
-                </TableCell>
-                <TableCell>
-                  <StatusBadge
-                    data={{ label: reasonOf(disposal) }}
-                    ui={{ tone: disposal.reason ? 'danger' : 'neutral', size: 'sm' }}
+                {/if}
+              </TableCell>
+              <TableCell>
+                <StatusBadge data={{ label: reasonOf(disposal) }} ui={{ tone: disposal.reason ? 'danger' : 'neutral', size: 'sm' }} />
+              </TableCell>
+              <TableCell class="tabular-nums">
+                {disposal.quantity} {inventoryUnitShortLabel(disposal.itemUnit)}
+              </TableCell>
+              <TableCell class="tabular-nums">{disposal.balanceAfter}</TableCell>
+              <TableCell class="text-muted-foreground text-xs whitespace-nowrap">{formatDate(disposal.createdAt)}</TableCell>
+              <TableCell>
+                {@const creatorName = creatorNameOf(disposal.createdBy)}
+                <span class="flex items-center gap-2">
+                  <PersonAvatar
+                    name={creatorName}
+                    email={disposal.createdBy.includes('@') ? disposal.createdBy : null}
+                    ui={{ size: 'sm' }}
                   />
-                </TableCell>
-                <TableCell class="tabular-nums">
-                  {disposal.quantity} {inventoryUnitShortLabel(disposal.itemUnit)}
-                </TableCell>
-                <TableCell class="tabular-nums">{disposal.balanceAfter}</TableCell>
-                <TableCell class="text-muted-foreground text-xs whitespace-nowrap">
-                  {formatDate(disposal.createdAt)}
-                </TableCell>
-                <TableCell>
-                  <span class="flex items-center gap-2">
-                    <PersonAvatar name={disposal.createdBy} ui={{ size: 'sm' }} />
-                    <TableText data={{ text: disposal.createdBy }} ui={{ className: 'max-w-36' }} />
-                  </span>
-                </TableCell>
-              </TableRow>
-            {/each}
-          </TableBody>
-        </Table>
-      </div>
-
-      {#if listState.isTruncated}
-        <p class="text-muted-foreground text-xs">
-          A lista mostra os descartes mais recentes. Os mais antigos continuam guardados.
-        </p>
-      {/if}
-    </section>
-  {/if}
-</div>
+                  <TableText data={{ text: creatorName }} ui={{ className: 'max-w-36' }} />
+                </span>
+              </TableCell>
+            </TableRow>
+          {/each}
+        </TableBody>
+      </Table>
+    </div>
+  {/snippet}
+</DataView>

@@ -23,11 +23,14 @@ import { WhatsappIntakeModule } from './modules/whatsapp-intake/whatsapp-intake.
 import { BudgetModule } from './modules/budget/budget.module';
 import { ComputersModule } from './modules/computers/computers.module';
 import { DepartmentsModule } from './modules/departments/departments.module';
+import { DisposalsModule } from './modules/disposals/disposals.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DashboardBoardsModule } from './modules/dashboard-boards/dashboard-boards.module';
 import { HistoryModule } from './modules/history/history.module';
 import { HolidaysModule } from './modules/holidays/holidays.module';
 import { HealthModule } from './modules/health/health.module';
+import { NotificationCatalogModule } from './modules/notification-catalog/notification-catalog.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { MaintenancesModule } from './modules/maintenances/maintenances.module';
 import { NetworkModule } from './modules/network/network.module';
 import { InventoryItemsModule } from './modules/inventory-items/inventory-items.module';
@@ -81,6 +84,8 @@ const CLIENT_DIST = join(__dirname, '..', '..', 'client', 'dist');
     AuthApiModule,
     /* Logo depois da identidade: o histórico precisa saber quem mudou o quê. */
     HistoryModule,
+    /* As notificações de cada pessoa: o sininho e o "O que notificar" do perfil. */
+    NotificationsModule,
     GithubIntegrationModule,
     GithubWebhooksModule,
     TasksModule,
@@ -88,9 +93,12 @@ const CLIENT_DIST = join(__dirname, '..', '..', 'client', 'dist');
     WhatsappModule,
     WhatsappIntakeModule,
     HealthModule,
+    /* A rota de MÁQUINA do admin-console: o que este sistema notifica. */
+    NotificationCatalogModule,
     DepartmentsModule,
     TicketsModule,
     ComputersModule,
+    DisposalsModule,
     MaintenancesModule,
     PartsModule,
     InventoryItemsModule,

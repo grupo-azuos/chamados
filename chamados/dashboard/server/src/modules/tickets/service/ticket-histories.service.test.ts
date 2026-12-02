@@ -16,6 +16,7 @@ import { type TicketAttachmentsService } from './ticket-attachments.service';
 import { type TicketStockItemsService } from './ticket-stock-items.service';
 import { type GithubService } from '../../software-projects/service/github.service';
 import { issueCommentOf, TicketHistoriesService } from './ticket-histories.service';
+import { type TicketNotificationsService } from './ticket-notifications.service';
 
 const ana: RequestUser = { id: '1', email: 'ana@azuos.com.br', name: 'Ana Lima', role: 'user' };
 const noRole = { ...ana, role: undefined } as unknown as RequestUser;
@@ -661,5 +662,54 @@ describe('TicketHistoriesService.recordFromGithub', () => {
 
     expect(saved).toBeNull();
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe('TicketHistoriesService — the bell', () => {
+  function withBell(ticket = ticketRow()) {
+    const tickets = {
+      findById: vi.fn().mockResolvedValue(ticket),
+      listAreasOf: vi.fn().mockResolvedValue([]),
+    } as unknown as TicketsRepository;
+    const record = vi.fn().mockImplementation(async (history) => historyRow(history));
+    const notices = { progressed: vi.fn().mockResolvedValue(undefined) };
+    const service = new TicketHistoriesService(
+      { record, listByTicket: vi.fn() } as unknown as TicketHistoriesRepository,
+      new TicketAccessService(tickets),
+      {
+        accept: vi.fn().mockResolvedValue([]),
+        store: vi.fn().mockResolvedValue([]),
+      } as unknown as TicketAttachmentsService,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      notices as unknown as TicketNotificationsService,
+    );
+
+    return { service, notices, actor: { ...ana, roles: { infra: 'admin' } } as RequestUser };
+  }
+
+  // feliz
+  it('rings the bell of who is in the ticket with what the history did, signed by the author', async () => {
+    const { service, notices, actor } = withBell();
+
+    await service.create(actor, 7, entry('resolution'));
+
+    expect(notices.progressed).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 7, status: 'in_progress' }),
+      expect.objectContaining({ type: 'resolution' }),
+      actor.id,
+    );
+  });
+
+  // triste
+  it('rings nothing when the history is refused', async () => {
+    const { service, notices } = withBell();
+
+    await expect(service.create(noRole, 7, entry('note'))).rejects.toThrow();
+    expect(notices.progressed).not.toHaveBeenCalled();
   });
 });

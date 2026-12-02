@@ -1,5 +1,5 @@
 import { type Ticket } from '@template/shared/schemas/ticket.schema';
-import { fireEvent, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { page } from '$app/state';
@@ -32,11 +32,17 @@ vi.mock('$lib/api/software-projects.api', () => ({
   },
 }));
 
-/* Os departamentos (RH) não são assunto desta tela: respondem vazio. */
+/* Os departamentos (RH) não são assunto desta tela: respondem vazio (o catálogo, sem nenhum). */
 vi.mock('$lib/api/http-client', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
+  const emptyCatalog = { rh: [], local: [], rhOptions: [], isRhAvailable: true };
 
-  return { ...original, apiRequest: vi.fn(() => Promise.resolve([])) };
+  return {
+    ...original,
+    apiRequest: vi.fn((path: string) =>
+      Promise.resolve(path === '/departments' ? emptyCatalog : []),
+    ),
+  };
 });
 
 const { ticketsApi } = await import('$lib/api/tickets.api');
@@ -137,6 +143,7 @@ describe('the ticket queue on the board, in each area', () => {
     },
   );
 
+  /* A busca avançada vale no quadro também: o que não casa sai das colunas. */
   it('applies the search of the queue to the board', async () => {
     opening('/maintenance/tickets?view=kanban');
     vi.mocked(ticketsApi.list).mockResolvedValue({
@@ -146,16 +153,19 @@ describe('the ticket queue on the board, in each area', () => {
       pageSize: 200,
     });
     renderPage(Screen as never, { area: 'manutencao' });
-    await screen.findByRole('heading', { name: 'Em atendimento' });
+    await screen.findByRole('heading', { name: 'Retorno do solicitante' });
 
     await fireEvent.input(screen.getByRole('textbox', { name: 'Buscar' }), {
-      target: { value: 'mesa' },
+      target: { value: 'bia mesa' },
     });
+    expect(screen.getByRole('button', { name: 'Mover o chamado CH-0031' })).toBeInTheDocument();
 
-    await waitFor(() =>
-      expect(ticketsApi.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({ search: 'mesa', area: 'manutencao', pageSize: 200 }),
-      ),
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Buscar' }), {
+      target: { value: 'impressora' },
+    });
+    expect(await screen.findByText('Nenhum chamado encontrado')).toBeInTheDocument();
+    expect(ticketsApi.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ area: 'manutencao', pageSize: 200 }),
     );
   });
 
@@ -166,14 +176,13 @@ describe('the ticket queue on the board, in each area', () => {
       items: [ticket('infra')],
       total: 1,
       page: 1,
-      pageSize: 15,
+      pageSize: 200,
     });
 
     renderPage(Screen as never, { area: 'infra' });
 
-    await waitFor(() =>
-      expect(ticketsApi.list).toHaveBeenCalledWith(expect.objectContaining({ pageSize: 15 })),
-    );
+    /* A lista e o quadro saem da MESMA consulta: muda só o desenho. */
+    expect(await screen.findByText('Bia Costa')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Quadro dos chamados' })).not.toBeInTheDocument();
   });
 

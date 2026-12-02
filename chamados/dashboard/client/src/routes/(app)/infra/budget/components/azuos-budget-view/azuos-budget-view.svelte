@@ -87,10 +87,10 @@
   export function needSummaryOf(need: BudgetNeed): string {
     if (need.needed === 0) return 'Nenhuma máquina precisa disso agora.';
     if (need.toBuy === 0) {
-      return `${need.needed} precisam, e o depósito tem ${need.inStock} — não precisa comprar.`;
+      return `${need.needed} precisam, e o estoque tem ${need.inStock} — não precisa comprar.`;
     }
 
-    return `${need.needed} precisam, o depósito tem ${need.inStock} — faltam ${need.toBuy}.`;
+    return `${need.needed} precisam, o estoque tem ${need.inStock} — faltam ${need.toBuy}.`;
   }
 
   /** A estimativa da compra, ou nada quando não há o que comprar. */
@@ -146,11 +146,11 @@
   <PageHeader
     data={{
       title: 'Orçamento',
-      description: 'O que comprar, já descontando o que o depósito tem na prateleira.',
+      description: 'O que comprar, já descontando o que o estoque tem na prateleira.',
     }}
   >
     <ActionButton
-      data={{ label: 'Ver o depósito' }}
+      data={{ label: 'Ver o estoque' }}
       ui={{ variant: 'secondary' }}
       actions={{ onClick: actions.onOpenParts }}
     />
@@ -165,7 +165,7 @@
     />
   {:else if viewState.isLoading}
     <!-- O esqueleto tem a forma dos blocos de compra: a tela não pula quando o orçamento chega. -->
-    <div role="status" aria-label="Cruzando o parque com o depósito…" aria-busy="true" class="flex flex-col gap-6">
+    <div role="status" aria-label="Cruzando o parque com o estoque…" aria-busy="true" class="flex flex-col gap-6">
       {#each [0, 1, 2] as slot (slot)}
         <Skeleton class="rounded-surface h-40 w-full" />
       {/each}
@@ -175,12 +175,12 @@
       data={{
         title: 'Nada a orçar ainda',
         description:
-          'Esta tela compara o que as máquinas precisam com o que o depósito tem. Cadastre as máquinas no Inventário e instale o agente nelas — sem medição, pedir peça é comprar no escuro.',
+          'Esta tela compara o que as máquinas precisam com o que o estoque tem. Cadastre as máquinas em Máquinas e instale o agente nelas — sem medição, pedir peça é comprar no escuro.',
       }}
       ui={{ icon: ShoppingCart }}
     >
       <ActionButton
-        data={{ label: 'Ir para o Inventário' }}
+        data={{ label: 'Ir para Máquinas' }}
         actions={{ onClick: actions.onOpenComputers }}
       />
     </EmptyState>
@@ -190,7 +190,7 @@
         data={{
           label: 'Não precisa comprar nada',
           title: 'Não precisa comprar nada',
-          meta: 'Tudo o que o parque pede já está no depósito.',
+          meta: 'Tudo o que o parque pede já está no estoque.',
         }}
         ui={{ icon: PartyPopper, iconTone: 'success', slot: 'budget-covered' }}
       />
@@ -274,7 +274,7 @@
                   E mais {need.needed - need.machines.length} máquina(s) na mesma situação.
                 </p>
                 <ActionButton
-                  data={{ label: 'Ver no Inventário' }}
+                  data={{ label: 'Ver em Máquinas' }}
                   ui={{ variant: 'ghost', size: 'sm' }}
                   actions={{ onClick: actions.onOpenComputers }}
                 />
@@ -314,7 +314,7 @@
 
     <p class="text-ink-500 text-xs">
       As faixas de preço foram conferidas em {referenceDate} e servem para dar ordem de
-      grandeza — confirme na loja antes de pedir a compra. O depósito soma peça nova e usada:
+      grandeza — confirme na loja antes de pedir a compra. O estoque soma peça nova e usada:
       se a compra precisa ser de peça nova, confira a prateleira antes.
     </p>
   {/if}

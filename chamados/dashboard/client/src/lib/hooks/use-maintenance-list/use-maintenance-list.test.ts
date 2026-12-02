@@ -1,6 +1,7 @@
 import { boardDrillSchema, drillParam } from '@template/shared/schemas/board-drill.schema';
 import { type Maintenance } from '@template/shared/schemas/maintenance.schema';
 import { render, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '$lib/api/http-client';
@@ -77,7 +78,7 @@ describe('useMaintenanceListModel', () => {
   it('asks the API again when the type filter changes', async () => {
     const model = await mountLoadedModel();
 
-    model.actions.onTypeChange('preventive');
+    model.actions.onPanelFilterChange('type', 'preventive');
 
     await waitFor(() =>
       expect(maintenancesApi.list).toHaveBeenCalledWith(
@@ -111,27 +112,34 @@ describe('useMaintenanceListModel', () => {
   });
 
   // feliz
-  it('requests the next page when onPageChange is called', async () => {
+  it('brings up to the ceiling at once and filters by the card on screen', async () => {
+    vi.mocked(maintenancesApi.list).mockResolvedValue(
+      page([maintenance({ type: 'preventive' }), maintenance({ id: 2, type: 'corrective' })]),
+    );
     const model = await mountLoadedModel();
 
-    model.actions.onPageChange(2);
-
-    await waitFor(() =>
-      expect(maintenancesApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ page: 2, pageSize: 15 }),
-      ),
+    expect(maintenancesApi.list).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 1, pageSize: 200 }),
     );
-    expect(model.data.paging.page).toBe(2);
+    model.actions.onCardToggle('corrective');
+    flushSync();
+    expect(model.data.maintenances.map((row) => row.id)).toEqual([2]);
+    expect(maintenancesApi.list).toHaveBeenCalledTimes(1);
   });
 
-  it('resets page to 1 when a filter changes', async () => {
+  it('also searches the server when the history came cut', async () => {
+    vi.mocked(maintenancesApi.list).mockResolvedValue(page([maintenance()], 900));
     const model = await mountLoadedModel();
+    expect(model.state.isTruncated).toBe(true);
 
-    model.actions.onPageChange(3);
-    await waitFor(() => expect(model.data.paging.page).toBe(3));
+    model.actions.onSearchChange('formatar windows');
+    flushSync();
 
-    model.actions.onSearchChange('formatar');
-    await waitFor(() => expect(model.data.paging.page).toBe(1));
+    await waitFor(() =>
+      expect(maintenancesApi.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'formatar' }),
+      ),
+    );
   });
 
   // triste
@@ -153,9 +161,7 @@ describe('useMaintenanceListModel', () => {
     model.actions.onAskRemove(maintenance());
     model.actions.onConfirmRemove();
 
-    await waitFor(() =>
-      expect(model.state.actionError).toBe('Este registro é de outra pessoa.'),
-    );
+    await waitFor(() => expect(model.state.actionError).toBe('Este registro é de outra pessoa.'));
     expect(model.data.maintenances).toHaveLength(1);
     expect(model.state.error).toBeNull();
   });
@@ -166,10 +172,13 @@ describe('useMaintenanceListModel', () => {
     const model = await mountLoadedModel();
     expect(model.state.isEmpty).toBe(true);
 
-    model.actions.onSearchChange('impressora');
+    vi.mocked(maintenancesApi.list).mockResolvedValue(page([maintenance()]));
+    const filtered = await mountLoadedModel();
+    filtered.actions.onCardToggle('preventive');
+    flushSync();
 
-    await waitFor(() => expect(model.state.isFilteredOut).toBe(true));
-    expect(model.state.isEmpty).toBe(false);
+    expect(filtered.state.isFilteredOut).toBe(true);
+    expect(filtered.state.isEmpty).toBe(false);
   });
 
   /* Vazio só é vazio DEPOIS que a consulta terminou. */
@@ -193,7 +202,12 @@ describe('useMaintenanceListModel with a board cut', () => {
   });
 
   beforeEach(() => {
-    vi.mocked(maintenancesApi.list).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 15 });
+    vi.mocked(maintenancesApi.list).mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 15,
+    });
     vi.mocked(maintenancesApi.preventive).mockResolvedValue([]);
   });
 
@@ -203,7 +217,9 @@ describe('useMaintenanceListModel with a board cut', () => {
 
   // feliz
   it('asks the API for the clicked block and says so on the banner', async () => {
-    appPage.url = new URL(`http://localhost:5173/infra/maintenance?drill=${encodeURIComponent(drillParam(DRILL))}`);
+    appPage.url = new URL(
+      `http://localhost:5173/infra/maintenance?drill=${encodeURIComponent(drillParam(DRILL))}`,
+    );
 
     const model = await mountLoadedModel();
 
@@ -218,7 +234,9 @@ describe('useMaintenanceListModel with a board cut', () => {
   it('lists the whole history, with no banner, when no block was clicked', async () => {
     const model = await mountLoadedModel();
 
-    expect(maintenancesApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ drill: undefined }));
+    expect(maintenancesApi.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ drill: undefined }),
+    );
     expect(model.data.drillBanner).toBeNull();
     expect(model.state.isEmpty).toBe(true);
   });

@@ -44,10 +44,9 @@ describe('createPartSchema', () => {
     ).toBe(false);
   });
 
-  it('refuses a category that is not on the shelf list', () => {
+  it('refuses a blank category name', () => {
     expect(
-      createPartSchema.safeParse({ name: 'Placa mãe', category: 'motherboard', condition: 'new' })
-        .success,
+      createPartSchema.safeParse({ name: 'Placa mãe', category: '   ', condition: 'new' }).success,
     ).toBe(false);
   });
 
@@ -191,11 +190,17 @@ describe('partListQuerySchema', () => {
 });
 
 describe('part messages', () => {
+  // feliz
+  it('accepts custom registered category names alongside built-in keys', () => {
+    expect(partCategorySchema.parse('  Monitor 75HZ FHD  ')).toBe('Monitor 75HZ FHD');
+    expect(partCategorySchema.parse('ssd')).toBe('ssd');
+  });
+
   // triste
   it('explains the category, the condition and the type in Portuguese', () => {
-    const category = partCategorySchema.safeParse('cadeira');
+    const category = partCategorySchema.safeParse('   ');
     expect(category.success ? '' : category.error.issues[0]?.message).toBe(
-      'Escolha uma categoria da lista',
+      'Escolha ou cadastre uma categoria',
     );
     const condition = partConditionSchema.safeParse('velha');
     expect(condition.success ? '' : condition.error.issues[0]?.message).toBe(

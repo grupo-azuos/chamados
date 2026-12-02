@@ -47,7 +47,9 @@
     type Computer,
     type ComputerAlert,
     type ComputerSample,
+    type DisposeComputerInput,
   } from '@template/shared/schemas/computer.schema';
+  import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
   import {
     lastPreventiveAtOf,
     maintenanceTypeLabel,
@@ -96,10 +98,12 @@
       schedule?: MaintenanceSchedule | null;
       /** Os chamados que apontam para esta máquina. A ficha só lê; quem vincula é quem atende. */
       tickets: Ticket[];
-      /** As peças que saíram do depósito para esta máquina. A ficha também só lê. */
+      /** As peças que saíram do estoque para esta máquina. A ficha também só lê. */
       partMovements: PartMovement[];
       /** Por onde a máquina já andou. A transferência é escrita pelo diálogo, não por aqui. */
       transfers: Transfer[];
+      /** Motivos cadastráveis de descarte. */
+      disposalReasons?: AzuosComboboxFieldOption[];
     };
     state?: {
       isSamplesLoading?: boolean;
@@ -113,7 +117,9 @@
       isPartsLoading?: boolean;
       isTransfersLoading?: boolean;
       isSaving?: boolean;
+      isCreatingDisposalReason?: boolean;
       actionError?: string | null;
+      disposalReasonError?: string | null;
       isDownloadingInstaller?: boolean;
       installerError?: string | null;
     };
@@ -135,7 +141,8 @@
        * vem no pacote. Opcional: sem ela, o menu não oferece o download.
        */
       onDownloadInstaller?: () => void;
-      onDispose: (input: { type: 'defect' | 'scrap'; reason: string }) => void;
+      onDispose: (input: DisposeComputerInput) => void;
+      onCreateDisposalReason?: (name: string) => Promise<string | undefined | void> | string | void;
       onRestore: () => void;
       onBack: () => void;
       /** Trocar de página vai BUSCAR no servidor — a tela não corta a lista por conta própria. */
@@ -339,8 +346,9 @@
   } from '$lib/components/azuos-table/azuos-table';
   import UsageChart from '../azuos-usage-chart/azuos-usage-chart.svelte';
   import ComputerBlockDialog from '../azuos-computer-block-dialog/azuos-computer-block-dialog.svelte';
-  import ComputerDisposalDialog from '../azuos-computer-disposal-dialog/azuos-computer-disposal-dialog.svelte';
+  import ComputerDisposalDialog from '$lib/components/azuos-computer-disposal-dialog/azuos-computer-disposal-dialog.svelte';
   import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
+  import { personDisplayNameOf } from '$lib/hooks/use-people-directory/people-directory.svelte';
   import { useTableViewModel } from '$lib/hooks/use-table-view/use-table-view.svelte';
   import { cn } from '$lib/utils/cn';
   import { formatDateTime } from '$lib/utils/format-date';
@@ -428,7 +436,7 @@
 {/snippet}
 
 <div class="flex w-full flex-col gap-6">
-  <BackButton data={{ destination: data.backDestination ?? 'o inventário' }} actions={{ onClick: actions.onBack }} />
+  <BackButton data={{ destination: data.backDestination ?? 'Máquinas' }} actions={{ onClick: actions.onBack }} />
 
   <!-- O molde da tela: o cabeçalho (nome e ações) vem solto, sobre o fundo; a identificação é
        o primeiro bloco, num card de conteúdo — e não o cabeçalho dentro de um card. -->
@@ -440,7 +448,7 @@
   >
       {#if disposed}
         <ActionButton
-          data={{ label: 'Voltar ao inventário' }}
+          data={{ label: 'Devolver para Máquinas' }}
           ui={{ variant: 'secondary', icon: Undo2 }}
           state={{ isDisabled: viewState?.isSaving }}
           actions={{ onClick: () => (pending = 'restore') }}
@@ -546,9 +554,8 @@
     <p class="text-ink-700 bg-muted rounded-box px-3 py-2 text-sm">
       <span class="font-semibold">
         Fora de uso ({disposalTypeLabel(computer.disposalType)}) desde
-        {formatDateTime(computer.disposedAt)}:
-      </span>
-      {computer.disposalReason}
+        {formatDateTime(computer.disposedAt)}{computer.disposalReason ? ': ' : '.'}
+      </span>{#if computer.disposalReason}{computer.disposalReason}{/if}
     </p>
   {/if}
 
@@ -939,22 +946,32 @@
       {@render loading('Carregando as peças…')}
     {:else if data.partMovements.length === 0}
       <p class="text-ink-500 text-sm">
-        Nenhuma peça do depósito foi ligada a esta máquina. Ao dar baixa numa peça, escolha a
+        Nenhuma peça do estoque foi ligada a esta máquina. Ao dar baixa numa peça, escolha a
         máquina e ela aparece aqui.
       </p>
     {:else}
       <ul class="flex flex-col divide-y">
         {#each data.partMovements as movement (movement.id)}
+          {@const handlerName = movement.handledBy
+            ? personDisplayNameOf({
+                email: movement.handledBy.includes('@') ? movement.handledBy : null,
+                name: movement.handledBy,
+              })
+            : null}
           <li class="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
-            {#if movement.handledBy}
-              <PersonAvatar name={movement.handledBy} ui={{ size: 'sm', className: 'mt-0.5' }} />
+            {#if movement.handledBy && handlerName}
+              <PersonAvatar
+                name={handlerName}
+                email={movement.handledBy.includes('@') ? movement.handledBy : null}
+                ui={{ size: 'sm', className: 'mt-0.5' }}
+              />
             {/if}
             <div class="min-w-0 flex-1">
               <p class="text-ink-900 text-sm break-words leading-tight">{movement.partName}</p>
               <p class="text-ink-500 text-xs mt-1 break-words leading-normal">
                 {formatDateTime(movement.createdAt)}
-                {#if movement.handledBy}
-                  · {movement.handledBy}
+                {#if handlerName}
+                  · {handlerName}
                 {/if}
                 {#if movement.note}
                   · {movement.note}
@@ -1024,9 +1041,9 @@
 
 <ConfirmDialog
   data={{
-    title: 'Devolver esta máquina ao inventário?',
+    title: 'Devolver esta máquina para Máquinas?',
     description: `${computer.hardware?.hostname?.trim() || computer.name} volta para as listas do dia a dia, e o motivo do descarte é apagado. O histórico dela continua inteiro.`,
-    confirmLabel: 'Voltar ao inventário',
+    confirmLabel: 'Devolver para Máquinas',
     confirmingLabel: 'Devolvendo…',
   }}
   state={{ isOpen: pending === 'restore', isConfirming: viewState?.isSaving }}
@@ -1034,13 +1051,22 @@
 />
 
 <ComputerDisposalDialog
-  data={{ computerName: computer.hardware?.hostname?.trim() || computer.name }}
-  state={{ isOpen: pending === 'dispose', isConfirming: viewState?.isSaving }}
+  data={{
+    computerName: computer.hardware?.hostname?.trim() || computer.name,
+    reasons: data.disposalReasons,
+  }}
+  state={{
+    isOpen: pending === 'dispose',
+    isConfirming: viewState?.isSaving,
+    isCreatingReason: viewState?.isCreatingDisposalReason,
+    reasonError: viewState?.disposalReasonError,
+  }}
   actions={{
     onConfirm: (input) => {
       actions.onDispose(input);
       pending = null;
     },
+    onCreateReason: actions.onCreateDisposalReason,
     onCancel: () => (pending = null),
   }}
 />

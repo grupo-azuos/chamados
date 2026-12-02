@@ -4,6 +4,12 @@
   import { fn } from 'storybook/test';
 
   import ProjectListView from './azuos-project-list-view.svelte';
+  import {
+    dataViewActionsOf,
+    dataViewPagingOf,
+    dataViewStateOf,
+    SETTLED_DATA_VIEW,
+  } from '$lib/utils/data-view.fixture.test-support';
 
   const mockProject: SoftwareProject = {
     id: 1,
@@ -57,28 +63,27 @@
     },
   ];
 
-  const baseData = {
-    items: projects,
-    total: 3,
-    filter: { search: '', status: '' as const },
-    deleting: null,
-  };
+  const listView = dataViewStateOf({
+    paging: dataViewPagingOf('card', projects.length),
+    cardCounts: { all: 3, 'with-tickets': 1 },
+    indicatorCounts: { 'with-prs': 2, unowned: 1, 'without-github': 0 },
+  });
+  const baseData = { items: projects, visibleItems: projects, responsibles: [], listView, deleting: null };
+  const none = { ...baseData, items: [], visibleItems: [] };
 
   const idleState = {
-    isLoading: false,
-    isEmpty: false,
-    isFilteredOut: false,
+    ...SETTLED_DATA_VIEW,
+    canEdit: true,
+    canSync: true,
+    canSyncAll: true,
     isDeleting: false,
     isSyncing: false,
-    error: null,
     deleteError: null,
     syncMessage: null,
   };
 
   const baseActions = {
-    onSearchChange: fn(),
-    onStatusChange: fn(),
-    onClearFilters: fn(),
+    ...dataViewActionsOf(fn),
     onRetry: fn(),
     onRegister: fn(),
     onEdit: fn(),
@@ -97,81 +102,28 @@
   });
 </script>
 
+<!-- O padrão: os números, os selos, a barra e os sistemas em cards. -->
+<Story name="Default" args={{ data: baseData, state: idleState, actions: baseActions }} />
+
+<!-- A lista: a tabela que rola, com a linha inteira abrindo o sistema. -->
 <Story
-  name="Default"
-  args={{
-    data: baseData,
-    state: idleState,
-    actions: baseActions,
-  }}
+  name="Table"
+  args={{ data: { ...baseData, listView: { ...listView, paging: dataViewPagingOf('table', projects.length) } }, state: idleState, actions: baseActions }}
 />
 
-<Story
-  name="Loading"
-  args={{
-    data: { ...baseData, items: [] },
-    state: { ...idleState, isLoading: true },
-    actions: baseActions,
-  }}
-/>
+<!-- Quem só consulta: sem "Novo sistema", sem editar nem excluir. -->
+<Story name="ReadOnly" args={{ data: baseData, state: { ...idleState, canEdit: false, canSyncAll: false }, actions: baseActions }} />
 
-<Story
-  name="Empty"
-  args={{
-    data: { ...baseData, items: [], total: 0 },
-    state: { ...idleState, isEmpty: true },
-    actions: baseActions,
-  }}
-/>
+<Story name="Loading" args={{ data: none, state: { ...idleState, isLoading: true }, actions: baseActions }} />
 
-<Story
-  name="FilteredOut"
-  args={{
-    data: { ...baseData, items: [], total: 0, filter: { search: 'xyz', status: '' } },
-    state: { ...idleState, isFilteredOut: true },
-    actions: baseActions,
-  }}
-/>
+<Story name="Empty" args={{ data: none, state: { ...idleState, isEmpty: true }, actions: baseActions }} />
 
-<Story
-  name="WithError"
-  args={{
-    data: { ...baseData, items: [], total: 0 },
-    state: { ...idleState, error: 'Falha ao carregar sistemas do servidor.' },
-    actions: baseActions,
-  }}
-/>
+<Story name="FilteredOut" args={{ data: none, state: { ...idleState, isFilteredOut: true, hasFilter: true }, actions: baseActions }} />
 
-<!-- Super Administrador: aparece o "Sincronizar todos". -->
-<Story
-  name="SuperAdmin"
-  args={{
-    data: baseData,
-    state: { ...idleState, canSyncAll: true },
-    actions: baseActions,
-  }}
-/>
+<Story name="Error" args={{ data: none, state: { ...idleState, error: 'Banco fora do ar.' }, actions: baseActions }} />
 
+<!-- A sincronização deu certo e a pergunta antes de excluir. -->
 <Story
-  name="SyncingAll"
-  args={{
-    data: baseData,
-    state: { ...idleState, canSyncAll: true, isSyncingAll: true },
-    actions: baseActions,
-  }}
-/>
-
-<!-- Caso limite: um sistema falhou e a mensagem diz qual. -->
-<Story
-  name="SyncAllPartialFailure"
-  args={{
-    data: baseData,
-    state: {
-      ...idleState,
-      canSyncAll: true,
-      syncMessage:
-        '15 sistemas sincronizados: 312 Pull Requests e 48 issues. Não foi possível sincronizar: Paralegal.',
-    },
-    actions: baseActions,
-  }}
+  name="SyncedAndDeleting"
+  args={{ data: { ...baseData, deleting: projects[0] ?? null }, state: { ...idleState, syncMessage: '3 PRs atualizados.' }, actions: baseActions }}
 />

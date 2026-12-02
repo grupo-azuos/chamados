@@ -1,5 +1,10 @@
 import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { balanceAfter, fitsInStock } from '@template/shared/domain/part-catalog.util';
+import {
+  balanceAfter,
+  fitsInStock,
+  PART_CATEGORIES,
+  partCategoryLabel,
+} from '@template/shared/domain/part-catalog.util';
 import { formatTicketProtocol } from '@template/shared/domain/ticket-protocol.util';
 import { type Paginated } from '@template/shared/schemas/pagination.schema';
 import {
@@ -7,6 +12,7 @@ import {
   type CreatePartInput,
   type MovementListQuery,
   type Part,
+  type PartCategoryOption,
   type PartListQuery,
   type PartMovement,
   type UpdateMovementInput,
@@ -53,7 +59,7 @@ export class PartsService {
   constructor(private readonly repository: PartsRepository) {}
 
   async list(user: RequestUser, query: PartListQuery): Promise<Paginated<Part>> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const page = await this.repository.list(query);
     const links = await this.repository.ticketLinksOf(page.rows.map((row) => row.id));
@@ -66,8 +72,31 @@ export class PartsService {
     };
   }
 
+  /** Categorias disponíveis: padrões, cadastradas no combobox e nomes dos itens do depósito. */
+  async categoryOptions(user: RequestUser): Promise<PartCategoryOption[]> {
+    assertCanRead(user.role, 'o estoque');
+
+    return mergeCategoryOptions(await this.repository.listCategoryNames());
+  }
+
+  async registerCategory(user: RequestUser, rawName: string): Promise<PartCategoryOption> {
+    assertCanCreate(user.role, 'categorias do estoque');
+
+    return this.ensureCategory(user, rawName);
+  }
+
+  private async ensureCategory(user: RequestUser, rawName: string): Promise<PartCategoryOption> {
+    const name = rawName.trim().replace(/\s+/g, ' ');
+    const existing = findCategoryMatch(await this.categoryOptions(user), name);
+    if (existing) return existing;
+
+    await this.repository.insertCategory(name, user.email);
+
+    return { value: name, label: partCategoryLabel(name) };
+  }
+
   async findById(user: RequestUser, id: number): Promise<Part> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const links = await this.repository.ticketLinksOf([id]);
 
@@ -81,12 +110,16 @@ export class PartsService {
    * explica é exatamente o número que ninguém consegue conferir depois.
    */
   async create(user: RequestUser, input: CreatePartInput): Promise<Part> {
-    assertCanCreate(user.role, 'peças no depósito');
+    assertCanCreate(user.role, 'peças no estoque');
 
+    const category = (await this.ensureCategory(user, input.category)).value;
     const quantity = Number(input.initialQuantity ?? 0);
 
     return this.repository.transaction(async (executor) => {
-      const created = await this.repository.insert(toPartInsert(input, user.email), executor);
+      const created = await this.repository.insert(
+        toPartInsert({ ...input, category }, user.email),
+        executor,
+      );
       if (!quantity) return toPart(created);
 
       await this.repository.insertMovement(
@@ -107,19 +140,29 @@ export class PartsService {
   }
 
   async update(user: RequestUser, id: number, input: UpdatePartInput): Promise<Part> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const current = await this.requirePart(id);
     assertCanModifyRecord(user.role, user.email, current.createdBy, 'Esta peça');
 
-    return toPart(await this.repository.update(id, toPartUpdate(input, user.email)));
+    const category =
+      input.category === undefined
+        ? undefined
+        : (await this.ensureCategory(user, input.category)).value;
+
+    return toPart(
+      await this.repository.update(
+        id,
+        toPartUpdate({ ...input, ...(category ? { category } : {}) }, user.email),
+      ),
+    );
   }
 
   async movements(
     user: RequestUser,
     query: MovementListQuery,
   ): Promise<Paginated<PartMovement>> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const page = await this.repository.listMovements(query);
 
@@ -143,7 +186,7 @@ export class PartsService {
     partId: number,
     input: CreateMovementInput,
   ): Promise<PartMovement> {
-    assertCanCreate(user.role, 'movimentações no depósito');
+    assertCanCreate(user.role, 'movimentações no estoque');
 
     const quantity = Number(input.quantity);
 
@@ -185,7 +228,7 @@ export class PartsService {
     id: number,
     input: UpdateMovementInput,
   ): Promise<PartMovement> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const current = await this.requireMovement(id);
     assertCanModifyRecord(
@@ -210,7 +253,7 @@ export class PartsService {
    * número todo.
    */
   async removeMovement(user: RequestUser, id: number): Promise<void> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const current = await this.requireMovement(id);
     assertCanModifyRecord(
@@ -239,7 +282,7 @@ export class PartsService {
    * negativo em algum ponto (uma saída que já não cabe), recusa — a transação desfaz tudo.
    */
   async restoreMovement(user: RequestUser, id: number): Promise<PartMovement> {
-    assertCanRead(user.role, 'o depósito');
+    assertCanRead(user.role, 'o estoque');
 
     const current = await this.requireMovement(id);
     assertCanModifyRecord(
@@ -303,13 +346,45 @@ export class PartsService {
  */
 function stockMessage(part: PartRow, quantity: number): string {
   if (part.balance === 0) {
-    return `Não há ${part.name} no depósito. Registre uma entrada antes de dar saída.`;
+    return `Não há ${part.name} no estoque. Registre uma entrada antes de dar saída.`;
   }
 
-  return `Só há ${part.balance} de ${part.name} no depósito, e a saída é de ${quantity}. Confira a prateleira e registre a entrada que faltou.`;
+  return `Só há ${part.balance} de ${part.name} no estoque, e a saída é de ${quantity}. Confira a prateleira e registre a entrada que faltou.`;
 }
 
 /** Por que um movimento de chamado não se apaga pelo Depósito, e onde desfazê-lo. */
 export function ticketMovementMessage(ticketId: number): string {
   return `Este movimento é do chamado ${formatTicketProtocol(ticketId)}. Para desfazê-lo, reabra o chamado e tire o item por lá.`;
+}
+
+function mergeCategoryOptions(names: readonly string[]): PartCategoryOption[] {
+  const byLabel = new Map<string, PartCategoryOption>();
+  for (const key of PART_CATEGORIES) {
+    const label = partCategoryLabel(key);
+    byLabel.set(label.toLocaleLowerCase('pt-BR'), { value: key, label });
+  }
+  for (const raw of names) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const label = partCategoryLabel(trimmed);
+    const key = label.toLocaleLowerCase('pt-BR');
+    if (!byLabel.has(key)) byLabel.set(key, { value: trimmed, label });
+  }
+
+  return [...byLabel.values()].sort((left, right) =>
+    left.label.localeCompare(right.label, 'pt-BR'),
+  );
+}
+
+function findCategoryMatch(
+  options: readonly PartCategoryOption[],
+  name: string,
+): PartCategoryOption | undefined {
+  const wanted = name.toLocaleLowerCase('pt-BR');
+
+  return options.find(
+    (option) =>
+      option.value.toLocaleLowerCase('pt-BR') === wanted ||
+      option.label.toLocaleLowerCase('pt-BR') === wanted,
+  );
 }

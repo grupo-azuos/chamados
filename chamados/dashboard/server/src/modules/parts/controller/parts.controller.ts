@@ -26,9 +26,11 @@ import { CurrentUser } from '../../../lib/auth/current-user.decorator';
 import { type RequestUser } from '../../../lib/auth/request-user.type';
 import {
   CreateMovementDto,
+  CreatePartCategoryDto,
   CreatePartDto,
   MovementListQueryDto,
   MovementListResponseDto,
+  PartCategoryOptionDto,
   PartDto,
   PartListQueryDto,
   PartListResponseDto,
@@ -47,7 +49,7 @@ import { ModuleContext } from '../../../lib/auth/module-context.decorator';
  * As movimentações ficam em `/parts/movements` e `/parts/:id/movements`, e não num controller
  * próprio, porque não existem sem a peça: é o extrato dela.
  */
-@ApiTags('Depósito')
+@ApiTags('Estoque')
 @ModuleContext('infra')
 @Controller('parts')
 export class PartsController {
@@ -55,9 +57,9 @@ export class PartsController {
 
   @Get()
   @ApiOperation({
-    summary: 'Lista as peças do depósito',
+    summary: 'Lista as peças do estoque',
     description:
-      'Por categoria e depois por nome — quem abre o depósito procura "os SSDs", não a peça cadastrada mais recentemente. O saldo vem junto de cada peça.',
+      'Por categoria e depois por nome — quem abre o estoque procura "os SSDs", não a peça cadastrada mais recentemente. O saldo vem junto de cada peça.',
   })
   @ApiOkResponse({ type: PartListResponseDto })
   async list(
@@ -65,6 +67,29 @@ export class PartsController {
     @Query() query: PartListQueryDto,
   ): Promise<PartListResponseDto> {
     return this.service.list(user, query);
+  }
+
+  @Get('categories')
+  @ApiOperation({
+    summary: 'Lista as categorias disponíveis para o Estoque e o Descarte',
+    description:
+      'Une categorias padrão, categorias cadastradas pelo combobox e os nomes dos itens do estoque.',
+  })
+  @ApiOkResponse({ type: PartCategoryOptionDto, isArray: true })
+  async categoryOptions(@CurrentUser() user: RequestUser): Promise<PartCategoryOptionDto[]> {
+    return this.service.categoryOptions(user);
+  }
+
+  @Post('categories')
+  @ApiOperation({
+    summary: 'Cadastra uma categoria pela busca do campo, sem duplicar nomes',
+  })
+  @ApiCreatedResponse({ type: PartCategoryOptionDto })
+  async registerCategory(
+    @CurrentUser() user: RequestUser,
+    @Body() body: CreatePartCategoryDto,
+  ): Promise<PartCategoryOptionDto> {
+    return this.service.registerCategory(user, body.name);
   }
 
   @Get('movements')

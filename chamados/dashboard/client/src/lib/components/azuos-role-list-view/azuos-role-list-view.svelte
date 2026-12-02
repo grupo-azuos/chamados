@@ -66,6 +66,24 @@
     };
   };
 
+  /**
+   * O papel da pessoa NO SISTEMA, como o admin-console o manda, em palavras — o que vai debaixo do
+   * nome (o UUID que ia ali não diz nada a ninguém). Dono e gestor da operação respondem como
+   * Gestor (a mesma cascata da identidade, `identity.provider.ts`); papel desconhecido ou vazio é
+   * Usuário, o mais restrito.
+   */
+  const DIRECTORY_ROLES: Record<string, UserRole> = {
+    admin: 'admin',
+    owner: 'manager',
+    operations_manager: 'manager',
+    manager: 'manager',
+    user: 'user',
+  };
+
+  export function personRoleLabel(role: string | null | undefined): string {
+    return USER_ROLE_LABELS[DIRECTORY_ROLES[role ?? ''] ?? 'user'];
+  }
+
   export function roleTone(role: UserRole | string): StatusBadgeTone {
     if (role === 'superadmin' || role === 'Super Admin') return 'success';
     if (role === 'admin' || role === 'Administrador') return 'brand';
@@ -99,7 +117,7 @@
 
   export function contextDescription(context: RoleContext): string {
     if (context === 'sistema') return 'Acesso administrativo geral, equipe e parâmetros';
-    if (context === 'infra') return 'Acesso ao inventário de máquinas e telemetria de rede';
+    if (context === 'infra') return 'Acesso às máquinas e telemetria de rede';
     return 'Abertura, acompanhamento e atendimento de chamados';
   }
 
@@ -411,9 +429,11 @@
           data={{
             label: displayName,
             title: displayName,
-            code: `ID: ${person.userId}`,
-            /* Sem nome no diretório, o título já é o e-mail: não repete embaixo. */
-            meta: person.userEmail !== displayName ? person.userEmail : null,
+            /* Debaixo do nome, o PAPEL da pessoa no sistema (e não o UUID); o e-mail vem junto, a
+               não ser que o título já seja ele. */
+            meta: [personRoleLabel(user?.role), person.userEmail !== displayName ? person.userEmail : null]
+              .filter(Boolean)
+              .join(' · '),
             footer: creators ? { title: `Liberado por: ${creators}` } : null,
             menu: { label: `Ações de ${displayName}`, items: menuItemsOf(person) },
           }}
@@ -486,11 +506,10 @@
                     <span class="text-foreground block font-medium">
                       <TableText data={{ text: displayName }} ui={{ className: 'max-w-72' }} />
                     </span>
-                    {#if person.userEmail && person.userId !== person.userEmail}
-                      <span class="text-muted-foreground block font-mono text-xs">
-                        <TableText data={{ text: person.userId }} ui={{ className: 'max-w-72' }} />
-                      </span>
-                    {/if}
+                    <!-- Debaixo do nome, o PAPEL no sistema — o UUID não dizia nada a ninguém. -->
+                    <span class="text-muted-foreground block text-xs" data-slot="role-person-role">
+                      {personRoleLabel(user?.role)}
+                    </span>
                   </div>
                 </div>
               </TableCell>

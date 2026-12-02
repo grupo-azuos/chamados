@@ -26,7 +26,7 @@ Antes de criar, procure em `client/src/lib/components/`. O sistema de design já
 | Estado | `AzuosEmptyState` · `AzuosErrorState` · `AzuosPendingArea` · `AzuosAppErrorBoundary` |
 | Histórico | `AzuosTimeline` + `AzuosTimelineStep` · `AzuosHistoryTimeline` |
 | Arquivo | `AzuosAttachmentList` · `AzuosAttachmentPicker` |
-| Preferência | `AzuosThemeToggle` · `AzuosEffectsToggle` |
+| Preferência | `AzuosThemeToggle` |
 | Porta de entrada do `ui/` | `azuos-dialog` · `azuos-popover` · `azuos-sheet` · `azuos-skeleton` (só reexportam) |
 
 Dá para resolver compondo os que existem? Faça isso em vez de criar. E **nunca reescreva um

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../../lib/auth/auth.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { TasksModule } from '../tasks/tasks.module';
 import { MaintenancesController } from './controller/maintenances.controller';
 import { MaintenancesRepository } from './repository/maintenances.repository';
@@ -16,7 +17,8 @@ import { MaintenancesService } from './service/maintenances.service';
  * era reescrito, e o card continuava mostrando quem estava antes (ou quem registrou).
  */
 @Module({
-  imports: [AuthModule, TasksModule],
+  /* `NotificationsModule`: o sininho de quem usa a máquina e de quem fez o serviço. */
+  imports: [AuthModule, TasksModule, NotificationsModule],
   controllers: [MaintenancesController],
   providers: [MaintenancesService, MaintenancesRepository],
   exports: [MaintenancesService],

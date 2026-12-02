@@ -20,7 +20,8 @@
   "tools": [
     "Claude Code",
     "VS Code",
-    "Codex"
+    "Codex",
+    "Antigravity"
   ],
   "milestones": {
     "started_at": null,

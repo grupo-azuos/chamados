@@ -1,5 +1,6 @@
 import { type InventoryItem } from '@template/shared/schemas/inventory-item.schema';
 import { render, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '$lib/api/http-client';
@@ -52,97 +53,100 @@ beforeEach(() => {
     .mockResolvedValue(page([item(), sugar]));
 });
 
+async function mountLoaded(): Promise<InventoryStockModel> {
+  const model = mountModel();
+  await waitFor(() => expect(model.state.isLoading).toBe(false));
+
+  return model;
+}
+
 describe('useInventoryStockModel', () => {
   // feliz
   it('lists the products with how much there is of each, counting what ran out', async () => {
-    const model = mountModel();
+    const model = await mountLoaded();
 
-    await waitFor(() => expect(model.data.groups).toHaveLength(2));
-    expect(model.data.groups[0]?.balance).toBe(7);
-    expect(model.data.outOfStock).toBe(1);
+    expect(model.data.groups.map((group) => group.name)).toEqual([
+      'Café torrado e moído 500 g',
+      'Açúcar refinado',
+    ]);
+    expect(model.data.view.cardCounts['out-of-stock']).toBe(1);
+    expect(model.data.view.cardCounts['in-stock']).toBe(1);
   });
 
   // feliz
   it('joins the products by name without caring about case, adding the balances', async () => {
     vi.mocked(inventoryItemsApi.list).mockResolvedValue(
-      page([
-        item({ id: 3, name: 'Cadeira', balance: 0 }),
-        item({ id: 4, name: 'CADEIRA', balance: 2 }),
-        item({ id: 5, name: 'cadeira', balance: 0 }),
-      ]),
+      page([item({ name: 'Cadeira', balance: 2 }), item({ id: 3, name: 'CADEIRA ', balance: 3 })]),
     );
-    const model = mountModel();
+    const model = await mountLoaded();
 
-    await waitFor(() => expect(model.data.groups).toHaveLength(1));
-    expect(model.data.groups[0]).toMatchObject({ name: 'Cadeira', balance: 2 });
-    expect(model.data.total).toBe(1);
-    expect(model.data.outOfStock).toBe(0);
+    expect(model.data.groups).toHaveLength(1);
+    expect(model.data.groups[0]!.balance).toBe(5);
+    expect(model.data.view.cardCounts['in-use']).toBe(1);
   });
 
-  /* "Sem estoque" é o NOME que somou zero, filtrado aqui; o número do topo conta sobre a busca. */
-  it('keeps only what ran out, and keeps counting what ran out in the search', async () => {
-    const model = mountModel();
-    await waitFor(() => expect(model.data.groups).toHaveLength(2));
+  // feliz
+  it('keeps only what ran out from the card, and searches on screen without asking the API', async () => {
+    const model = await mountLoaded();
 
-    model.actions.onOutOfStockOnlyChange(true);
+    model.actions.onCardToggle('out-of-stock');
+    flushSync();
+    expect(model.data.groups.map((group) => group.name)).toEqual(['Açúcar refinado']);
 
-    await waitFor(() => expect(model.data.groups).toHaveLength(1));
-    expect(model.data.groups[0]?.name).toBe('Açúcar refinado');
-    expect(model.data.total).toBe(1);
-    expect(model.data.outOfStock).toBe(1);
+    model.actions.onCardToggle('out-of-stock');
+    model.actions.onSearchChange('cafe copa');
+    flushSync();
+    expect(model.data.groups).toHaveLength(1);
+    expect(inventoryItemsApi.list).toHaveBeenCalledTimes(1);
   });
 
-  it('asks the API again with the search and the category', async () => {
-    const model = mountModel();
-    await waitFor(() => expect(inventoryItemsApi.list).toHaveBeenCalled());
+  // feliz
+  it('also searches the server when the list came cut', async () => {
+    vi.mocked(inventoryItemsApi.list).mockResolvedValue(page([item(), sugar], 600));
+    const model = await mountLoaded();
+    expect(model.state.isTruncated).toBe(true);
 
-    model.actions.onSearchChange('café');
-    model.actions.onCategoryChange('pantry');
+    model.actions.onSearchChange('café torrado');
+    flushSync();
 
     await waitFor(() =>
-      expect(inventoryItemsApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ search: 'café', category: 'pantry' }),
-      ),
+      expect(inventoryItemsApi.list).toHaveBeenLastCalledWith({
+        search: 'torrado',
+        page: 1,
+        pageSize: 200,
+      }),
     );
   });
 
   // triste
-  /* Vazio só é vazio DEPOIS que a consulta terminou. */
   it('does not call the deposit empty while it is still loading', () => {
+    vi.mocked(inventoryItemsApi.list).mockReturnValue(new Promise(() => {}));
     const model = mountModel();
 
     expect(model.state.isLoading).toBe(true);
     expect(model.state.isEmpty).toBe(false);
   });
 
+  // triste
   it('separates empty from hidden by a filter', async () => {
+    vi.mocked(inventoryItemsApi.list).mockResolvedValue(page([]));
+    expect((await mountLoaded()).state.isEmpty).toBe(true);
+
     vi.mocked(inventoryItemsApi.list).mockResolvedValue(page([item()]));
-    const model = mountModel();
-    await waitFor(() => expect(model.data.groups).toHaveLength(1));
-
-    model.actions.onOutOfStockOnlyChange(true);
-
-    await waitFor(() => expect(model.state.isFilteredOut).toBe(true));
-    expect(model.state.isEmpty).toBe(false);
-
-    model.actions.onClearFilters();
-
-    await waitFor(() => expect(model.state.isFilteredOut).toBe(false));
+    const filtered = await mountLoaded();
+    filtered.actions.onFeaturedChange('cleaning');
+    flushSync();
+    expect(filtered.state.isFilteredOut).toBe(true);
+    expect(filtered.state.isEmpty).toBe(false);
   });
 
-  it('says when the list came shorter than what matched', async () => {
-    vi.mocked(inventoryItemsApi.list).mockResolvedValue(page([item()], 300));
+  // triste
+  it('shows the reason when the list fails, and asks again on retry', async () => {
+    vi.mocked(inventoryItemsApi.list).mockRejectedValue(new ApiError(500, 'Falhou.'));
     const model = mountModel();
 
-    await waitFor(() => expect(model.state.isTruncated).toBe(true));
-  });
-
-  it('shows the reason when the list fails', async () => {
-    vi.mocked(inventoryItemsApi.list).mockRejectedValue(
-      new ApiError(500, 'Não consegui falar com o servidor.'),
-    );
-    const model = mountModel();
-
-    await waitFor(() => expect(model.state.error).toBe('Não consegui falar com o servidor.'));
+    await waitFor(() => expect(model.state.error).toBe('Falhou.'));
+    model.actions.onRetry();
+    await waitFor(() => expect(inventoryItemsApi.list).toHaveBeenCalledTimes(2));
   });
 });

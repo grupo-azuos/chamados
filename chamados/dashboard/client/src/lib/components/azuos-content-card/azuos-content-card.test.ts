@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import tokensCss from '$lib/theme/tokens.css?raw';
 
 import ContentCard, {
   accessibleNameOf,
@@ -143,6 +144,62 @@ describe('AzuosContentCard', () => {
     expect(cell.querySelector('.bg-border')).not.toBeNull();
     expect(cell.querySelector('.bg-hue-red')).toBeNull();
     expect(cell.querySelector('.text-foreground')).toHaveTextContent('0');
+  });
+});
+
+describe('AzuosContentCard — partes sempre no mesmo lugar', () => {
+  // feliz
+  /* Um nome curto e um comprido ocupam o mesmo lugar: as duas linhas do título ficam reservadas,
+     e o código e a linha de apoio que vêm `null` deixam a linha vazia, como o card do lado. */
+  it('reserves the title lines and the empty code and meta lines in a record card', () => {
+    const { container } = render(ContentCard, {
+      props: {
+        data: {
+          label: 'Abrir Mouse',
+          title: 'Mouse',
+          code: null,
+          meta: null,
+          metrics: [{ key: 'shelf', label: 'Na prateleira', value: '3' }],
+        },
+        actions: { onOpen: vi.fn() },
+      },
+    });
+
+    const title = container.querySelector('[data-slot="content-card-title"]');
+    expect(title?.className).toContain('line-clamp-2');
+    expect(title?.className).toContain('min-h-[2lh]');
+    expect(container.querySelector('[data-slot="content-card-code-space"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="content-card-meta-space"]')).not.toBeNull();
+  });
+
+  // triste
+  /* O card de painel e o bloco não ganham vão: sem a chave, a linha não existe, e o título do
+     painel não reserva duas linhas. */
+  it('reserves nothing in the dashboard card nor when the line is not asked for', () => {
+    const { container } = render(ContentCard, {
+      props: {
+        data: { label: 'Abertos', title: 'Abertos', code: null, highlight: { value: 4 } },
+        actions: { onOpen: vi.fn() },
+      },
+    });
+
+    expect(container.querySelector('[data-slot="content-card-title"]')?.className).not.toContain(
+      'min-h-[2lh]',
+    );
+    expect(container.querySelector('[data-slot="content-card-code-space"]')).toBeNull();
+    expect(container.querySelector('[data-slot="content-card-meta-space"]')).toBeNull();
+  });
+
+  // feliz
+  /* A grade estica os cartões até a altura do maior, e o cartão embrulhado num `li` ocupa o item
+     inteiro: sem isso ele descia, deslocado dos vizinhos. */
+  it('stretches the grid items and makes the wrapped card fill its item', () => {
+    const grid = tokensCss.slice(tokensCss.indexOf('@utility card-grid'));
+    const rule = grid.slice(0, grid.indexOf('\n}\n'));
+
+    expect(rule).toContain('align-items: stretch');
+    expect(rule).toContain("> [data-slot='azuos-card-surface'] {\n    flex: 1 1 auto;");
+    expect(rule).toContain('margin-top: 0');
   });
 });
 

@@ -20,6 +20,15 @@ const UPDATE: MutationRequest = {
 };
 
 describe('historyEntryOf', () => {
+  // triste
+  it('records a GitHub summary instead of copying its raw webhook', () => {
+    const entry = historyEntryOf({ ...UPDATE, routePath: '/api/v1/github/webhook', handler: 'receive',
+      body: { action: 'opened', repository: { full_name: 'example/app', token: 'hidden' }, pull_request: { title: 'Novo cadastro', body: 'raw' } },
+    }, null);
+    expect(entry.changes).toContainEqual({ field: 'repositoryName', from: null, to: 'example/app' });
+    expect(JSON.stringify(entry.changes)).not.toContain('hidden');
+    expect(entry.changes?.some((change) => change.field === 'pull_request')).toBe(false);
+  });
   // feliz
   it('records who changed which ticket and the fields that were sent', () => {
     expect(historyEntryOf(UPDATE, { id: 42, protocol: 'CH-0042' })).toEqual({

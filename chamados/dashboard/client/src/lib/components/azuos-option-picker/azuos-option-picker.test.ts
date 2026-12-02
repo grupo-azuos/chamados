@@ -467,3 +467,51 @@ describe('custom value', () => {
     expect(screen.queryByText(/Cadastrar/)).toBeNull();
   });
 });
+
+describe('AzuosOptionPicker — as pastilhas numa linha só', () => {
+  const contexts = [
+    { value: 'infra', label: 'Infraestrutura', tone: 'info' as const },
+    { value: 'system', label: 'Sistema', tone: 'brand' as const },
+    { value: 'maintenance', label: 'Manutenção', tone: 'warning' as const },
+  ];
+
+  // feliz
+  /* "Todos os contextos · Infraestrutura · Sistema · Manutenção" quebrava em duas linhas, com as
+     bolinhas soltas. Agora é uma linha: o que não cabe rola por dentro, com a seta na ponta. */
+  it('keeps the filter pills on one line and shows the arrow when they do not fit', async () => {
+    render(OptionPicker, {
+      props: {
+        data: { value: '', options: contexts },
+        ui: { ariaLabel: 'Filtrar por contexto', allLabel: 'Todos os contextos' },
+        actions: { onChange: vi.fn() },
+      },
+    });
+    const group = screen.getByRole('group', { name: 'Filtrar por contexto' });
+    expect(group).toHaveClass('flex-nowrap');
+    expect(group).not.toHaveClass('flex-wrap');
+    expect(screen.getByRole('button', { name: 'Infraestrutura' })).toHaveClass('shrink-0');
+
+    Object.defineProperty(group, 'clientWidth', { configurable: true, value: 260 });
+    Object.defineProperty(group, 'scrollWidth', { configurable: true, value: 520 });
+    await fireEvent.scroll(group);
+
+    expect(screen.getByRole('button', { name: 'Ver as opções da direita' })).toBeInTheDocument();
+  });
+
+  // triste
+  it('shows no arrow when every pill fits', async () => {
+    render(OptionPicker, {
+      props: {
+        data: { value: '', options: contexts },
+        ui: { ariaLabel: 'Filtrar por contexto', allLabel: 'Todos os contextos' },
+        actions: { onChange: vi.fn() },
+      },
+    });
+    const group = screen.getByRole('group', { name: 'Filtrar por contexto' });
+    Object.defineProperty(group, 'clientWidth', { configurable: true, value: 600 });
+    Object.defineProperty(group, 'scrollWidth', { configurable: true, value: 600 });
+    await fireEvent.scroll(group);
+
+    expect(screen.queryByRole('button', { name: /Ver as opções/ })).toBeNull();
+  });
+});

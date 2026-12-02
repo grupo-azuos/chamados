@@ -50,6 +50,7 @@ function movementRow(overrides: Partial<PartMovementRow> = {}): PartMovementRow 
     id: 10,
     partId: 1,
     type: 'out',
+    disposalType: null,
     reason: null,
     quantity: 1,
     balanceAfter: 3,
@@ -86,6 +87,8 @@ function makeService(repository: Partial<PartsRepository>) {
     ),
     /* Nenhum chamado prende peça, a não ser que o teste diga o contrário. */
     ticketLinksOf: vi.fn().mockResolvedValue(new Map()),
+    listCategoryNames: vi.fn().mockResolvedValue([]),
+    insertCategory: vi.fn().mockResolvedValue(undefined),
     ...repository,
   };
 
@@ -268,7 +271,7 @@ describe('PartsService.createMovement', () => {
     });
 
     await expect(service.createMovement(owner, 1, { type: 'out', quantity: 1 })).rejects.toThrow(
-      /Não há SSD 240 GB Kingston no depósito/,
+      /Não há SSD 240 GB Kingston no estoque/,
     );
   });
 
@@ -476,5 +479,39 @@ describe('PartsService.restoreMovement', () => {
       ForbiddenException,
     );
     expect(setMovementArchived).not.toHaveBeenCalled();
+  });
+});
+
+describe('PartsService.categoryOptions & registerCategory', () => {
+  // feliz
+  it('merges default categories with deposit item names and registers new categories without duplicating', async () => {
+    const insertCategory = vi.fn().mockResolvedValue(undefined);
+    const service = makeService({
+      listCategoryNames: vi.fn().mockResolvedValue(['Monitor 75HZ FHD', 'Monitor']),
+      insertCategory,
+    });
+
+    const options = await service.categoryOptions(owner);
+    expect(options.some((item) => item.value === 'Monitor 75HZ FHD')).toBe(true);
+    expect(options.filter((item) => item.label.toLowerCase() === 'monitor')).toHaveLength(1);
+
+    const existing = await service.registerCategory(owner, '  monitor  ');
+    expect(existing).toEqual({ value: 'monitor', label: 'Monitor' });
+    expect(insertCategory).not.toHaveBeenCalled();
+
+    const created = await service.registerCategory(owner, '  Fonte ATX 500W  ');
+    expect(insertCategory).toHaveBeenCalledWith('Fonte ATX 500W', owner.email);
+    expect(created).toEqual({ value: 'Fonte ATX 500W', label: 'Fonte ATX 500W' });
+  });
+
+  // triste
+  it('blocks read-only users from registering new categories', async () => {
+    const insertCategory = vi.fn();
+    const service = makeService({ insertCategory });
+
+    await expect(service.registerCategory(otherUser, 'Cabo HDMI')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(insertCategory).not.toHaveBeenCalled();
   });
 });

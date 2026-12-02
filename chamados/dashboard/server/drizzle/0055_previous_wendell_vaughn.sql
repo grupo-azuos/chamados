@@ -1,0 +1,2 @@
+ALTER TABLE "software"."software_projects" DROP CONSTRAINT "software_projects_color_valid";--> statement-breakpoint
+ALTER TABLE "software"."software_projects" ADD CONSTRAINT "software_projects_color_valid" CHECK ("software"."software_projects"."color" in ('blue', 'green', 'amber', 'purple', 'rose', 'indigo') or "software"."software_projects"."color" ~ '^#[0-9a-fA-F]{6}$');

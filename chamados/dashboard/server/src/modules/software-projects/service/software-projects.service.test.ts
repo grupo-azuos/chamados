@@ -6,8 +6,11 @@ import { sql } from 'drizzle-orm';
 
 import { type RequestUser } from '../../../lib/auth/request-user.type';
 import { type BoardDrillResolver } from '../../dashboard-boards/board-drill.token';
+import { type SoftwareProjectDeliverableRow } from '../../../lib/db/schema/software-project-deliverables.schema';
 import { type SoftwareProjectRow } from '../../../lib/db/schema/software-projects.schema';
 import { type TicketAssigneesService } from '../../tickets/service/ticket-assignees.service';
+import { type SoftwareGitRepository } from '../repository/software-git.repository';
+import { type SoftwareProjectDeliverablesRepository } from '../repository/software-project-deliverables.repository';
 import { type SoftwareProjectsRepository } from '../repository/software-projects.repository';
 import { type SoftwareTimelineRepository } from '../repository/software-timeline.repository';
 import { type FetchedPr, type GithubService } from './github.service';
@@ -47,9 +50,34 @@ function projectRow(overrides: Partial<SoftwareProjectRow> = {}): SoftwareProjec
     githubRepoName: 'azuos-ticket',
     responsibleId: null,
     responsibleName: null,
+    targetDate: null,
+    currentFocus: null,
     status: 'active',
     color: 'blue',
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    createdBy: 'gestor@empresa.com.br',
+    updatedAt: null,
+    updatedBy: null,
+    archivedAt: null,
+    archivedBy: null,
+    ...overrides,
+  };
+}
+
+function deliverableRow(
+  overrides: Partial<SoftwareProjectDeliverableRow> = {},
+): SoftwareProjectDeliverableRow {
+  return {
+    id: 10,
+    projectId: 1,
+    title: 'Entrega inicial',
+    description: 'Detalhes da entrega',
+    status: 'in_progress',
+    dueDate: '2026-12-12',
+    ownerId: 'u-ana',
+    ownerName: 'Ana Exemplo',
+    position: 0,
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
     createdBy: 'gestor@empresa.com.br',
     updatedAt: null,
     updatedBy: null,
@@ -64,8 +92,13 @@ function makeService(
   timelineOverrides: Partial<SoftwareTimelineRepository> = {},
   githubOverrides: Partial<GithubService> = {},
   drills?: BoardDrillResolver,
+  deliverableOverrides: Partial<SoftwareProjectDeliverablesRepository> = {},
+  gitOverrides: Partial<SoftwareGitRepository> = {},
+  directoryOverrides?: Partial<UserDirectoryProvider>,
 ) {
   const repository = {
+    listStatusNames: vi.fn().mockResolvedValue(['active', 'maintenance', 'deprecated']),
+    insertStatus: vi.fn().mockResolvedValue(undefined),
     list: vi.fn().mockResolvedValue({ rows: [projectRow()], total: 1 }),
     findById: vi.fn().mockResolvedValue(projectRow()),
     insert: vi.fn().mockResolvedValue(projectRow()),
@@ -73,6 +106,13 @@ function makeService(
     setArchived: vi.fn().mockResolvedValue(undefined),
     countOpenTicketsByProject: vi.fn().mockResolvedValue({ 1: 3 }),
     countPullRequestsByProject: vi.fn().mockResolvedValue({ 1: 5 }),
+    mapFacts: vi.fn().mockResolvedValue({
+      projects: [projectRow()],
+      events: [],
+      tickets: [],
+      tasks: [],
+      schedule: [],
+    }),
     ...repoOverrides,
   } as unknown as SoftwareProjectsRepository;
 
@@ -103,6 +143,33 @@ function makeService(
     listLogins: vi.fn().mockResolvedValue([]),
   } as unknown as GithubConnectionsRepository;
 
+  const directory = directoryOverrides
+    ? ({
+        listUsers: vi.fn().mockResolvedValue([]),
+        getUserById: vi.fn().mockResolvedValue(null),
+        ...directoryOverrides,
+      } as unknown as UserDirectoryProvider)
+    : undefined;
+
+  const git = {
+    graphOf: vi.fn(),
+    upsertCommits: vi.fn(),
+    syncBranches: vi.fn(),
+    syncTags: vi.fn(),
+    ...gitOverrides,
+  } as unknown as SoftwareGitRepository;
+
+  const deliverables = {
+    listByProject: vi.fn().mockResolvedValue([deliverableRow()]),
+    listForMap: vi.fn().mockResolvedValue([deliverableRow()]),
+    findById: vi.fn().mockResolvedValue(deliverableRow()),
+    nextPosition: vi.fn().mockResolvedValue(1),
+    insert: vi.fn().mockResolvedValue(deliverableRow()),
+    update: vi.fn().mockResolvedValue(deliverableRow({ status: 'done' })),
+    setArchived: vi.fn().mockResolvedValue(undefined),
+    ...deliverableOverrides,
+  } as unknown as SoftwareProjectDeliverablesRepository;
+
   return {
     service: new SoftwareProjectsService(
       repository,
@@ -110,17 +177,47 @@ function makeService(
       githubService,
       assignees,
       connections,
-      undefined,
+      directory,
       drills,
+      git,
+      deliverables,
     ),
     repository,
     timelineRepository,
     githubService,
     assignees,
+    git,
+    deliverables,
   };
 }
 
 describe('SoftwareProjectsService', () => {
+  // feliz
+  it('registers a custom status with the author and reuses names without case differences', async () => {
+    const listStatusNames = vi.fn().mockResolvedValueOnce(['active']).mockResolvedValueOnce(['active', 'Em homologação']);
+    const { service, repository } = makeService({ listStatusNames });
+    expect(await service.registerStatus(admin, '  Em   homologação  ')).toEqual({ value: 'Em homologação', label: 'Em homologação' });
+    expect(repository.insertStatus).toHaveBeenCalledWith('Em homologação', admin.email);
+    listStatusNames.mockResolvedValue(['Em homologação']);
+    expect(await service.registerStatus(admin, 'em homologação')).toEqual({ value: 'Em homologação', label: 'Em homologação' });
+    expect(repository.insertStatus).toHaveBeenCalledOnce();
+  });
+
+  // triste
+  it('refuses status creation before writing when the person cannot edit systems', async () => {
+    const { service, repository } = makeService();
+    await expect(service.registerStatus({ ...admin, roles: { sistema: 'user' }, role: 'user' }, 'Em teste')).rejects.toThrow();
+    expect(repository.insertStatus).not.toHaveBeenCalled();
+    expect(repository.listStatusNames).not.toHaveBeenCalled();
+  });
+
+  // feliz
+  it('keeps labels of existing systems without offering any built-in catalog', async () => {
+    const { service, repository } = makeService({ listStatusNames: vi.fn().mockResolvedValue(['active']) });
+    expect(await service.statusOptions(admin)).toEqual([{ value: 'active', label: 'Ativo' }]);
+    expect(await service.registerStatus(admin, 'ATIVO')).toEqual({ value: 'active', label: 'Ativo' });
+    expect(repository.insertStatus).not.toHaveBeenCalled();
+  });
   it('rejects internal managers before writing a project even with an external admin role', async () => {
     const { service, repository } = makeService();
     const manager: RequestUser = {
@@ -610,6 +707,115 @@ describe('SoftwareProjectsService', () => {
       /* Um lote para cada tipo de atividade — nunca uma gravação por item. */
       expect(timelineRepository.upsertMany).toHaveBeenCalledTimes(3);
       expect(vi.mocked(timelineRepository.upsertMany).mock.calls[0]?.[0]).toHaveLength(1);
+    });
+  });
+
+  describe('map', () => {
+    // feliz
+    it('loads deliverables and skips heavy git commit history for fast map rendering', async () => {
+      const { service, deliverables, git } = makeService();
+
+      const result = await service.map(user, {});
+
+      expect(deliverables.listForMap).toHaveBeenCalledWith([1], {
+        from: undefined,
+        to: undefined,
+        personId: undefined,
+        personLogin: null,
+      });
+      expect(git.graphOf).not.toHaveBeenCalled();
+      expect(result.entries[0]?.deliverables).toHaveLength(1);
+      expect(result.entries[0]?.commits).toEqual([]);
+    });
+
+    // triste
+    it('throws NotFoundException on supportMap when the requested system does not exist', async () => {
+      const { service } = makeService({
+        mapFacts: vi.fn().mockResolvedValue({
+          projects: [],
+          events: [],
+          tickets: [],
+          tasks: [],
+          schedule: [],
+        }),
+      });
+
+      await expect(service.supportMap(999, {})).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('deliverables', () => {
+    // feliz
+    it('lists, creates, updates and archives project deliverables with verified Sistema owners', async () => {
+      const { service, deliverables } = makeService();
+
+      const list = await service.listDeliverables(user, 1);
+      expect(list).toHaveLength(1);
+
+      const created = await service.createDeliverable(admin, 1, {
+        title: 'Visão em Clusters',
+        status: 'in_progress',
+        dueDate: '2026-12-15',
+        ownerId: 'u-ana',
+      });
+      expect(created.id).toBe(10);
+      expect(deliverables.insert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectId: 1,
+          title: 'Visão em Clusters',
+          ownerId: 'u-ana',
+          ownerName: 'Ana Lima',
+          position: 1,
+        }),
+      );
+
+      const updated = await service.updateDeliverable(admin, 1, 10, { status: 'done' });
+      expect(updated.status).toBe('done');
+
+      await service.removeDeliverable(admin, 1, 10);
+      expect(deliverables.setArchived).toHaveBeenCalledWith(10, true, admin.id);
+    });
+
+    // triste
+    it('refuses plain users before writing or deleting any deliverable', async () => {
+      const { service, deliverables } = makeService();
+
+      await expect(
+        service.createDeliverable(user, 1, { title: 'Bloqueada', status: 'planned' }),
+      ).rejects.toThrow('Somente administradores');
+      await expect(service.updateDeliverable(user, 1, 10, { status: 'done' })).rejects.toThrow(
+        'Somente administradores',
+      );
+      await expect(service.removeDeliverable(user, 1, 10)).rejects.toThrow(
+        'Somente administradores',
+      );
+      expect(deliverables.insert).not.toHaveBeenCalled();
+      expect(deliverables.update).not.toHaveBeenCalled();
+      expect(deliverables.setArchived).not.toHaveBeenCalled();
+    });
+
+    // triste
+    it('rejects unknown deliverable owners and missing deliverables cleanly', async () => {
+      const { service } = makeService(
+        {},
+        {},
+        {},
+        undefined,
+        { findById: vi.fn().mockResolvedValue(null) },
+        {},
+        { getUserById: vi.fn().mockResolvedValue(null) },
+      );
+
+      await expect(
+        service.createDeliverable(admin, 1, {
+          title: 'Sem dono válido',
+          status: 'planned',
+          ownerId: 'u-inexistente',
+        }),
+      ).rejects.toThrow(UnprocessableEntityException);
+      await expect(service.updateDeliverable(admin, 1, 999, { status: 'done' })).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 });

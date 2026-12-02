@@ -59,6 +59,21 @@ export class TicketAssigneesService {
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }
 
+  /**
+   * QUEM TEM ACESSO A UM MÓDULO deste sistema — o "Responsável" e os "Participantes" de uma tarefa
+   * e o filtro de responsável: quem tem o módulo `area` liberado (em qualquer papel), mais os
+   * super-admins, que entram nos três. Sem `area`, quem tem algum módulo. O diretório inteiro do
+   * admin-console não serve aqui: a tarefa de Infraestrutura não é de quem nunca entra lá.
+   */
+  async listModuleMembers(area?: TicketArea): Promise<TicketAssigneeOption[]> {
+    const [users, grants] = await Promise.all([this.directory.listUsers(), this.loadGrants()]);
+
+    return users
+      .filter((user) => !user.banned && hasModule(user, grants, area))
+      .map((user) => ({ id: user.id, name: displayName(user), avatarUrl: user.image ?? null }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }
+
   /** A pessoa, SE ela atende `area`. Nulo é "não pode ser responsável por este chamado". */
   async resolve(area: TicketArea, userId: string): Promise<TicketAssigneeOption | null> {
     return (await this.listForArea(area)).find((option) => option.id === userId) ?? null;
@@ -107,6 +122,22 @@ function areasOf(user: DirectoryUser, grants: Grants): TicketArea[] {
   const own = grants.modules.filter((row) => row.userId === user.id);
 
   return TICKET_AREAS.filter((area) => own.some((row) => row.context === area));
+}
+
+/** Esta pessoa é super-admin — pelo UUID, ou pelo e-mail na linha que ainda não tem UUID. */
+function isSuperAdmin(user: DirectoryUser, grants: Grants): boolean {
+  const email = user.email.toLowerCase();
+
+  return grants.superAdmins.some((row) =>
+    row.userId === null ? row.userEmail.toLowerCase() === email : row.userId === user.id,
+  );
+}
+
+/** Tem o módulo `area` liberado (ou algum, sem `area`), em qualquer papel; o super-admin sempre. */
+function hasModule(user: DirectoryUser, grants: Grants, area?: TicketArea): boolean {
+  if (isSuperAdmin(user, grants)) return true;
+
+  return grants.modules.some((row) => row.userId === user.id && (!area || row.context === area));
 }
 
 /** Gestor (e dono e gestor da operação) ou administrador com módulo; o super-admin sempre. */

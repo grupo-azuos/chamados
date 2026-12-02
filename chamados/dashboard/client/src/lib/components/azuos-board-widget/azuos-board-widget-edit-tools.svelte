@@ -81,50 +81,59 @@
   </div>
 {/snippet}
 
-<!-- O peso do bloco na cota do painel, à vista de quem monta — é o que se gasta com ele. -->
-<span
-  aria-label={`Peso: ${weight}`}
-  class="rounded-chip bg-muted text-ink-700 shrink-0 px-2 py-0.5 text-xs font-semibold whitespace-nowrap"
->
-  {weight}
-</span>
-{#if actions.onChangeKind}
-  <!-- Trocar o gráfico sem abrir o editor: os mais usados primeiro, os outros embaixo (Hick). -->
-  <Popover bind:open={isKindOpen}>
-    <PopoverTrigger
-      aria-label={`Trocar o gráfico de ${widget.title}`}
-      class="control-lg rounded-control bg-muted text-ink-900 hover:bg-accent focus-visible:ring-ring/50 flex items-center gap-1.5 text-xs font-semibold focus-visible:ring-[3px] focus-visible:outline-none"
-    >
-      <current.icon class="text-primary size-4" aria-hidden="true" />
-      <span class="hidden sm:inline">{current.short}</span>
-      <ChevronDown class="text-ink-500 size-3.5" aria-hidden="true" />
-    </PopoverTrigger>
-    <PopoverContent
-      align="end"
-      class="rounded-surface border-transparent bg-popover ring-foreground/8 w-64 p-2 shadow-xl ring-1"
-    >
-      {@render kindGroup('Mais usados', MAIN_KINDS)}
-      {@render kindGroup('Outros', OTHER_KINDS)}
-    </PopoverContent>
-  </Popover>
-{/if}
-<AzuosActionButton
-  data={{ label: `Configurar ${widget.title}` }}
-  ui={{ variant: 'ghost', icon: Settings2, isIconOnly: true }}
-  actions={{ onClick: () => actions.onEdit(widget.id) }}
-/>
-<span class="border-border ml-2 border-l pl-2">
-  {#if isArmed}
+{#if isArmed}
+  <!-- Confirmar a remoção no espaço da própria barra: num bloco estreito (1 ponto), manter peso,
+       tipo e configurar junto empurrava o "Remover?" para fora da moldura. -->
+  <div class="flex min-w-0 items-center gap-1">
     <AzuosActionButton
       data={{ label: 'Remover?' }}
       ui={{ variant: 'danger', size: 'sm', icon: Trash2 }}
       actions={{ onClick: () => actions.onRemove(widget.id) }}
     />
-  {:else}
+    <AzuosActionButton
+      data={{ label: 'Cancelar' }}
+      ui={{ variant: 'ghost', size: 'sm' }}
+      actions={{ onClick: () => (isArmed = false) }}
+    />
+  </div>
+{:else}
+  <!-- O peso do bloco na cota do painel, à vista de quem monta — é o que se gasta com ele. -->
+  <span
+    aria-label={`Peso: ${weight}`}
+    class="rounded-chip bg-muted text-ink-700 shrink-0 px-2 py-0.5 text-xs font-semibold whitespace-nowrap"
+  >
+    {weight}
+  </span>
+  {#if actions.onChangeKind}
+    <!-- Trocar o gráfico sem abrir o editor: os mais usados primeiro, os outros embaixo (Hick). -->
+    <Popover bind:open={isKindOpen}>
+      <PopoverTrigger
+        aria-label={`Trocar o gráfico de ${widget.title}`}
+        class="control-lg rounded-control bg-muted text-ink-900 hover:bg-accent focus-visible:ring-ring/50 flex min-w-0 items-center gap-1.5 text-xs font-semibold focus-visible:ring-3 focus-visible:outline-none"
+      >
+        <current.icon class="text-primary size-4 shrink-0" aria-hidden="true" />
+        <span class="hidden min-w-0 truncate whitespace-nowrap sm:inline">{current.short}</span>
+        <ChevronDown class="text-ink-500 size-3.5 shrink-0" aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        class="rounded-surface border-transparent bg-popover ring-foreground/8 w-64 p-2 shadow-xl ring-1"
+      >
+        {@render kindGroup('Mais usados', MAIN_KINDS)}
+        {@render kindGroup('Outros', OTHER_KINDS)}
+      </PopoverContent>
+    </Popover>
+  {/if}
+  <AzuosActionButton
+    data={{ label: `Configurar ${widget.title}` }}
+    ui={{ variant: 'ghost', icon: Settings2, isIconOnly: true }}
+    actions={{ onClick: () => actions.onEdit(widget.id) }}
+  />
+  <span class="border-border ml-1 shrink-0 border-l pl-1">
     <AzuosActionButton
       data={{ label: `Remover ${widget.title}` }}
       ui={{ variant: 'ghost', icon: Trash2, isIconOnly: true }}
       actions={{ onClick: () => (isArmed = true) }}
     />
-  {/if}
-</span>
+  </span>
+{/if}

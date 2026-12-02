@@ -33,8 +33,20 @@
    * O `size` do `Button`, mais abaixo, continua entrando — mas só pelo tamanho do ícone e
    * pelo espaço entre ícone e texto. A altura é nossa.
    */
+  /*
+   * O DESENHO INTEIRO DO BOTÃO mora aqui — também o arranjo de dentro (ícone e texto lado a lado,
+   * no meio, numa linha só), e não só a cor e a altura. Num `<a>` com o desenho do botão ("Abrir o
+   * chamado"), não há o `Button` do shadcn por baixo para dar esse arranjo: o link era uma linha de
+   * texto comum, o ícone subia para cima do texto e o texto vazava para fora da pílula.
+   */
   export const actionButton = tv({
-    base: 'rounded-button max-w-full min-w-0 align-middle font-semibold shadow-xs transition-all',
+    base: [
+      'rounded-button max-w-full min-w-0 align-middle font-semibold shadow-xs transition-all',
+      'inline-flex items-center justify-center gap-1.5 text-sm whitespace-nowrap select-none',
+      'focus-visible:ring-ring/50 outline-none focus-visible:ring-3',
+      'disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50',
+      "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    ],
     variants: {
       variant: {
         primary: 'bg-primary text-primary-foreground hover:bg-primary/90',

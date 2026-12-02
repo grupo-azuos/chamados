@@ -4,6 +4,12 @@
   import { fn } from 'storybook/test';
 
   import InventoryDisposalListView from './azuos-inventory-disposal-list-view.svelte';
+  import {
+    dataViewActionsOf,
+    dataViewPagingOf,
+    dataViewStateOf,
+    SETTLED_DATA_VIEW,
+  } from '$lib/utils/data-view.fixture.test-support';
 
   function disposal(overrides: Partial<InventoryMovement> = {}): InventoryMovement {
     return {
@@ -43,22 +49,14 @@
     }),
   ];
 
-  const noFilter = { reason: '' as const };
-
-  const settled = {
-    isLoading: false,
-    isEmpty: false,
-    isFilteredOut: false,
-    isTruncated: false,
-    error: null,
-  };
-
-  const actions = {
-    onReasonChange: fn(),
-    onClearFilters: fn(),
-    onRetry: fn(),
-    onRegister: fn(),
-  };
+  const view = dataViewStateOf({
+    paging: dataViewPagingOf('card', disposals.length),
+    cardCounts: { month: 1, emptied: 1, broken: 1, expired: 1 },
+    indicatorCounts: { lost: 0, 'with-note': 2 },
+  });
+  const data = { disposals, visibleDisposals: disposals, units: 4, items: [], authors: [], view };
+  const none = { ...data, disposals: [], visibleDisposals: [], units: 0 };
+  const actions = { ...dataViewActionsOf(fn), onRetry: fn(), onRegister: fn() };
 
   const { Story } = defineMeta({
     title: 'Features/Disposal/AzuosInventoryDisposalListView',
@@ -66,85 +64,21 @@
   });
 </script>
 
-<!-- O uso mais comum: descartes por motivos diferentes, com e sem observação. -->
-<Story
-  name="Default"
-  args={{
-    data: { disposals, total: 3, units: 4, filter: noFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- O uso mais comum: descartes por motivos diferentes, com o resumo. -->
+<Story name="Default" args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- A MESMA tela em 400px (skill `ui-standards`). -->
-<Story
-  name="Mobile"
-  parameters={{ viewport: { defaultViewport: 'mobile1' } }}
-  args={{
-    data: { disposals, total: 3, units: 4, filter: noFilter },
-    state: settled,
-    actions,
-  }}
-/>
+<!-- A lista: a tabela que rola. -->
+<Story name="Table" args={{ data: { ...data, view: { ...view, paging: dataViewPagingOf('table', disposals.length) } }, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- Carregando: ninguém diz "nenhum descarte" antes de a consulta terminar. -->
-<Story
-  name="Loading"
-  args={{
-    data: { disposals: [], total: 0, units: 0, filter: noFilter },
-    state: { ...settled, isLoading: true },
-    actions,
-  }}
-/>
+<Story name="Celular" globals={{ viewport: { value: 'celular' } }} args={{ data, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- Nada foi descartado ainda: vazio de verdade, com o primeiro passo à mão. -->
-<Story
-  name="Empty"
-  args={{
-    data: { disposals: [], total: 0, units: 0, filter: noFilter },
-    state: { ...settled, isEmpty: true },
-    actions,
-  }}
-/>
+<Story name="Loading" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isLoading: true }, actions }} />
 
-<!-- Vazio POR CAUSA DO FILTRO: outra frase e outra saída. -->
-<Story
-  name="FilteredOut"
-  args={{
-    data: { disposals: [], total: 0, units: 0, filter: { reason: 'obsolete' } },
-    state: { ...settled, isFilteredOut: true },
-    actions,
-  }}
-/>
+<Story name="Empty" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isEmpty: true }, actions }} />
 
-<!-- Falha: o motivo na tela, com o caminho de volta. -->
-<Story
-  name="WithError"
-  args={{
-    data: { disposals: [], total: 0, units: 0, filter: noFilter },
-    state: { ...settled, error: 'Não consegui falar com o servidor.' },
-    actions,
-  }}
-/>
+<Story name="FilteredOut" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isFilteredOut: true, hasFilter: true }, actions }} />
 
-<!-- Caso limite: nome e observação compridos, e uma quantidade grande. -->
-<Story
-  name="LongText (edge case)"
-  args={{
-    data: {
-      disposals: [
-        disposal({
-          itemName: 'Suporte articulado de parede para monitor de até 32 polegadas com inclinação',
-          quantity: 120,
-          reason: 'obsolete',
-          note: 'Comprados para a sala de reunião antiga e nunca instalados. A sala foi reformada com monitores maiores, que não cabem neste suporte; doados para a escola do bairro.',
-        }),
-      ],
-      total: 1,
-      units: 120,
-      filter: noFilter,
-    },
-    state: { ...settled, isTruncated: true },
-    actions,
-  }}
-/>
+<Story name="Error" args={{ data: none, state: { ...SETTLED_DATA_VIEW, error: 'Não consegui falar com o servidor.' }, actions }} />
+
+<!-- Caso limite: a lista passou do teto — os mais antigos continuam guardados. -->
+<Story name="Truncated" args={{ data, state: { ...SETTLED_DATA_VIEW, isTruncated: true }, actions }} />

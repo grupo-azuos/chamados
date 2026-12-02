@@ -1,4 +1,4 @@
-import { parseDate } from '@internationalized/date';
+import { getLocalTimeZone, parseDate, today } from '@internationalized/date';
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -59,6 +59,17 @@ describe('AzuosCalendar', () => {
     expect(screen.getByRole('button', { name: 'Ir para o mês seguinte' })).toBeInTheDocument();
     expect(dayOf('14')).toHaveAttribute('data-selected');
     expect(document.querySelector('select')).toBeNull();
+  });
+
+  // triste
+  it('marks today on the day circle, never as a square behind the chosen day', () => {
+    const now = today(getLocalTimeZone());
+    render(AzuosCalendar, { props: { data: { value: now } } });
+
+    const day = dayOf(String(now.day));
+    const cell = day.closest('[data-today]:not([data-bits-day])');
+    expect(day.className).toContain('data-today:data-selected:bg-primary');
+    expect(cell?.className ?? '').not.toContain('data-today:bg-accent');
   });
 
   // feliz

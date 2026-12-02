@@ -10,6 +10,7 @@
   A tela atual vem por `activeHref` (quem compõe lê o endereço): a barra não navega sozinha.
 
   - `data`: `activeHref`, `person` (nome e foto, ou nulo) e `theme`.
+  - `ui.notifications`: o sininho da pessoa, antes do tema (quem compõe desenha; sem ele, nada).
   - `state.isSigningOut`: o botão de sair em "Saindo…".
   - `actions`: `onToggleTheme` e `onSignOut`.
 -->
@@ -31,9 +32,13 @@
     { href: '/support/systems', label: 'Sistemas', shortLabel: 'Sistemas' },
   ] as const;
 
+  import type { Snippet } from 'svelte';
+
   export const SUPPORT_PROFILE_HREF = '/support/profile';
 
   export type AzuosSupportNavbarProps = {
+    /** O sininho: quem pediu também é avisado do andamento do chamado dele. */
+    ui?: { notifications?: Snippet };
     data: {
       /** O endereço da tela aberta — marca o link dela. */
       activeHref: string;
@@ -58,7 +63,7 @@
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import { cn } from '$lib/utils/cn';
 
-  let { data, state, actions }: AzuosSupportNavbarProps = $props();
+  let { data, ui, state, actions }: AzuosSupportNavbarProps = $props();
 
   const ICONS = { '/support': FilePlus2, '/support/tickets': Search, '/support/systems': Network } as const;
   const isOnProfile = $derived(data.activeHref === SUPPORT_PROFILE_HREF);
@@ -95,6 +100,10 @@
     </nav>
 
     <div class="flex shrink-0 items-center gap-1">
+      {#if ui?.notifications}
+        {@render ui.notifications()}
+      {/if}
+
       <ActionButton
         data={{ label: data.theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro' }}
         ui={{ variant: 'ghost', size: 'sm', icon: data.theme === 'dark' ? Sun : Moon, isIconOnly: true }}

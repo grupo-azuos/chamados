@@ -6,16 +6,17 @@ import { softwareProjectsApi } from '$lib/api/software-projects.api';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { persistedFilterStore } from '$lib/hooks/use-persisted-filters/use-persisted-filters.svelte';
+import { TICKETS_QUERY_KEY } from '$lib/hooks/use-ticket-list/use-ticket-list.svelte';
 import {
   parseProjectMapPrefs,
+  searchProjectMapEntries,
   type ProjectMapModel,
   type ProjectMapPrefs,
 } from '$lib/hooks/use-project-map/use-project-map.svelte';
 
 /**
- * O MODEL DO MAPA DE UM SISTEMA NA CENTRAL — o mesmo mapa da tela de Projetos, de um sistema só,
- * para quem pede chamado. As escolhas (período, pessoa, onde a ilha ficou, "só merges") ficam
- * salvas como as do painel, mas noutro lugar: são de outra tela.
+ * O MODEL DO MAPA DE UM SISTEMA NA CENTRAL — o mesmo mapa leve (Clusters e Timeline Fluxo) da tela
+ * de Projetos, focado em um sistema só, para quem pede chamado acompanhar o andamento e prazos.
  */
 export type SupportSystemMapModel = Omit<ProjectMapModel, 'data'> & {
   data: Omit<ProjectMapModel['data'], 'view'> & { name: string | null };
@@ -23,15 +24,17 @@ export type SupportSystemMapModel = Omit<ProjectMapModel, 'data'> & {
 
 const DEFAULTS: ProjectMapPrefs = {
   view: 'map',
+  mapMode: 'clusters',
+  statusFilter: 'all',
+  groupBy: 'project',
   projectIds: [],
-  positions: {},
   from: null,
   to: null,
   personId: '',
-  onlyMerges: false,
 };
 
 export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
+  let search = $state('');
   const prefsStore = persistedFilterStore<ProjectMapPrefs>({
     screen: 'support-system-map',
     defaults: DEFAULTS,
@@ -51,11 +54,12 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
       })),
     ),
   );
+  /* Só quem atende o módulo Sistema (admins de Sistema + super-admins), igual a Chamados. */
   const people = mirrorStore(
     createQuery(
       writable({
-        queryKey: ['tickets', 'people-options'],
-        queryFn: () => ticketsApi.peopleOptions(),
+        queryKey: [...TICKETS_QUERY_KEY, 'assignee-options', 'sistema'],
+        queryFn: () => ticketsApi.assigneeOptions('sistema'),
         staleTime: 5 * 60_000,
       }),
     ),
@@ -65,17 +69,26 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
 
   return {
     data: {
+      get search() {
+        return search;
+      },
+      get mapMode() {
+        return prefs.current.mapMode;
+      },
+      get statusFilter() {
+        return prefs.current.statusFilter;
+      },
+      get groupBy() {
+        return prefs.current.groupBy;
+      },
       get name() {
         return map.current.data?.entries[0]?.project.name ?? null;
       },
       get entries() {
-        return map.current.data?.entries ?? [];
+        return searchProjectMapEntries(map.current.data?.entries ?? [], search);
       },
       projects: [],
       projectIds: [],
-      get positions() {
-        return prefs.current.positions;
-      },
       get period() {
         return { from: prefs.current.from, to: prefs.current.to };
       },
@@ -89,12 +102,6 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
           photo: person.avatarUrl ?? null,
         }));
       },
-      get personLogin() {
-        return map.current.data?.personLogin ?? null;
-      },
-      get onlyMerges() {
-        return prefs.current.onlyMerges;
-      },
     },
     state: {
       get isLoading() {
@@ -105,17 +112,17 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
       },
     },
     actions: {
+      onSearchChange: (value) => {
+        search = value;
+      },
       onViewChange: () => {},
+      onMapModeChange: (mapMode) => update({ mapMode }),
+      onStatusFilterChange: (statusFilter) => update({ statusFilter }),
+      onGroupByChange: (groupBy) => update({ groupBy }),
       onProjectsChange: () => {},
-      onIslandMove: (projectId, position) =>
-        prefsStore.update((current) => ({
-          ...current,
-          positions: { ...current.positions, [projectId]: position },
-        })),
-      onResetLayout: () => update({ positions: {} }),
       onPeriodChange: (period) => update({ from: period.from, to: period.to }),
       onPersonChange: (personId) => update({ personId }),
-      onOnlyMergesChange: (onlyMerges) => update({ onlyMerges }),
+      onCopyShareLink: () => {},
     },
   };
 }

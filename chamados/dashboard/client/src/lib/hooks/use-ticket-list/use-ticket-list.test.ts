@@ -1,5 +1,6 @@
-import { type Ticket } from '@template/shared/schemas/ticket.schema';
+import { TICKET_UNASSIGNED_FILTER, type Ticket } from '@template/shared/schemas/ticket.schema';
 import { render, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { replaceState } from '$app/navigation';
@@ -99,182 +100,175 @@ function visitingUrl(path = '/infra/tickets') {
   (currentPage as { url: URL }).url = new URL(`http://localhost:5173${path}`);
 }
 
+function setUp(path = '/infra/tickets') {
+  visitingUrl(path);
+  window.localStorage.clear();
+  vi.mocked(ticketsApi.list)
+    .mockReset()
+    .mockResolvedValue(page([ticket()]));
+  vi.mocked(ticketsApi.dashboard).mockReset().mockResolvedValue(emptyDashboard);
+  vi.mocked(ticketsApi.assigneeOptions).mockResolvedValue([
+    { id: 'u-ana', name: 'Ana Lima', avatarUrl: 'https://fotos.example/ana.png' },
+  ]);
+  vi.mocked(replaceState).mockClear();
+}
+
 describe('useTicketListModel', () => {
-  beforeEach(() => {
-    visitingUrl();
-    vi.mocked(ticketsApi.list).mockResolvedValue(page([ticket()]));
-    vi.mocked(ticketsApi.dashboard).mockResolvedValue(emptyDashboard);
-    vi.mocked(ticketsApi.assigneeOptions).mockResolvedValue([
-      { id: 'u-ana', name: 'Ana Lima', avatarUrl: 'https://fotos.example/ana.png' },
-    ]);
+  beforeEach(() => setUp());
+
+  // feliz
+  it('brings the queue of the area at once, up to the ceiling', async () => {
+    const model = await mountLoadedModel();
+
+    expect(model.data.tickets[0]?.protocol).toBe('CH-0001');
+    expect(ticketsApi.list).toHaveBeenCalledWith(
+      expect.objectContaining({ area: 'infra', page: 1, pageSize: TICKETS_BOARD_SIZE }),
+    );
   });
 
   // feliz
-  it('brings the queue translated into the contract', async () => {
+  it('sends the department, the panel and the chosen card together to the API', async () => {
     const model = await mountLoadedModel();
 
-    expect(model.data.tickets).toHaveLength(1);
-    expect(model.data.tickets[0]?.protocol).toBe('CH-0001');
+    model.actions.onFeaturedChange('rh');
+    model.actions.onPanelFilterChange('priority', 'high');
+    model.actions.onCardToggle('waiting');
+
+    await waitFor(() =>
+      expect(ticketsApi.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          department: 'rh',
+          priority: 'high',
+          statusGroup: 'waiting',
+          status: undefined,
+        }),
+      ),
+    );
   });
 
-  it('sends every filter together to the API', async () => {
+  // feliz
+  it('asks for the queue of the person picked, offering the people of the area with photo', async () => {
     const model = await mountLoadedModel();
-
-    model.actions.onStatusChange('open');
-    model.actions.onDepartmentChange('rh');
-
-    await waitFor(() => {
-      expect(ticketsApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'open', department: 'rh' }),
-      );
-    });
-  });
-
-  it('asks for the queue of the responsible person picked, with the people of the area', async () => {
-    const model = await mountLoadedModel();
-
-    model.actions.onAssigneeChange('u-ana');
-
-    await waitFor(() => {
-      expect(ticketsApi.list).toHaveBeenCalledWith(expect.objectContaining({ assigneeId: 'u-ana' }));
-    });
     await waitFor(() => expect(model.data.assigneeOptions).toHaveLength(2));
-    expect(ticketsApi.assigneeOptions).toHaveBeenCalledWith('infra');
-  });
 
-  /* Estágio e grupo são o MESMO filtro em dois tamanhos: os dois juntos pediriam "aberto E
-     aguardando", que não acha nada. Escolher um limpa o outro. */
-  it('filters by a whole group of stages, dropping the single stage that was on', async () => {
-    const model = mountModel();
-
-    model.actions.onStatusChange('open');
-    model.actions.onStatusGroupChange('waiting');
+    model.actions.onPanelFilterChange('assigneeId', TICKET_UNASSIGNED_FILTER);
 
     await waitFor(() =>
       expect(ticketsApi.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({ statusGroup: 'waiting', status: undefined }),
-      ),
-    );
-    expect(model.data.filter).toMatchObject({ status: '', statusGroup: 'waiting' });
-
-    model.actions.onStatusChange('in_progress');
-
-    await waitFor(() =>
-      expect(ticketsApi.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({ status: 'in_progress', statusGroup: undefined }),
+        expect.objectContaining({ assigneeId: TICKET_UNASSIGNED_FILTER }),
       ),
     );
   });
 
-  it('clears every filter at once', async () => {
+  // feliz
+  it('opens on the "open" card when the Panel link asks for it', async () => {
+    setUp('/infra/tickets?status=open');
     const model = await mountLoadedModel();
 
-    model.actions.onStatusChange('resolved');
-    model.actions.onSearchChange('impressora');
-    await waitFor(() => expect(model.data.filter.status).toBe('resolved'));
-
-    model.actions.onClearFilters();
-
-    await waitFor(() => {
-      expect(model.data.filter.status).toBe('');
-      expect(model.data.filter.search).toBe('');
-    });
+    expect(model.data.view.cardKey).toBe('open');
+    expect(ticketsApi.list).toHaveBeenCalledWith(expect.objectContaining({ status: 'open' }));
   });
 
-  it('navigates to another page when requested', async () => {
+  // feliz
+  it('clears every cut at once', async () => {
     const model = await mountLoadedModel();
+    model.actions.onFeaturedChange('rh');
+    model.actions.onIndicatorToggle('high');
+    flushSync();
 
-    model.actions.onPageChange(3);
+    model.actions.onClearAll();
+    flushSync();
 
-    await waitFor(() => {
-      expect(model.data.paging?.page).toBe(3);
-      expect(ticketsApi.list).toHaveBeenCalledWith(expect.objectContaining({ page: 3 }));
-    });
+    expect(model.data.view.featuredValue).toBe('');
+    expect(model.data.view.indicatorKeys).toEqual([]);
+    expect(model.state.hasFilter).toBe(false);
   });
 
-  it('resets to page 1 when any filter changes', async () => {
+  // feliz
+  it('counts the chips over what came, and keeps the cards on the indicators of the area', async () => {
+    vi.mocked(ticketsApi.list).mockResolvedValue(
+      page([ticket(), ticket({ id: 2, assigneeId: 'u-ana', priority: 'low' })]),
+    );
+    vi.mocked(ticketsApi.dashboard).mockResolvedValue({ ...emptyDashboard, open: 40 });
     const model = await mountLoadedModel();
 
-    model.actions.onPageChange(2);
-    await waitFor(() => expect(model.data.paging?.page).toBe(2));
-
-    model.actions.onStatusChange('open');
-
-    await waitFor(() => {
-      expect(model.data.paging?.page).toBe(1);
-      expect(ticketsApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'open', page: 1 }),
-      );
-    });
+    await waitFor(() => expect(model.data.dashboard?.open).toBe(40));
+    expect(model.data.view.indicatorCounts).toMatchObject({ unassigned: 1, high: 1 });
   });
 
   // triste
-  /* "Ainda não há chamado" e "o filtro escondeu tudo" pedem ações opostas de quem lê. */
-  it('separates an empty queue from a queue hidden by the filter', async () => {
+  it('separates an empty queue from a queue hidden by the cuts', async () => {
     vi.mocked(ticketsApi.list).mockResolvedValue(page([]));
-    const model = await mountLoadedModel();
+    const empty = await mountLoadedModel();
+    expect(empty.state.isEmpty).toBe(true);
 
-    expect(model.state.isEmpty).toBe(true);
-    expect(model.state.isFilteredOut).toBe(false);
-
-    model.actions.onStatusChange('resolved');
-
-    await waitFor(() => {
-      expect(model.state.isFilteredOut).toBe(true);
-      expect(model.state.isEmpty).toBe(false);
-    });
+    vi.mocked(ticketsApi.list).mockResolvedValue(page([ticket()]));
+    const filtered = await mountLoadedModel();
+    filtered.actions.onIndicatorToggle('cancelled');
+    flushSync();
+    expect(filtered.state.isFilteredOut).toBe(true);
+    expect(filtered.state.isEmpty).toBe(false);
   });
 
+  // triste
   it('does not call the queue empty while it is still loading', () => {
+    vi.mocked(ticketsApi.list).mockReturnValue(new Promise(() => {}));
     const model = mountModel();
 
     expect(model.state.isLoading).toBe(true);
     expect(model.state.isEmpty).toBe(false);
   });
 
+  // triste
   it('reports the failure with the reason the server gave', async () => {
-    vi.mocked(ticketsApi.list).mockRejectedValue(new ApiError(500, 'O banco está ocupado.'));
+    vi.mocked(ticketsApi.list).mockRejectedValue(new ApiError(503, 'Banco fora do ar.'));
     const model = mountModel();
 
-    await waitFor(() => expect(model.state.error).toBe('O banco está ocupado.'));
+    await waitFor(() => expect(model.state.error).toBe('Banco fora do ar.'));
   });
 
-  /* Truncar calado é mentir sobre o tamanho da fila. */
-  it('says the page does not hold everything that matched', async () => {
-    vi.mocked(ticketsApi.list).mockResolvedValue(page([ticket()], 240));
+  // triste
+  it('says the queue came cut, and then searches the longest term on the server too', async () => {
+    vi.mocked(ticketsApi.list).mockResolvedValue(page([ticket()], 900));
     const model = await mountLoadedModel();
-
     expect(model.state.isTruncated).toBe(true);
-    expect(model.data.total).toBe(240);
+
+    model.actions.onSearchChange('bia impressora');
+    flushSync();
+
+    await waitFor(() =>
+      expect(ticketsApi.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'impressora' }),
+      ),
+    );
   });
 
-  /* "Quanto tempo levamos para resolver" é uma pergunta sobre o atendimento inteiro. */
-  it('does not refetch the indicators when a list filter changes', async () => {
+  // triste
+  it('does not refetch the indicators when a cut changes', async () => {
     const model = await mountLoadedModel();
     await waitFor(() => expect(ticketsApi.dashboard).toHaveBeenCalledOnce());
 
-    model.actions.onStatusChange('resolved');
-    await waitFor(() => expect(model.data.filter.status).toBe('resolved'));
+    model.actions.onPanelFilterChange('status', 'resolved');
+    flushSync();
 
     expect(ticketsApi.dashboard).toHaveBeenCalledOnce();
   });
 
   describe('onExportReport', () => {
     // feliz
-    it('downloads the file with the same filters as the queue', async () => {
+    it('downloads the file with the same cut as the queue', async () => {
       vi.mocked(ticketsApi.exportReport).mockResolvedValue({
         blob: new Blob(['x']),
         fileName: 'chamados.xlsx',
       });
       const model = await mountLoadedModel();
-      model.actions.onDepartmentChange('rh');
-      await waitFor(() => expect(model.data.filter.department).toBe('rh'));
+      model.actions.onFeaturedChange('rh');
 
       model.actions.onExportReport('xlsx');
       await waitFor(() => expect(model.state.exportingFormat).toBeNull());
 
       expect(ticketsApi.exportReport).toHaveBeenCalledWith(
-        expect.objectContaining({ department: 'rh' }),
+        expect.objectContaining({ department: 'rh', area: 'infra' }),
         'xlsx',
       );
       expect(triggerBrowserDownload).toHaveBeenCalledWith(expect.any(Blob), 'chamados.xlsx');
@@ -298,107 +292,50 @@ describe('useTicketListModel', () => {
 });
 
 describe('useTicketListModel — the board view', () => {
-  beforeEach(() => {
-    visitingUrl();
-    vi.mocked(ticketsApi.list).mockReset().mockResolvedValue(page([ticket()]));
-    vi.mocked(ticketsApi.dashboard).mockResolvedValue(emptyDashboard);
-    vi.mocked(ticketsApi.assigneeOptions).mockResolvedValue([]);
-    vi.mocked(replaceState).mockClear();
+  beforeEach(() => setUp());
+
+  // feliz
+  it('opens on the board when the address asks, with the same single query', async () => {
+    setUp('/infra/tickets?view=kanban');
+    const model = await mountLoadedModel();
+
+    expect(model.data.queueView).toBe('kanban');
+    expect(ticketsApi.list).toHaveBeenCalledTimes(1);
   });
 
   // feliz
-  it('opens on the board when the address asks, bringing every ticket and no pages', async () => {
-    visitingUrl('/infra/tickets?view=kanban');
-    const model = await mountLoadedModel();
-
-    expect(model.data.view).toBe('kanban');
-    expect(model.data.paging).toBeUndefined();
-    expect(ticketsApi.list).toHaveBeenCalledTimes(1);
-    expect(ticketsApi.list).toHaveBeenCalledWith(
-      expect.objectContaining({ page: 1, pageSize: TICKETS_BOARD_SIZE, area: 'infra' }),
-    );
-  });
-
   it('switches to the board and back, writing the choice on the address', async () => {
     const model = await mountLoadedModel();
 
     model.actions.onViewChange('kanban');
-    await waitFor(() =>
-      expect(ticketsApi.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({ pageSize: TICKETS_BOARD_SIZE }),
-      ),
-    );
-    expect(currentPage.url.searchParams.get('view')).toBe('kanban');
+    await waitFor(() => expect(model.data.queueView).toBe('kanban'));
+    expect(replaceState).toHaveBeenCalled();
 
     model.actions.onViewChange('list');
-    await waitFor(() => expect(model.data.paging?.page).toBe(1));
-    expect(currentPage.url.searchParams.has('view')).toBe(false);
-  });
-
-  it('applies the same filters of the list to the board', async () => {
-    visitingUrl('/infra/tickets?view=kanban');
-    const model = await mountLoadedModel();
-
-    model.actions.onSearchChange('impressora');
-    model.actions.onStatusGroupChange('waiting');
-    model.actions.onDepartmentChange('rh');
-
-    await waitFor(() =>
-      expect(ticketsApi.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          search: 'impressora',
-          statusGroup: 'waiting',
-          department: 'rh',
-          pageSize: TICKETS_BOARD_SIZE,
-        }),
-      ),
-    );
-  });
-
-  it('says the board does not hold everything that matched', async () => {
-    visitingUrl('/infra/tickets?view=kanban');
-    vi.mocked(ticketsApi.list).mockResolvedValue(page([ticket()], 450));
-    const model = await mountLoadedModel();
-
-    expect(model.state.isTruncated).toBe(true);
-    expect(model.data.total).toBe(450);
+    await waitFor(() => expect(model.data.queueView).toBe('list'));
   });
 
   // triste
-  it('ignores a view the address made up, and a click on the view already in use', async () => {
-    visitingUrl('/infra/tickets?view=gantt');
+  it('ignores a click on the view already in use', async () => {
     const model = await mountLoadedModel();
 
-    expect(model.data.view).toBe('list');
     model.actions.onViewChange('list');
 
     expect(replaceState).not.toHaveBeenCalled();
-  });
-
-  it('shows the error of the board and asks again on retry', async () => {
-    visitingUrl('/infra/tickets?view=kanban');
-    vi.mocked(ticketsApi.list).mockRejectedValueOnce(new ApiError(500, 'Banco fora do ar.'));
-    const model = mountModel();
-
-    await waitFor(() => expect(model.state.error).toBe('Banco fora do ar.'));
-    model.actions.onRetry();
-
-    await waitFor(() => expect(model.state.error).toBeNull());
   });
 });
 
 describe('useTicketListModel — the system filter', () => {
   beforeEach(() => {
-    visitingUrl('/system/tickets');
-    vi.mocked(ticketsApi.list).mockReset().mockResolvedValue(page([ticket({ area: 'sistema' })]));
-    vi.mocked(ticketsApi.dashboard).mockResolvedValue(emptyDashboard);
-    vi.mocked(ticketsApi.assigneeOptions).mockResolvedValue([]);
-    vi.mocked(softwareProjectsApi.list).mockReset().mockResolvedValue({
-      items: [{ id: 7, name: 'Portal do cliente' }] as never,
-      total: 1,
-      page: 1,
-      pageSize: 100,
-    });
+    setUp('/system/tickets');
+    vi.mocked(softwareProjectsApi.list)
+      .mockReset()
+      .mockResolvedValue({
+        items: [{ id: 7, name: 'Portal do cliente' }] as never,
+        total: 1,
+        page: 1,
+        pageSize: 100,
+      });
   });
 
   // feliz
@@ -408,38 +345,47 @@ describe('useTicketListModel — the system filter', () => {
       expect(model.data.projectOptions).toEqual([{ value: '7', label: 'Portal do cliente' }]),
     );
 
-    model.actions.onProjectChange('7');
+    model.actions.onPanelFilterChange('projectId', '7');
 
     await waitFor(() =>
-      expect(ticketsApi.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({ area: 'sistema', projectId: 7 }),
-      ),
+      expect(ticketsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 7 })),
     );
-    expect(model.state.isFilteredOut).toBe(false);
   });
 
   // triste
   it('never asks for systems, nor sends one, outside the System queue', async () => {
-    visitingUrl('/infra/tickets?projectId=7');
     const model = await mountLoadedModel('infra');
+    model.actions.onPanelFilterChange('projectId', '7');
+    flushSync();
 
+    await waitFor(() =>
+      expect(ticketsApi.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ projectId: undefined }),
+      ),
+    );
     expect(softwareProjectsApi.list).not.toHaveBeenCalled();
-    expect(model.data.projectOptions).toEqual([]);
-    expect(ticketsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: undefined }));
   });
 
+  // triste
   it('refuses a system id that is not a number', async () => {
-    visitingUrl('/system/tickets?projectId=abc');
     const model = await mountLoadedModel('sistema');
+    model.actions.onPanelFilterChange('projectId', 'abc');
+    flushSync();
 
-    expect(model.data.filter.projectId).toBe('');
+    await waitFor(() =>
+      expect(ticketsApi.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ projectId: undefined }),
+      ),
+    );
   });
 });
 
 describe('toProjectFilterOptions', () => {
   // feliz
   it('turns each system into an option by its id', () => {
-    expect(toProjectFilterOptions([{ id: 3, name: 'ERP' }])).toEqual([{ value: '3', label: 'ERP' }]);
+    expect(toProjectFilterOptions([{ id: 3, name: 'ERP' }])).toEqual([
+      { value: '3', label: 'ERP' },
+    ]);
   });
 
   // triste

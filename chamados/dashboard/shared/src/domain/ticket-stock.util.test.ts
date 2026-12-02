@@ -49,13 +49,13 @@ describe('refuseTicketStockItem', () => {
   // triste
   it('says how much is left when the take-out does not fit', () => {
     expect(refuseTicketStockItem({ ...base, direction: 'out', quantity: 4 })).toBe(
-      'Só há 3 de Mouse USB disponível no depósito.',
+      'Só há 3 de Mouse USB disponível no estoque.',
     );
   });
 
   it('says there is none when nothing is left', () => {
     expect(refuseTicketStockItem({ ...base, direction: 'out', available: 0 })).toBe(
-      'Não há Mouse USB disponível no depósito.',
+      'Não há Mouse USB disponível no estoque.',
     );
   });
 });
@@ -72,7 +72,7 @@ describe('refuseTicketStockSettlement', () => {
   it('refuses closing when the shelf no longer has it', () => {
     expect(
       refuseTicketStockSettlement({ name: 'Mouse', direction: 'out', quantity: 2, balance: 1 }),
-    ).toContain('O depósito tem 1 de Mouse');
+    ).toContain('O estoque tem 1 de Mouse');
   });
 });
 
@@ -102,7 +102,7 @@ describe('o descarte', () => {
   it('is refused when it does not fit, like a take-out', () => {
     expect(
       refuseTicketStockItem({ name: 'Mouse', direction: 'disposal', quantity: 3, available: 1 }),
-    ).toBe('Só há 1 de Mouse disponível no depósito.');
+    ).toBe('Só há 1 de Mouse disponível no estoque.');
     expect(
       refuseTicketStockSettlement({
         name: 'Mouse',

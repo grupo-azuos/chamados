@@ -13,6 +13,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  ne,
   or,
   type SQL,
   sql,
@@ -28,8 +29,10 @@ import {
   type SoftwareProjectInsert,
   type SoftwareProjectRow,
 } from '../../../lib/db/schema/software-projects.schema';
+import { softwareScheduleEvents } from '../../../lib/db/schema/software-schedule-events.schema';
 import { softwareTimelineEvents } from '../../../lib/db/schema/software-timeline-events.schema';
-import { tasks } from '../../../lib/db/schema/tasks.schema';
+import { softwareProjectStatuses } from '../../../lib/db/schema/software-project-statuses.schema';
+import { taskStages, taskSteps, tasks } from '../../../lib/db/schema/tasks.schema';
 import { tickets } from '../../../lib/db/schema/tickets.schema';
 
 export type SoftwareProjectPage = {
@@ -78,9 +81,19 @@ function ticketFilters(filter: ProjectMapFilter): SQL[] {
 /** A tarefa que toca o período (do início ao prazo) e que é da pessoa. */
 function taskFilters(filter: ProjectMapFilter): SQL[] {
   return [
+    isNull(tasks.archivedAt),
     ...(filter.to ? [lte(tasks.startDate, filter.to)] : []),
     ...(filter.from ? [gte(sql`coalesce(${tasks.dueDate}, ${tasks.startDate})`, filter.from)] : []),
     ...(filter.personId ? [eq(tasks.ownerId, filter.personId)] : []),
+  ];
+}
+
+function scheduleFilters(filter: ProjectMapFilter): SQL[] {
+  return [
+    isNull(softwareScheduleEvents.archivedAt),
+    ...(filter.from ? [gte(softwareScheduleEvents.date, filter.from)] : []),
+    ...(filter.to ? [lte(softwareScheduleEvents.date, filter.to)] : []),
+    ...(filter.personId ? [eq(softwareScheduleEvents.createdById, filter.personId)] : []),
   ];
 }
 
@@ -88,9 +101,27 @@ function taskFilters(filter: ProjectMapFilter): SQL[] {
 export class SoftwareProjectsRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
 
+  /** Une o cadastro com as situações já usadas, sem depender de uma lista fixa ou alterar sistemas antigos. */
+  async listStatusNames(): Promise<string[]> {
+    const rows = await runQuery(
+      this.db.select({ name: softwareProjectStatuses.name }).from(softwareProjectStatuses)
+        .union(this.db.select({ name: softwareProjects.status }).from(softwareProjects))
+        .orderBy(sql`1`),
+      'listar as situações dos sistemas',
+    );
+    return rows.map((row) => row.name);
+  }
+
+  async insertStatus(name: string, createdBy: string): Promise<void> {
+    await runQuery(
+      this.db.insert(softwareProjectStatuses).values({ name, createdBy }).onConflictDoNothing(),
+      'cadastrar a situação do sistema',
+    );
+  }
+
   /**
-   * Os fatos do mapa dos projetos: os sistemas (os escolhidos, ou todos os em uso), os eventos do
-   * GitHub de cada um, os chamados deles e as tarefas que nasceram desses chamados.
+   * Os fatos leves do mapa dos projetos: sistemas, PRs/issues/releases do GitHub, chamados,
+   * tarefas (com prazo, etapa e progresso) e compromissos do cronograma — sem dump de commits.
    */
   async mapFacts(ids: number[] | null, filter: ProjectMapFilter = {}) {
     const projects = await runQuery(
@@ -107,8 +138,10 @@ export class SoftwareProjectsRepository {
       'ler os sistemas do mapa',
     );
     const projectIds = projects.map((project) => project.id);
-    if (!projectIds.length) return { projects, events: [], tickets: [], tasks: [] };
-    const [events, projectTickets] = await Promise.all([
+    if (!projectIds.length) {
+      return { projects, events: [], tickets: [], tasks: [], schedule: [] };
+    }
+    const [events, projectTickets, schedule] = await Promise.all([
       runQuery(
         this.db
           .select()
@@ -125,8 +158,13 @@ export class SoftwareProjectsRepository {
             id: tickets.id,
             projectId: tickets.projectId,
             status: tickets.status,
+            priority: tickets.priority,
+            requesterName: tickets.requesterName,
+            assigneeId: tickets.assigneeId,
+            assignee: tickets.assignee,
             description: tickets.description,
             githubIssueNumber: tickets.githubIssueNumber,
+            createdAt: tickets.createdAt,
             resolvedAt: tickets.resolvedAt,
           })
           .from(tickets)
@@ -134,24 +172,73 @@ export class SoftwareProjectsRepository {
           .orderBy(desc(tickets.id)),
         'ler os chamados dos sistemas',
       ),
+      runQuery(
+        this.db
+          .select()
+          .from(softwareScheduleEvents)
+          .where(
+            and(
+              inArray(softwareScheduleEvents.projectId, projectIds),
+              ...scheduleFilters(filter),
+            ),
+          )
+          .orderBy(asc(softwareScheduleEvents.date), asc(softwareScheduleEvents.startTime)),
+        'ler o cronograma dos sistemas',
+      ),
     ]);
-    const ticketIds = projectTickets.map((ticket) => ticket.id);
-    const ticketTasks = ticketIds.length
-      ? await runQuery(
-          this.db
-            .select({
-              id: tasks.id,
-              title: tasks.title,
-              status: tasks.status,
-              ticketId: tasks.ticketId,
-            })
-            .from(tasks)
-            .where(and(inArray(tasks.ticketId, ticketIds), ...taskFilters(filter))),
-          'ler as tarefas dos chamados dos sistemas',
-        )
-      : [];
+    const ticketTasks = await this.loadMapTasks(
+      projectTickets.map((ticket) => ticket.id),
+      filter,
+    );
 
-    return { projects, events, tickets: projectTickets, tasks: ticketTasks };
+    return { projects, events, tickets: projectTickets, tasks: ticketTasks, schedule };
+  }
+
+  private async loadMapTasks(ticketIds: number[], filter: ProjectMapFilter) {
+    if (ticketIds.length === 0) return [];
+    const rows = await runQuery(
+      this.db
+        .select({
+          id: tasks.id,
+          title: tasks.title,
+          status: tasks.status,
+          ticketId: tasks.ticketId,
+          startDate: tasks.startDate,
+          dueDate: tasks.dueDate,
+          ownerId: tasks.ownerId,
+          stageLabel: taskStages.label,
+        })
+        .from(tasks)
+        .leftJoin(taskStages, eq(tasks.stageId, taskStages.id))
+        .where(and(inArray(tasks.ticketId, ticketIds), ...taskFilters(filter))),
+      'ler as tarefas dos chamados dos sistemas',
+    );
+    const stepCounts = await this.loadTaskStepCounts(rows.map((row) => row.id));
+
+    return rows.map((row) => ({
+      ...row,
+      progress: stepCounts.get(row.id) ?? { done: 0, total: 0 },
+    }));
+  }
+
+  private async loadTaskStepCounts(
+    taskIds: number[],
+  ): Promise<Map<number, { done: number; total: number }>> {
+    if (taskIds.length === 0) return new Map();
+    const rows = await runQuery(
+      this.db
+        .select({
+          taskId: taskSteps.taskId,
+          total: sql<number>`count(*)::int`,
+          done: sql<number>`count(*) filter (where ${taskSteps.doneAt} is not null)::int`,
+        })
+        .from(taskSteps)
+        .where(inArray(taskSteps.taskId, taskIds))
+        .groupBy(taskSteps.taskId),
+      'contar etapas das tarefas no mapa',
+    );
+
+    return new Map(rows.map((row) => [row.taskId, { done: Number(row.done), total: Number(row.total) }]));
   }
 
   /** `drill`: o recorte de um clique no painel, já em SQL — mais uma condição E do filtro. */
@@ -198,7 +285,8 @@ export class SoftwareProjectsRepository {
         .from(softwareProjects)
         .where(
           and(
-            inArray(softwareProjects.status, ['active', 'maintenance']),
+            /* Mantém a indisponibilidade dos legados antigos; situações cadastradas são aceitas. */
+            ne(softwareProjects.status, 'deprecated'),
             isNotNull(softwareProjects.githubRepoOwner),
             isNotNull(softwareProjects.githubRepoName),
             isNull(softwareProjects.archivedAt),
@@ -217,7 +305,7 @@ export class SoftwareProjectsRepository {
         .where(
           and(
             eq(softwareProjects.id, id),
-            inArray(softwareProjects.status, ['active', 'maintenance']),
+            ne(softwareProjects.status, 'deprecated'),
             isNotNull(softwareProjects.githubRepoOwner),
             isNotNull(softwareProjects.githubRepoName),
             isNull(softwareProjects.archivedAt),
@@ -364,6 +452,7 @@ export class SoftwareProjectsRepository {
           ilike(softwareProjects.name, term),
           ilike(softwareProjects.description, term),
           ilike(softwareProjects.repositoryUrl, term),
+          ilike(softwareProjects.status, term),
         ),
       );
     }

@@ -85,9 +85,9 @@ export function refuseTicketStockItem(input: {
 }): string | null {
   if (!takesFromShelf(input.direction)) return null;
   if (input.quantity <= input.available) return null;
-  if (input.available === 0) return `Não há ${input.name} disponível no depósito.`;
+  if (input.available === 0) return `Não há ${input.name} disponível no estoque.`;
 
-  return `Só há ${input.available} de ${input.name} disponível no depósito.`;
+  return `Só há ${input.available} de ${input.name} disponível no estoque.`;
 }
 
 /**
@@ -103,7 +103,7 @@ export function refuseTicketStockSettlement(input: {
   if (!takesFromShelf(input.direction)) return null;
   if (input.quantity <= input.balance) return null;
 
-  return `O depósito tem ${input.balance} de ${input.name}, e o chamado tira ${input.quantity}. Ajuste o item ou registre a entrada que faltou antes de encerrar.`;
+  return `O estoque tem ${input.balance} de ${input.name}, e o chamado tira ${input.quantity}. Ajuste o item ou registre a entrada que faltou antes de encerrar.`;
 }
 
 /** O saldo depois de o item do chamado virar movimento. */

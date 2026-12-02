@@ -24,6 +24,7 @@
     historyTargetLabel,
     HISTORY_SEARCH_PLACEHOLDER,
     historyTargetsOf,
+    historyFieldLabel,
     type HistoryEntry,
     type HistoryKind,
   } from '@template/shared/schemas/history.schema';
@@ -103,43 +104,57 @@
 
   /** "Situação: — → Resolvido" — uma linha por campo que mudou. */
   export function changeLineOf(change: HistoryEntry['changes'][number]): string {
-    return `${change.field}: ${change.from ?? '—'} → ${change.to ?? '—'}`;
+    return `${historyFieldLabel(change.field)}: ${change.from ?? '—'} → ${change.to ?? '—'}`;
   }
 </script>
 
 <script lang="ts">
-  import Archive from '@lucide/svelte/icons/archive';
   import History from '@lucide/svelte/icons/history';
-  import Pencil from '@lucide/svelte/icons/pencil';
-  import Plus from '@lucide/svelte/icons/plus';
-  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import SearchX from '@lucide/svelte/icons/search-x';
 
-  import CollapsibleFilters from '$lib/components/azuos-collapsible-filters/azuos-collapsible-filters.svelte';
-  import ComboboxField from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
+  import FilterPanel, {
+    type FilterPanelField,
+  } from '$lib/components/azuos-filter-panel/azuos-filter-panel.svelte';
   import DateRangeField from '$lib/components/azuos-date-range-field/azuos-date-range-field.svelte';
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
-  import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import PageHeader from '$lib/components/azuos-page-header/azuos-page-header.svelte';
   import PaginationBar from '$lib/components/azuos-pagination-bar/azuos-pagination-bar.svelte';
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
-  import SelectField from '$lib/components/azuos-select-field/azuos-select-field.svelte';
   import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
-  import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
-  import Timeline from '$lib/components/azuos-timeline/azuos-timeline.svelte';
-  import TimelineStep from '$lib/components/azuos-timeline-step/azuos-timeline-step.svelte';
+  import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
+  import { cn } from '$lib/utils/cn';
 
   let { data, state, actions }: AzuosHistoryViewProps = $props();
 
-  const KIND_ICONS = { created: Plus, updated: Pencil, archived: Archive, restored: RotateCcw };
+  const DOT_TONES = { created: 'bg-primary', updated: 'bg-muted-foreground', archived: 'bg-destructive', restored: 'bg-success' };
 
-  const targetOptions = $derived(targetOptionsOf(data.module));
+  const panelFields = $derived<FilterPanelField[]>([
+    {
+      key: 'targetType',
+      label: 'Tipo',
+      control: 'select',
+      ariaLabel: 'Tipo de registro',
+      allLabel: 'Todos os tipos',
+      value: data.filter.targetType,
+      options: targetOptionsOf(data.module).slice(1),
+      searchPlaceholder: 'Buscar tipo…',
+    },
+    {
+      key: 'kind',
+      label: 'Ação',
+      control: 'select',
+      ariaLabel: 'Ação',
+      allLabel: 'Todas as ações',
+      value: data.filter.kind,
+      options: KIND_OPTIONS.slice(1),
+    },
+  ]);
   const hasFilter = $derived(hasHistoryFilter(data.filter));
 </script>
 
-<div class="flex w-full flex-col gap-6">
+<div class="flex w-full flex-col gap-5">
   <PageHeader
     data={{
       title: 'Histórico',
@@ -148,27 +163,25 @@
     ui={{ icon: History }}
   />
 
-  <!-- O CARTÃO DE FILTROS DO GRUPO, no mesmo desenho das outras telas: à vista a busca e o período;
-       atrás do "Filtros", o tipo e a ação; embaixo, sempre à vista, de quem. O "Limpar filtros"
-       fica na linha de cima. -->
-  <CollapsibleFilters
+  <!-- A mesma barra e o painel flutuante das filas de chamados; o período fica à vista. -->
+  <FilterPanel
     data={{
-      label: 'Filtros do histórico',
+      search: { value: data.filter.search, placeholder: HISTORY_SEARCH_PLACEHOLDER },
+      fields: panelFields,
       activeCount: [data.filter.targetType, data.filter.kind].filter(Boolean).length,
+      canClear: hasFilter,
     }}
-    state={{ hasFilter }}
-    actions={{ onClear: actions.onClearFilters }}
+    ui={{ ariaLabel: 'Filtros do histórico', layout: 'popover' }}
+    actions={{
+      onSearchChange: (search) => actions.onFilterChange({ search }),
+      onFieldChange: (key, value) => actions.onFilterChange(
+        key === 'targetType' ? { targetType: value } : { kind: value as HistoryKind | '' },
+      ),
+      onClearFilters: actions.onClearFilters,
+      onClearPanel: () => actions.onFilterChange({ targetType: '', kind: '' }),
+    }}
   >
-    {#snippet primary()}
-      <TextField
-        data={{
-          label: 'Buscar',
-          name: 'historySearch',
-          value: data.filter.search,
-          placeholder: HISTORY_SEARCH_PLACEHOLDER,
-        }}
-        actions={{ onChange: (search) => actions.onFilterChange({ search }) }}
-      />
+    {#snippet primaryField()}
       <DateRangeField
         data={{ label: 'Período', name: 'historyPeriod', value: { from: data.filter.from, to: data.filter.to } }}
         ui={{ placeholder: 'Qualquer dia' }}
@@ -182,23 +195,7 @@
         actions={{ onChange: (who) => actions.onFilterChange({ who: who as HistoryFilter['who'] }) }}
       />
     {/snippet}
-    <div class="grid grid-cols-1 items-end gap-3 md:grid-cols-2">
-      <FilterField data={{ label: 'Tipo' }} ui={{ className: 'sm:w-full' }}>
-        <ComboboxField
-          data={{ value: data.filter.targetType, options: targetOptions }}
-          ui={{ ariaLabel: 'Tipo de registro', placeholder: 'Todos os tipos', searchPlaceholder: 'Buscar tipo…', className: 'w-full' }}
-          actions={{ onChange: (targetType) => actions.onFilterChange({ targetType }) }}
-        />
-      </FilterField>
-      <FilterField data={{ label: 'Ação' }} ui={{ className: 'sm:w-full' }}>
-        <SelectField
-          data={{ value: data.filter.kind, options: KIND_OPTIONS }}
-          ui={{ ariaLabel: 'Ação', placeholder: 'Todas as ações', className: 'w-full' }}
-          actions={{ onChange: (kind) => actions.onFilterChange({ kind: kind as HistoryKind | '' }) }}
-        />
-      </FilterField>
-    </div>
-  </CollapsibleFilters>
+  </FilterPanel>
 
   <!-- Estados na frente, conteúdo por último e sem aninhamento (CONTRIBUTING §2). -->
   {#if state.error}
@@ -231,30 +228,39 @@
     />
   {:else}
     <section aria-label="Linha do tempo do histórico">
-      <Timeline>
+      <ol class="flex min-w-0 flex-col">
         {#each data.entries as entry, index (entry.id)}
-          <TimelineStep
-            data={{
-              title: entryTitleOf(entry),
-              description: formatHistoryDateTime(entry.occurredAt),
-              icon: KIND_ICONS[entry.kind],
-            }}
-            ui={{ tone: KIND_TONES[entry.kind], isLast: index === data.entries.length - 1 }}
-          >
-            <div class="flex items-center gap-2">
+          <li class="flex min-w-0 gap-4">
+            <div class="flex w-3 shrink-0 flex-col items-center" aria-hidden="true">
+              <span class={cn('h-0.5 w-px', index === 0 ? 'bg-transparent' : 'bg-border')}></span>
+              <span class={cn('my-1 size-3 shrink-0 rounded-full', DOT_TONES[entry.kind])}></span>
+              {#if index < data.entries.length - 1}<span class="bg-border w-px flex-1"></span>{/if}
+            </div>
+            <div class={cn('flex min-w-0 flex-1 flex-col gap-2', index < data.entries.length - 1 && 'pb-6')}>
+            <div class="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+              <StatusBadge data={{ label: entryTitleOf(entry) }} ui={{ tone: KIND_TONES[entry.kind], size: 'sm' }} />
               <PersonAvatar name={entry.actor.name ?? 'Sistema'} personId={entry.actor.id} ui={{ size: 'sm' }} />
               <span class="text-foreground text-sm font-medium">{entry.actor.name ?? 'Sistema'}</span>
+              <time class="text-muted-foreground ml-auto text-xs leading-6 tabular-nums" datetime={entry.occurredAt}>
+                {formatHistoryDateTime(entry.occurredAt)}
+              </time>
             </div>
             {#if entry.changes.length > 0}
-              <ul class="text-muted-foreground flex flex-col gap-0.5 text-xs break-words">
-                {#each entry.changes as change (change.field)}
-                  <li>{changeLineOf(change)}</li>
+              <ul class="rounded-box bg-muted text-foreground flex min-w-0 flex-col gap-1 px-3.5 py-2.5 text-sm [overflow-wrap:anywhere]">
+                {#each entry.changes as change, changeIndex (`${change.field}-${changeIndex}`)}
+                  <li class="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span>{historyFieldLabel(change.field)}:</span>
+                    {@render changeValue(change.from, change.fromPeople)}
+                    <span aria-label="para">→</span>
+                    {@render changeValue(change.to, change.toPeople)}
+                  </li>
                 {/each}
               </ul>
             {/if}
-          </TimelineStep>
+            </div>
+          </li>
         {/each}
-      </Timeline>
+      </ol>
     </section>
   {/if}
 
@@ -266,3 +272,16 @@
     />
   {/if}
 </div>
+
+{#snippet changeValue(value: string | null, people: { id: string; name: string }[] | undefined)}
+  {#if people?.length}
+    {#each people as person (person.id)}
+      <span class="inline-flex items-center gap-1">
+        <PersonAvatar name={person.name} personId={person.id} ui={{ size: 'sm' }} />
+        {person.name}
+      </span>
+    {/each}
+  {:else}
+    <span>{value ?? '—'}</span>
+  {/if}
+{/snippet}

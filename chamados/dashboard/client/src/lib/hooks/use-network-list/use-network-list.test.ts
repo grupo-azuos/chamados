@@ -1,5 +1,6 @@
 import { type NetworkEvent } from '@template/shared/schemas/network-event.schema';
 import { render, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '$lib/api/http-client';
@@ -62,7 +63,9 @@ describe('useNetworkListModel', () => {
       worstLatencyMs: 320,
       worstPacketLossPercent: 8,
     });
-    vi.mocked(networkApi.resolve).mockResolvedValue(event({ resolvedAt: '2026-09-23T13:00:00.000Z' }));
+    vi.mocked(networkApi.resolve).mockResolvedValue(
+      event({ resolvedAt: '2026-09-23T13:00:00.000Z' }),
+    );
   });
 
   // feliz
@@ -79,6 +82,25 @@ describe('useNetworkListModel', () => {
     model.actions.onPeriodChange(7);
 
     await waitFor(() => expect(networkApi.summary).toHaveBeenCalledWith(7));
+    expect(networkApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ days: 7 }));
+    expect(model.data.days).toBe(7);
+  });
+
+  it('filters on screen by the "open" card, without asking again', async () => {
+    vi.mocked(networkApi.list).mockResolvedValue({
+      items: [event(), event({ id: 2, resolvedAt: '2026-09-23T13:00:00.000Z' })],
+      total: 2,
+      page: 1,
+      pageSize: 200,
+    });
+    const model = await mountLoadedModel();
+
+    model.actions.onCardToggle('open');
+    flushSync();
+
+    expect(model.data.events.map((row) => row.id)).toEqual([1]);
+    expect(model.data.view.cardCounts).toMatchObject({ open: 1, resolved: 1 });
+    expect(networkApi.list).toHaveBeenCalledTimes(1);
   });
 
   it('marks an event as resolved', async () => {
@@ -120,10 +142,18 @@ describe('useNetworkListModel', () => {
     const model = await mountLoadedModel();
     expect(model.state.isEmpty).toBe(true);
 
-    model.actions.onOnlyOpenChange(true);
+    vi.mocked(networkApi.list).mockResolvedValue({
+      items: [event()],
+      total: 1,
+      page: 1,
+      pageSize: 200,
+    });
+    const filtered = await mountLoadedModel();
+    filtered.actions.onCardToggle('resolved');
+    flushSync();
 
-    await waitFor(() => expect(model.state.isFilteredOut).toBe(true));
-    expect(model.state.isEmpty).toBe(false);
+    expect(filtered.state.isFilteredOut).toBe(true);
+    expect(filtered.state.isEmpty).toBe(false);
   });
 
   it('does not call the period empty while it is still loading', () => {

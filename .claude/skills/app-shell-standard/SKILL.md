@@ -34,7 +34,7 @@ fatos de relance (telefone, cargo, departamento); seções Dados pessoais, Organ
 Preferências (o tema). A ficha vem do admin-console. Nos 12 sistemas ela é SÓ DE LEITURA, com o
 botão "Editar no Admin Console"; no admin-console a mesma ficha recebe os formulários e é o
 ÚNICO ponto de edição da conta. O que é só de um sistema (no Chamados: módulos, WhatsApp,
-equipe, efeitos) entra como seção a mais, depois das padrão. Abre pelo cartão de perfil do
+equipe) entra como seção a mais, depois das padrão. Abre pelo cartão de perfil do
 rodapé (`profile: { to: '/profile' }`). Cada sistema só diz DE ONDE vêm os dados, no
 `lib/view-models/use-profile.model.ts`.
 
@@ -83,7 +83,7 @@ foco: tudo proibido. A cor vem do **fundo**:
 |---|---|
 | Card de assunto | `AzuosContentCard` com `data.highlight` — card sem borda, ícone cheio à esquerda na cor do tom, número na cor do texto |
 | Card que abre algo | `AzuosContentCard` com `actions.onOpen` — o card inteiro é o botão; no hover nada se mexe |
-| Card/filtro selecionado | `state.isSelected` — fundo azul de escolhido, texto e ícone brancos |
+| Card/filtro selecionado | `state.isSelected` — mantém fundo neutro e contraste; o visto indica a escolha |
 | Número de relance | `AzuosContentCard` com `data.highlight` (o mesmo card) |
 | Campo com erro | fundo vermelho claro (`aria-invalid:bg-destructive-soft`) + a mensagem embaixo |
 

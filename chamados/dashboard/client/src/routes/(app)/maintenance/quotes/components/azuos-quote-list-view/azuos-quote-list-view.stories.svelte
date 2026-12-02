@@ -3,7 +3,13 @@
   import { type MaintenanceQuote } from '@template/shared/schemas/maintenance-quote.schema';
   import { fn } from 'storybook/test';
 
-  import QuoteListView, { type QuoteListFilterValues } from './azuos-quote-list-view.svelte';
+  import QuoteListView from './azuos-quote-list-view.svelte';
+  import {
+    dataViewActionsOf,
+    dataViewPagingOf,
+    dataViewStateOf,
+    SETTLED_DATA_VIEW,
+  } from '$lib/utils/data-view.fixture.test-support';
 
   function quote(overrides: Partial<MaintenanceQuote> = {}): MaintenanceQuote {
     return {
@@ -63,21 +69,23 @@
 
   const total = quotes.reduce((sum, entry) => sum + entry.amountCents, 0);
 
-  const emptyFilter: QuoteListFilterValues = { search: '', status: '', kind: '' };
-
-  const settled = {
-    isLoading: false,
-    isEmpty: false,
-    isFilteredOut: false,
-    isTruncated: false,
-    error: null,
+  const view = dataViewStateOf({
+    paging: dataViewPagingOf('card', quotes.length),
+    cardCounts: { pending: 1, approved: 1, rejected: 1, 'without-document': 1 },
+    indicatorCounts: { recent: 1, 'with-note': 2 },
+  });
+  const data = {
+    quotes,
+    visibleQuotes: quotes,
+    amountCents: total,
+    suppliers: quotes.map((entry) => entry.supplier),
+    authors: [],
+    view,
+    deleting: null,
   };
-
+  const none = { ...data, quotes: [], visibleQuotes: [], amountCents: 0 };
   const actions = {
-    onSearchChange: fn(),
-    onStatusChange: fn(),
-    onKindChange: fn(),
-    onClearFilters: fn(),
+    ...dataViewActionsOf(fn),
     onRetry: fn(),
     onRegister: fn(),
     onEdit: fn(),
@@ -93,120 +101,29 @@
 </script>
 
 <!-- O uso mais comum: as três situações, com e sem documento. -->
+<Story name="Default" args={{ data, state: SETTLED_DATA_VIEW, actions }} />
+
+<!-- A lista: a tabela que rola, com a linha inteira abrindo a correção. -->
+<Story name="Table" args={{ data: { ...data, view: { ...view, paging: dataViewPagingOf('table', quotes.length) } }, state: SETTLED_DATA_VIEW, actions }} />
+
+<Story name="Celular" globals={{ viewport: { value: 'celular' } }} args={{ data, state: SETTLED_DATA_VIEW, actions }} />
+
+<Story name="Loading" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isLoading: true }, actions }} />
+
+<Story name="Empty" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isEmpty: true }, actions }} />
+
+<!-- O card "Recusados" escolhido. -->
 <Story
-  name="Default"
-  args={{
-    data: { quotes, total: quotes.length, amountCents: total, filter: emptyFilter, deleting: null },
-    state: settled,
-    actions,
-  }}
+  name="Filtered"
+  args={{ data: { ...data, view: { ...view, cardKey: 'rejected' } }, state: { ...SETTLED_DATA_VIEW, hasFilter: true }, actions }}
 />
 
-<!-- A MESMA tela em 400px (skill `ui-standards`). -->
-<Story
-  name="Mobile"
-  parameters={{ viewport: { defaultViewport: 'mobile1' } }}
-  args={{
-    data: { quotes, total: quotes.length, amountCents: total, filter: emptyFilter, deleting: null },
-    state: settled,
-    actions,
-  }}
-/>
+<Story name="FilteredOut" args={{ data: none, state: { ...SETTLED_DATA_VIEW, isFilteredOut: true, hasFilter: true }, actions }} />
 
-<!-- Carregando: ninguém diz "nenhum orçamento" antes de a consulta terminar. -->
-<Story
-  name="Loading"
-  args={{
-    data: { quotes: [], total: 0, amountCents: 0, filter: emptyFilter, deleting: null },
-    state: { ...settled, isLoading: true },
-    actions,
-  }}
-/>
+<Story name="Error" args={{ data: none, state: { ...SETTLED_DATA_VIEW, error: 'Não consegui falar com o servidor.' }, actions }} />
 
-<!-- Sistema novo: vazio de verdade, com o primeiro passo à mão. -->
-<Story
-  name="Empty"
-  args={{
-    data: { quotes: [], total: 0, amountCents: 0, filter: emptyFilter, deleting: null },
-    state: { ...settled, isEmpty: true },
-    actions,
-  }}
-/>
+<!-- A pergunta antes de excluir, com a empresa. -->
+<Story name="Deleting" args={{ data: { ...data, deleting: quotes[0] ?? null }, state: SETTLED_DATA_VIEW, actions }} />
 
-<!-- Vazio POR CAUSA DO FILTRO: outra frase e outra saída. -->
-<Story
-  name="FilteredOut"
-  args={{
-    data: {
-      quotes: [],
-      total: 0,
-      amountCents: 0,
-      filter: { ...emptyFilter, status: 'rejected' },
-      deleting: null,
-    },
-    state: { ...settled, isFilteredOut: true },
-    actions,
-  }}
-/>
-
-<!-- Falha: o motivo na tela, com o caminho de volta. -->
-<Story
-  name="WithError"
-  args={{
-    data: { quotes: [], total: 0, amountCents: 0, filter: emptyFilter, deleting: null },
-    state: { ...settled, error: 'Não consegui falar com o servidor.' },
-    actions,
-  }}
-/>
-
-<!-- Confirmação de exclusão, com a empresa na frase. -->
-<Story
-  name="Deleting"
-  args={{
-    data: {
-      quotes,
-      total: quotes.length,
-      amountCents: total,
-      filter: emptyFilter,
-      deleting: quote(),
-    },
-    state: { ...settled, isDeleting: true },
-    actions,
-  }}
-/>
-
-<!-- Caso limite: empresa e descrição compridas, valor alto e valor zero. -->
-<Story
-  name="LongText (edge case)"
-  args={{
-    data: {
-      quotes: [
-        quote({
-          supplier: 'Construtora e Reformas Vale do Rio Vermelho Engenharia e Acabamentos',
-          description:
-            'Reforma completa da sala de reunião: remoção do forro antigo, forro novo em gesso acartonado, pintura das quatro paredes, troca do piso por vinílico, instalação de seis pontos de tomada e passagem de cabo de rede para a mesa.',
-          kind: 'other',
-          amountCents: 4875000,
-          attachmentName:
-            'proposta-comercial-reforma-sala-de-reuniao-versao-final-revisada-assinada-2026.pdf',
-        }),
-        quote({
-          id: 2,
-          supplier: 'Hidráulica Boa Água',
-          description: 'Visita para avaliar o vazamento do banheiro do térreo',
-          amountCents: 0,
-          status: 'approved',
-          note: null,
-          attachmentUrl: null,
-          attachmentName: null,
-        }),
-      ],
-      total: 2,
-      amountCents: 4875000,
-      filter: emptyFilter,
-      deleting: null,
-    },
-    state: { ...settled, isTruncated: true },
-    actions,
-  }}
-/>
+<!-- Caso limite: a lista passou do teto — a tela avisa. -->
+<Story name="Truncated" args={{ data, state: { ...SETTLED_DATA_VIEW, isTruncated: true }, actions }} />

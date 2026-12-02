@@ -87,7 +87,7 @@
 </script>
 
 <script lang="ts">
-  import Monitor from '@lucide/svelte/icons/monitor';
+  import ComputerSearchField from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
   import PackageSearch from '@lucide/svelte/icons/package-search';
   import Plus from '@lucide/svelte/icons/plus';
 
@@ -103,7 +103,6 @@
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import FilterField from '$lib/components/azuos-filter-field/azuos-filter-field.svelte';
-  import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
   import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
   import SelectField from '$lib/components/azuos-select-field/azuos-select-field.svelte';
@@ -115,9 +114,6 @@
   const isBusy = $derived(Boolean(dialogState?.isSaving));
   const count = $derived(Object.keys(data.selection).length);
   const machineName = $derived(data.machines.find((machine) => machine.value === data.machineId)?.label ?? null);
-  const machineChoices = $derived(
-    [{ value: '', label: '(Sem máquina)' }, ...data.machines].map((machine) => ({ ...machine, icon: Monitor })),
-  );
 </script>
 
 <Dialog open={dialogState?.isOpen ?? true} onOpenChange={(isOpen: boolean) => (isOpen ? undefined : actions.onClose())}>
@@ -126,7 +122,7 @@
       <DialogTitle>Vincular itens do estoque</DialogTitle>
       <DialogDescription>
         Escolha a máquina e marque os itens que vão para ela, voltam dela ou vão para o descarte, no
-        {data.shelfLabel ?? 'depósito'}. O saldo só muda quando o chamado for encerrado.
+        {data.shelfLabel ?? 'estoque'}. O saldo só muda quando o chamado for encerrado.
       </DialogDescription>
     </DialogHeader>
 
@@ -157,8 +153,8 @@
          quando são muitas); os itens, uma lista de caixas de marcar com a quantidade ao lado. -->
     <div class="flex flex-col gap-4">
       <FilterField data={{ label: 'Máquina' }}>
-        <OptionPicker
-          data={{ value: data.machineId, options: machineChoices }}
+        <ComputerSearchField
+          data={{ value: data.machineId, options: data.machines, extraOption: { value: '', label: '(Sem máquina)' } }}
           ui={{ ariaLabel: 'Máquina', searchPlaceholder: 'Buscar máquina…' }}
           state={{ isDisabled: isBusy }}
           actions={{ onChange: actions.onMachineChange }}

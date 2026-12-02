@@ -157,7 +157,7 @@
     </div>
   {:else if data.rows.length === 0}
     <p class="text-ink-500 text-sm">
-      Nenhuma máquina no inventário ainda. Cadastre uma e ela passa a ser cobrada aqui.
+      Nenhuma máquina cadastrada ainda. Cadastre uma e ela passa a ser cobrada aqui.
     </p>
   {:else if pending.length === 0}
     <p class="flex items-center gap-2 text-sm text-success">

@@ -1,160 +1,289 @@
 import { goto } from '$app/navigation';
-import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
-import { type DisposalType } from '@template/shared/domain/disposal.util';
-import { type Computer } from '@template/shared/schemas/computer.schema';
-import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
+import { page } from '$app/state';
+import { disposalTypeLabel } from '@template/shared/domain/disposal.util';
+import { canWriteModule } from '@template/shared/domain/module-access.util';
+import {
+  type CreateDisposalInput,
+  type DisposalEntry,
+  type UpdateManualDisposalInput,
+} from '@template/shared/schemas/disposal.schema';
+import {
+  createMutation,
+  createQuery,
+  keepPreviousData,
+  useQueryClient,
+} from '@tanstack/svelte-query';
 import { derived, writable } from 'svelte/store';
 
-import { computersApi } from '$lib/api/computers.api';
+import { disposalsApi } from '$lib/api/disposals.api';
 import { readError } from '$lib/api/http-client';
-import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
+import { type AzuosComboboxFieldOption } from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
+import { type AzuosComputerSearchOption } from '$lib/components/azuos-computer-search-field/azuos-computer-search-field.svelte';
+import { type AzuosPartSearchOption } from '$lib/components/azuos-part-search-field/azuos-part-search-field.svelte';
+import { type AzuosTicketSearchOption } from '$lib/components/azuos-ticket-search-field/azuos-ticket-search-field.svelte';
 import { COMPUTERS_QUERY_KEY } from '$lib/hooks/use-computer-list/use-computer-list.svelte';
+import {
+  dataViewListStateOf,
+  type DataViewActions,
+  type DataViewData,
+  type DataViewListState,
+  useDataView,
+} from '$lib/hooks/use-data-view/use-data-view.svelte';
+import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
+import { distinctPeople, distinctValues } from '$lib/utils/data-view-filter.util';
 
-export type DisposalFilter = {
-  search: string;
-  type: DisposalType | '';
-};
+import { disposalDataViewConfig } from './disposal-data-view.util';
+import { useDisposalOptions } from './disposal-options.svelte';
 
-export type DisposalSummary = {
-  total: number;
-  defect: number;
-  scrap: number;
-};
+export { type DisposalPartOption } from './disposal-options.svelte';
+
+export const DISPOSALS_QUERY_KEY = ['disposals'] as const;
+const PARTS_QUERY_KEY = ['parts'] as const;
+
+/** O que a barra, o painel, os cards e os indicadores estão mostrando (o `useDataView`). */
+export type DisposalListView = Omit<DataViewData<DisposalEntry>, 'rows' | 'visibleRows'>;
 
 export type DisposalListModel = {
   data: {
-    computers: Computer[];
-    total: number;
-    summary: DisposalSummary;
-    filter: DisposalFilter;
-    /** Qual máquina está esperando a confirmação de voltar ao inventário. */
-    restoring: Computer | null;
+    entries: DisposalEntry[];
+    visibleEntries: DisposalEntry[];
+    reasons: string[];
+    departments: string[];
+    responsibles: { id: string; name: string; photo: null }[];
+    view: DisposalListView;
+    inspecting: DisposalEntry | null;
+    restoring: DisposalEntry | null;
+    editing: DisposalEntry | null;
+    computerOptions: AzuosComputerSearchOption[];
+    partOptions: AzuosPartSearchOption[];
+    ticketOptions: AzuosTicketSearchOption[];
+    categoryOptions: AzuosComboboxFieldOption[];
+    reasonOptions: AzuosComboboxFieldOption[];
   };
-  state: {
-    isLoading: boolean;
-    isRefetching: boolean;
-    isEmpty: boolean;
-    isFilteredOut: boolean;
+  state: DataViewListState & {
     isRestoring: boolean;
     error: string | null;
     actionError: string | null;
+    canRegister: boolean;
+    isRegistering: boolean;
+    isSavingDisposal: boolean;
+    isLoadingOptions: boolean;
+    isCreatingCategory: boolean;
+    isCreatingReason: boolean;
+    disposalError: string | null;
+    categoryError: string | null;
+    reasonError: string | null;
   };
-  actions: {
-    onSearchChange: (search: string) => void;
-    onTypeChange: (type: DisposalType | '') => void;
-    onClearFilters: () => void;
+  actions: DataViewActions & {
     onRetry: () => void;
-    onOpenMachine: (computer: Computer) => void;
-    onAskRestore: (computer: Computer) => void;
+    onOpenEntry: (entry: DisposalEntry) => void;
+    onCloseDetail: () => void;
+    onOpenComputer: (computerId: number) => void;
+    onOpenTicket: (ticketId: number) => void;
+    onOpenParts: () => void;
+    onEdit: (entry: DisposalEntry) => void;
+    onUpdateManual: (id: number, input: UpdateManualDisposalInput) => void;
+    onCreateCategory: (name: string) => Promise<string | undefined>;
+    onCreateReason: (name: string) => Promise<string | undefined>;
+    onAskRestore: (entry: DisposalEntry) => void;
     onCancelRestore: () => void;
     onConfirmRestore: () => void;
+    onRegister: () => void;
+    onCancelDisposal: () => void;
+    onConfirmDisposal: (input: CreateDisposalInput) => void;
   };
 };
 
-const EMPTY_FILTER: DisposalFilter = { search: '', type: '' };
-
-function scopeOf(filter: DisposalFilter) {
-  return {
-    onlyDisposed: true,
-    search: filter.search.trim() || undefined,
-    disposalType: filter.type || undefined,
-  };
-}
-
 /**
- * O resumo do que saiu de uso.
- *
- * Exportado e puro para ter teste próprio: "com defeito" e "lixo" levam a decisões
- * diferentes — a primeira ainda rende peça, a segunda só ocupa espaço.
- */
-export function summarizeDisposal(computers: readonly Computer[]): DisposalSummary {
-  return {
-    total: computers.length,
-    defect: computers.filter((computer) => computer.disposalType === 'defect').length,
-    scrap: computers.filter((computer) => computer.disposalType === 'scrap').length,
-  };
-}
-
-/**
- * A lista do que saiu de uso. ZERO marcação — a view recebe tudo por props
- * (CONTRIBUTING §3).
- *
- * Descartar acontece na FICHA da máquina, não aqui: é lá que a pessoa está olhando quando
- * decide. Esta tela é o histórico, e a única escrita dela é desfazer — devolver ao inventário.
+ * A lista unificada do Descarte de Infraestrutura (máquinas, peças do estoque e itens livres).
+ * ZERO marcação — a view recebe tudo por props (CONTRIBUTING §3).
  */
 export function useDisposalListModel(): DisposalListModel {
   const queryClient = useQueryClient();
+  const registeringStore = writable(false);
+  const registering = mirrorStore(registeringStore);
+  const editingStore = writable<DisposalEntry | null>(null);
+  const editing = mirrorStore(editingStore);
+  const inspectingStore = writable<DisposalEntry | null>(null);
+  const inspecting = mirrorStore(inspectingStore);
+  const restoringStore = writable<DisposalEntry | null>(null);
+  const restoring = mirrorStore(restoringStore);
+  const now = Date.now();
 
-  /* O filtro mora numa STORE, e não num `$state`: esta versão do @tanstack/svelte-query
-     recebe as opções como store e é ela quem decide quando refazer a busca. */
-  const filterStore = writable<DisposalFilter>({ ...EMPTY_FILTER });
-  const filter = mirrorStore(filterStore);
+  const invalidateAll = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: DISPOSALS_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: COMPUTERS_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: PARTS_QUERY_KEY }),
+    ]);
+  };
 
   const list = mirrorStore(
     createQuery(
-      derived(filterStore, (current) => ({
-        queryKey: [...COMPUTERS_QUERY_KEY, 'disposed', scopeOf(current)],
-        queryFn: () => computersApi.list({ ...scopeOf(current), page: 1, pageSize: MAX_PAGE_SIZE }),
-      })),
+      writable({
+        queryKey: [...DISPOSALS_QUERY_KEY],
+        queryFn: () => disposalsApi.list(),
+        placeholderData: keepPreviousData,
+        notifyOnChangeProps: 'all' as const,
+      }),
     ),
   );
 
-  const restoringStore = writable<Computer | null>(null);
-  const restoring = mirrorStore(restoringStore);
+  const options = useDisposalOptions(
+    derived([registeringStore, editingStore], ([isReg, target]) => isReg || target !== null),
+  );
 
-  const restore = mirrorStore(
+  const disposal = mirrorStore(
     createMutation({
-      mutationFn: (id: number) => computersApi.restore(id),
+      mutationFn: (input: CreateDisposalInput) => disposalsApi.create(input),
       onSuccess: async () => {
-        restoringStore.set(null);
-        /* A máquina volta para o inventário: as duas listas mudam, e o painel também. */
-        await queryClient.invalidateQueries({ queryKey: COMPUTERS_QUERY_KEY });
+        registeringStore.set(false);
+        await invalidateAll();
       },
     }),
   );
 
+  const updateManual = mirrorStore(
+    createMutation({
+      mutationFn: ({ id, input }: { id: number; input: UpdateManualDisposalInput }) =>
+        disposalsApi.updateManual(id, input),
+      onSuccess: async () => {
+        editingStore.set(null);
+        await invalidateAll();
+      },
+    }),
+  );
+
+  const restore = mirrorStore(
+    createMutation({
+      mutationFn: (entry: DisposalEntry) => disposalsApi.revert(entry.origin, entry.recordId),
+      onSuccess: async () => {
+        restoringStore.set(null);
+        inspectingStore.set(null);
+        await invalidateAll();
+      },
+    }),
+  );
+
+  const items = (): DisposalEntry[] => list.current.data ?? [];
+  const dataView = useDataView(items, disposalDataViewConfig(now));
+
   return {
     get data() {
-      const computers = list.current.data?.items ?? [];
+      const { rows, visibleRows, ...view } = dataView.data;
+      const currentInspecting = inspecting.current
+        ? (items().find((entry) => entry.key === inspecting.current?.key) ?? inspecting.current)
+        : null;
 
       return {
-        computers,
-        total: list.current.data?.total ?? 0,
-        summary: summarizeDisposal(computers),
-        filter: filter.current,
+        entries: rows,
+        visibleEntries: visibleRows,
+        reasons: distinctValues(items().map((entry) => disposalTypeLabel(entry.type))),
+        departments: distinctValues(items().map((entry) => entry.department ?? '')),
+        responsibles: distinctPeople(
+          items().map((entry) => ({
+            id: entry.responsibleId,
+            name: entry.responsibleName,
+          })),
+        ),
+        view,
+        inspecting: currentInspecting,
         restoring: restoring.current,
+        editing: editing.current,
+        computerOptions: options.computerOptions,
+        partOptions: options.partOptions,
+        ticketOptions: options.ticketOptions,
+        categoryOptions: options.categoryOptions,
+        reasonOptions: options.reasonOptions,
       };
     },
     get state() {
-      const count = list.current.data?.items.length ?? 0;
-      /* Vazio só é vazio DEPOIS que a consulta terminou. */
-      const isSettledEmpty = list.current.isSuccess && count === 0;
-      const filtered = filter.current.search.trim() !== '' || filter.current.type !== '';
+      const entries = list.current.data;
 
       return {
-        isLoading: list.current.isPending,
-        isRefetching: list.current.isRefetching,
-        isEmpty: isSettledEmpty && !filtered,
-        isFilteredOut: isSettledEmpty && filtered,
+        ...dataViewListStateOf({
+          query: {
+            isPending: list.current.isPending,
+            isSuccess: list.current.isSuccess,
+            isRefetching: list.current.isRefetching,
+            data: entries ? { items: entries, total: entries.length } : undefined,
+          },
+          filteredCount: dataView.data.rows.length,
+          hasFilter: dataView.state.hasFilter,
+        }),
         isRestoring: restore.current.isPending,
         error: readError(list.current.error),
         actionError: readError(restore.current.error),
+        canRegister: canWriteModule(page.data.user, 'infra'),
+        isRegistering: registering.current,
+        isSavingDisposal: disposal.current.isPending || updateManual.current.isPending,
+        isLoadingOptions: options.isLoading,
+        isCreatingCategory: options.isCreatingCategory,
+        isCreatingReason: options.isCreatingReason,
+        disposalError:
+          readError(disposal.current.error) ??
+          readError(updateManual.current.error) ??
+          options.error,
+        categoryError: options.categoryError,
+        reasonError: options.reasonError,
       };
     },
     actions: {
-      onSearchChange: (search) => filterStore.update((current) => ({ ...current, search })),
-      onTypeChange: (type) => filterStore.update((current) => ({ ...current, type })),
-      onClearFilters: () => filterStore.set({ ...EMPTY_FILTER }),
+      ...dataView.actions,
       onRetry: () => void list.current.refetch(),
-      onOpenMachine: (computer) => void goto(`/infra/computers/${computer.id}`),
-      onAskRestore: (computer) => restoringStore.set(computer),
+      onCreateCategory: (name) => options.createCategory(name),
+      onCreateReason: (name) => options.createReason(name),
+      onRegister: () => {
+        if (!canWriteModule(page.data.user, 'infra')) return;
+        disposal.current.reset();
+        updateManual.current.reset();
+        editingStore.set(null);
+        registeringStore.set(true);
+      },
+      onEdit: (entry) => {
+        if (entry.origin !== 'manual' || !canWriteModule(page.data.user, 'infra')) return;
+        disposal.current.reset();
+        updateManual.current.reset();
+        registeringStore.set(false);
+        inspectingStore.set(null);
+        editingStore.set(entry);
+      },
+      onCancelDisposal: () => {
+        if (disposal.current.isPending || updateManual.current.isPending) return;
+        registeringStore.set(false);
+        editingStore.set(null);
+      },
+      onConfirmDisposal: (input) => {
+        if (!canWriteModule(page.data.user, 'infra') || disposal.current.isPending) return;
+        disposal.current.mutate(input);
+      },
+      onUpdateManual: (id, input) => {
+        if (!canWriteModule(page.data.user, 'infra') || updateManual.current.isPending) return;
+        updateManual.current.mutate({ id, input });
+      },
+      onOpenEntry: (entry) => inspectingStore.set(entry),
+      onCloseDetail: () => inspectingStore.set(null),
+      onOpenComputer: (computerId) => void goto(`/infra/computers/${computerId}`),
+      onOpenTicket: (ticketId) => void goto(`/infra/tickets/${ticketId}`),
+      onOpenParts: () => void goto('/infra/parts'),
+      onAskRestore: (entry) => {
+        inspectingStore.set(null);
+        restoringStore.set(entry);
+      },
       onCancelRestore: () => restoringStore.set(null),
       onConfirmRestore: () => {
         const target = restoring.current;
         if (!target) return;
-
-        restore.current.mutate(target.id);
+        restore.current.mutate(target);
       },
     },
   };
+}
+
+export function entryRouteOf(entry: DisposalEntry): string | null {
+  if (entry.origin === 'computer') return `/infra/computers/${entry.recordId}`;
+  if (entry.ticketId) return `/infra/tickets/${entry.ticketId}`;
+  if (entry.origin === 'part') return '/infra/parts';
+
+  return entry.computerId ? `/infra/computers/${entry.computerId}` : null;
 }
