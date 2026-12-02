@@ -604,7 +604,7 @@ describe('InventoryItemsService.createMovement', () => {
     const service = makeService({ insertMovement, updateBalance });
 
     await expect(service.createMovement(keeper, 1, { type: 'out', quantity: 9 })).rejects.toThrow(
-      'Só há 4 de Cadeira de escritório no estoque',
+      'Só há 4 de Cadeira de escritório no depósito',
     );
     expect(insertMovement).not.toHaveBeenCalled();
     expect(updateBalance).not.toHaveBeenCalled();

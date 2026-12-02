@@ -42,7 +42,7 @@ export class MaintenanceDashboardRepository {
         .from(inventoryItems)
         /* O produto excluído (arquivado) saiu do inventário: não conta. */
         .where(isNull(inventoryItems.archivedAt)),
-      'contar Máquinas da Manutenção',
+      'contar o inventário da Manutenção',
     );
 
     return { products: row?.products ?? 0, outOfStock: row?.outOfStock ?? 0 };

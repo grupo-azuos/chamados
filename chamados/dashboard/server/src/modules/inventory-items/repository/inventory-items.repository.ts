@@ -64,11 +64,11 @@ export class InventoryItemsRepository {
           )
           .limit(query.pageSize)
           .offset(offset),
-        'listar produtos de Máquinas',
+        'listar produtos do inventário',
       ),
       runQuery(
         this.db.select({ total: count() }).from(inventoryItems).where(where),
-        'contar produtos de Máquinas',
+        'contar produtos do inventário',
       ),
     ]);
 
@@ -78,14 +78,14 @@ export class InventoryItemsRepository {
   async findById(id: number): Promise<InventoryItemRow | null> {
     return runMaybe(
       this.db.select().from(inventoryItems).where(eq(inventoryItems.id, id)).limit(1),
-      'ler produto de Máquinas',
+      'ler produto do inventário',
     );
   }
 
   async insert(values: InventoryItemInsert): Promise<InventoryItemRow> {
     const [row] = await runQuery(
       this.db.insert(inventoryItems).values(values).returning(),
-      'cadastrar produto em Máquinas',
+      'cadastrar produto do inventário',
     );
 
     /* O `returning` sempre devolve a linha inserida; o tipo é que não sabe disso. */
@@ -95,7 +95,7 @@ export class InventoryItemsRepository {
   async update(id: number, values: Partial<InventoryItemInsert>): Promise<InventoryItemRow | null> {
     const [row] = await runQuery(
       this.db.update(inventoryItems).set(values).where(eq(inventoryItems.id, id)).returning(),
-      'alterar produto de Máquinas',
+      'alterar produto do inventário',
     );
 
     return row ?? null;
@@ -108,7 +108,7 @@ export class InventoryItemsRepository {
         .update(inventoryItems)
         .set(archiveValues(archived, actorId))
         .where(eq(inventoryItems.id, id)),
-      archived ? 'arquivar produto de Máquinas' : 'desarquivar produto de Máquinas',
+      archived ? 'arquivar produto do inventário' : 'desarquivar produto do inventário',
     );
   }
 
@@ -178,7 +178,7 @@ export class InventoryItemsRepository {
   ): Promise<InventoryMovementRow> {
     const [row] = await runQuery(
       executor.insert(inventoryMovements).values(values).returning(),
-      'registrar movimento do estoque',
+      'registrar movimento do depósito',
     );
 
     return row as InventoryMovementRow;
@@ -198,11 +198,11 @@ export class InventoryItemsRepository {
           .orderBy(desc(inventoryMovements.createdAt), desc(inventoryMovements.id))
           .limit(query.pageSize)
           .offset(offset),
-        'listar movimentos do estoque',
+        'listar movimentos do depósito',
       ),
       runQuery(
         this.db.select({ total: count() }).from(inventoryMovements).where(where),
-        'contar movimentos do estoque',
+        'contar movimentos do depósito',
       ),
     ]);
 

@@ -101,11 +101,11 @@ const SYSTEM_MANAGER: Seed[] = [
 
 const MAINTENANCE_TEAM: Seed[] = [
   block('chamados', { kind: 'stats', title: 'Chamados', source: 'maintenanceTickets', groupBy: 'open' }, { x: 0, y: 0, w: 2, h: 1 }),
-  block('estoque', { kind: 'stats', title: 'Máquinas', source: 'inventoryItems', groupBy: 'stock' }, { x: 2, y: 0, w: 2, h: 1 }),
+  block('estoque', { kind: 'stats', title: 'Inventário', source: 'inventoryItems', groupBy: 'stock' }, { x: 2, y: 0, w: 2, h: 1 }),
   block('situacao', { kind: 'donut', title: 'Chamados por situação', source: 'maintenanceTickets', groupBy: 'status' }, { x: 0, y: 1, w: 2, h: 2 }),
   block('orcamentos', { kind: 'donut', title: 'Orçamentos por decisão', source: 'quotes', groupBy: 'status' }, { x: 2, y: 1, w: 2, h: 2 }),
   block('categorias', { kind: 'column', title: 'Produtos por categoria', source: 'inventoryItems', groupBy: 'category' }, { x: 0, y: 3, w: 2, h: 2 }),
-  block('movimentos', { kind: 'area', title: 'Movimentos do estoque', source: 'inventoryMovements', groupBy: 'day', period: '30d' }, { x: 2, y: 3, w: 2, h: 2 }),
+  block('movimentos', { kind: 'area', title: 'Movimentos do depósito', source: 'inventoryMovements', groupBy: 'day', period: '30d' }, { x: 2, y: 3, w: 2, h: 2 }),
   block('tipos-problema', { kind: 'radar', title: 'Problemas por tipo', source: 'maintenanceTickets', groupBy: 'problemType' }, { x: 0, y: 5, w: 2, h: 2 }),
   block('departamentos', { kind: 'list', title: 'Departamentos com mais chamados', source: 'maintenanceTickets', groupBy: 'department', period: '30d' }, { x: 2, y: 5, w: 2, h: 2 }),
 ];
