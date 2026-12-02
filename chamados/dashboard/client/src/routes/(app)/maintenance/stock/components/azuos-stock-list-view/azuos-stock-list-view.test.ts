@@ -126,7 +126,7 @@ describe('AzuosStockListView', () => {
   it('points to the inventory when there is no product at all', async () => {
     const actions = setup({ groups: [], state: { isEmpty: true } });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Abrir Máquinas' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir o inventário' }));
     expect(actions.onOpenInventory).toHaveBeenCalledOnce();
   });
 

@@ -55,8 +55,8 @@
   const REASON_OPTIONS = disposalReasonOptions();
 
   const COPY: Record<StockMovementType, { title: string; submit: string }> = {
-    in: { title: 'Entrada no estoque', submit: 'Registrar entrada' },
-    out: { title: 'Saída do estoque', submit: 'Registrar saída' },
+    in: { title: 'Entrada no depósito', submit: 'Registrar entrada' },
+    out: { title: 'Saída do depósito', submit: 'Registrar saída' },
     disposal: { title: 'Registrar descarte', submit: 'Registrar descarte' },
   };
 
@@ -105,9 +105,9 @@
           {#if data.product}
             {data.product.name} · hoje há
             <strong>{data.product.balance}</strong>
-            ({data.product.unitLabel}) no estoque
+            ({data.product.unitLabel}) no depósito
           {:else}
-            Escolha o produto para ver quanto há no estoque.
+            Escolha o produto para ver quanto há no depósito.
           {/if}
         </DialogDescription>
       </DialogHeader>

@@ -137,8 +137,8 @@ export const SYSTEM_NAV_ITEMS: readonly NavItem[] = [
 export const MAINTENANCE_NAV_ITEMS: readonly NavItem[] = [
   navItem('manutencao', 'dashboard', 'Painel', LayoutDashboard),
   navItem('manutencao', 'tickets', 'Chamados', LifeBuoy),
-  navItem('manutencao', 'inventory', 'Máquinas', Boxes),
-  navItem('manutencao', 'stock', 'Estoque', Package),
+  navItem('manutencao', 'inventory', 'Inventário', Boxes),
+  navItem('manutencao', 'stock', 'Depósito', Package),
   navItem('manutencao', 'disposal', 'Descarte', Trash2),
   navItem('manutencao', 'quotes', 'Orçamentos', FileText),
   navItem('manutencao', 'history', 'Histórico', History),

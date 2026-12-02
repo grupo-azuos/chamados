@@ -6,6 +6,7 @@ import { softwareProjectsApi } from '$lib/api/software-projects.api';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { persistedFilterStore } from '$lib/hooks/use-persisted-filters/use-persisted-filters.svelte';
+import { TICKETS_QUERY_KEY } from '$lib/hooks/use-ticket-list/use-ticket-list.svelte';
 import {
   parseProjectMapPrefs,
   searchProjectMapEntries,
@@ -53,11 +54,12 @@ export function useSupportSystemMapModel(id: number): SupportSystemMapModel {
       })),
     ),
   );
+  /* Só quem atende o módulo Sistema (admins de Sistema + super-admins), igual a Chamados. */
   const people = mirrorStore(
     createQuery(
       writable({
-        queryKey: ['tickets', 'people-options'],
-        queryFn: () => ticketsApi.peopleOptions(),
+        queryKey: [...TICKETS_QUERY_KEY, 'assignee-options', 'sistema'],
+        queryFn: () => ticketsApi.assigneeOptions('sistema'),
         staleTime: 5 * 60_000,
       }),
     ),

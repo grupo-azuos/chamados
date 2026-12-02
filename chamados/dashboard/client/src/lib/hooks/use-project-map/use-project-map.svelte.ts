@@ -11,6 +11,7 @@ import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picke
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { useNotice } from '$lib/hooks/use-notice/use-notice';
 import { persistedFilterStore } from '$lib/hooks/use-persisted-filters/use-persisted-filters.svelte';
+import { TICKETS_QUERY_KEY } from '$lib/hooks/use-ticket-list/use-ticket-list.svelte';
 import {
   buildProjectMapShareUrl,
   parseProjectMapShareParams,
@@ -217,11 +218,12 @@ export function useProjectMapModel(): ProjectMapModel {
     ),
   );
 
+  /* Só quem atende o módulo Sistema (admins de Sistema + super-admins), igual a Chamados. */
   const people = mirrorStore(
     createQuery(
       writable({
-        queryKey: ['tickets', 'people-options'],
-        queryFn: () => ticketsApi.peopleOptions(),
+        queryKey: [...TICKETS_QUERY_KEY, 'assignee-options', 'sistema'],
+        queryFn: () => ticketsApi.assigneeOptions('sistema'),
         staleTime: 5 * 60_000,
       }),
     ),
