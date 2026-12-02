@@ -1,17 +1,22 @@
 <!--
   @component
   VISÃO EM CLUSTERS — grade leve e instantânea de cartões por projeto (ou por faixa de prazo).
-  Cada cartão mostra o progresso, alertas de atraso/bloqueio, o foco atual do que está sendo feito
-  agora e a lista escaneável de entregas, tarefas, chamados, PRs/issues e cronograma.
+  Cada cartão exibe uma prévia compacta (até `CLUSTER_PREVIEW_LIMIT` itens) alinhada pelo topo para
+  evitar espaços em branco grandes entre vizinhos de tamanhos diferentes, e traz o botão "Expandir"
+  para abrir o projeto/faixa completo em tela cheia (`AzuosProjectMapClusterDetail`).
 -->
 <script lang="ts" module>
   import { type ProjectMapDeliverable } from '@template/shared/schemas/project-map.schema';
 
   import {
     type ProjectMapCluster,
+    type ProjectMapDeadlineBucketKey,
     type ProjectMapDeadlineGroup,
     type ProjectMapGroupBy,
   } from '$lib/utils/project-map.util';
+
+  /** Quantos itens cada cartão mostra antes de pedir "Expandir" para a visão completa. */
+  export const CLUSTER_PREVIEW_LIMIT = 5;
 
   export type AzuosProjectMapClustersProps = {
     data: {
@@ -31,6 +36,7 @@
 <script lang="ts">
   import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import FolderCode from '@lucide/svelte/icons/folder-code';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Plus from '@lucide/svelte/icons/plus';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
@@ -40,11 +46,25 @@
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import ProgressBar from '$lib/components/azuos-progress-bar/azuos-progress-bar.svelte';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
+  import ClusterDetail from './azuos-project-map-cluster-detail.svelte';
   import ItemRow from './azuos-project-map-item-row.svelte';
 
   let { data, ui, state: clusterState, actions }: AzuosProjectMapClustersProps = $props();
 
   let hoveredKey = $state<string | null>(null);
+  let expandedProjectId = $state<number | null>(null);
+  let expandedGroupKey = $state<ProjectMapDeadlineBucketKey | null>(null);
+
+  const expandedCluster = $derived(
+    expandedProjectId !== null
+      ? (data.clusters.find((cluster) => cluster.project.id === expandedProjectId) ?? null)
+      : null,
+  );
+  const expandedGroup = $derived(
+    expandedGroupKey !== null
+      ? (data.deadlineGroups.find((group) => group.key === expandedGroupKey) ?? null)
+      : null,
+  );
 
   const relatedSet = $derived.by(() => {
     if (!hoveredKey) return new Set<string>();
@@ -66,27 +86,37 @@
     const parts: string[] = [];
     if (cluster.overdueCount > 0) {
       parts.push(
-        cluster.overdueCount === 1
-          ? '1 atrasado'
-          : `${cluster.overdueCount} atrasados`,
+        cluster.overdueCount === 1 ? '1 atrasado' : `${cluster.overdueCount} atrasados`,
       );
     }
     if (cluster.blockedCount > 0) {
       parts.push(
-        cluster.blockedCount === 1
-          ? '1 bloqueado'
-          : `${cluster.blockedCount} bloqueados`,
+        cluster.blockedCount === 1 ? '1 bloqueado' : `${cluster.blockedCount} bloqueados`,
       );
     }
 
     return parts.length > 0 ? parts.join(' · ') : null;
   }
+
+  function previewSummaryOf(shown: number, total: number): string {
+    if (total > shown) return `Mostrando ${shown} de ${total} itens`;
+
+    return `${total} ${total === 1 ? 'item' : 'itens'}`;
+  }
+
+  function expandButtonLabelOf(total: number, noun: 'projeto' | 'faixa'): string {
+    const remaining = total - CLUSTER_PREVIEW_LIMIT;
+    if (remaining > 0) return `Expandir ${noun} (+${remaining})`;
+
+    return `Expandir ${noun}`;
+  }
 </script>
 
 {#if data.groupBy === 'project'}
-  <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+  <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
     {#each data.clusters as cluster (cluster.project.id)}
       {@const alertText = alertSummaryOf(cluster)}
+      {@const previewItems = cluster.items.slice(0, CLUSTER_PREVIEW_LIMIT)}
       <ContentCard
         data={{
           label: `Projeto ${cluster.project.name}`,
@@ -140,10 +170,14 @@
                   done: cluster.done,
                   total: cluster.total,
                 }}
-                ui={{ itemLabel: 'itens do projeto', emptyLabel: 'Sem itens neste recorte', className: 'flex-1 min-w-36' }}
+                ui={{
+                  itemLabel: 'itens do projeto',
+                  emptyLabel: 'Sem itens neste recorte',
+                  className: 'min-w-36 flex-1',
+                }}
               />
               {#if cluster.project.responsibleName}
-                <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span class="text-muted-foreground flex items-center gap-1.5 text-xs">
                   <PersonAvatar
                     name={cluster.project.responsibleName}
                     personId={cluster.project.responsibleId}
@@ -169,13 +203,13 @@
               </div>
             {/if}
 
-            {#if cluster.items.length === 0}
+            {#if previewItems.length === 0}
               <p class="text-muted-foreground py-4 text-center text-xs">
                 Nenhum item neste filtro para este projeto.
               </p>
             {:else}
               <ul class="divide-border divide-y">
-                {#each cluster.items as item (item.key)}
+                {#each previewItems as item (item.key)}
                   <li class="py-0.5">
                     <ItemRow
                       data={{ item }}
@@ -193,6 +227,22 @@
                   </li>
                 {/each}
               </ul>
+
+              <div class="border-border flex items-center justify-between gap-2 border-t pt-2.5">
+                <span class="text-muted-foreground text-xs tabular-nums">
+                  {previewSummaryOf(previewItems.length, cluster.items.length)}
+                </span>
+                <ActionButton
+                  data={{ label: expandButtonLabelOf(cluster.items.length, 'projeto') }}
+                  ui={{ variant: 'secondary', size: 'sm', icon: Maximize2 }}
+                  actions={{
+                    onClick: () => {
+                      expandedGroupKey = null;
+                      expandedProjectId = cluster.project.id;
+                    },
+                  }}
+                />
+              </div>
             {/if}
           </div>
         {/snippet}
@@ -200,8 +250,9 @@
     {/each}
   </div>
 {:else}
-  <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+  <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
     {#each data.deadlineGroups as group (group.key)}
+      {@const previewItems = group.items.slice(0, CLUSTER_PREVIEW_LIMIT)}
       <ContentCard
         data={{
           label: `Faixa ${group.label}`,
@@ -217,39 +268,73 @@
       >
         {#snippet tools()}
           <StatusBadge
-            data={{ label: `${group.items.length} ${group.items.length === 1 ? 'item' : 'itens'}` }}
+            data={{
+              label: `${group.items.length} ${group.items.length === 1 ? 'item' : 'itens'}`,
+            }}
             ui={{ tone: group.tone, size: 'sm' }}
           />
         {/snippet}
 
         {#snippet body()}
-          {#if group.items.length === 0}
+          {#if previewItems.length === 0}
             <p class="text-muted-foreground py-4 text-center text-xs">
               Nenhum item nesta faixa de prazo.
             </p>
           {:else}
-            <ul class="divide-border divide-y">
-              {#each group.items as item (item.key)}
-                <li class="py-0.5">
-                  <ItemRow
-                    data={{ item, showProject: true }}
-                    ui={{ variant: 'row' }}
-                    state={{
-                      isHighlighted: hoveredKey === item.key,
-                      isRelated: relatedSet.has(item.key),
-                      canEditDeliverable: clusterState?.canEdit,
-                    }}
-                    actions={{
-                      onHover: (key) => (hoveredKey = key),
-                      onEditDeliverable: actions?.onEditDeliverable,
-                    }}
-                  />
-                </li>
-              {/each}
-            </ul>
+            <div class="flex flex-col gap-3">
+              <ul class="divide-border divide-y">
+                {#each previewItems as item (item.key)}
+                  <li class="py-0.5">
+                    <ItemRow
+                      data={{ item, showProject: true }}
+                      ui={{ variant: 'row' }}
+                      state={{
+                        isHighlighted: hoveredKey === item.key,
+                        isRelated: relatedSet.has(item.key),
+                        canEditDeliverable: clusterState?.canEdit,
+                      }}
+                      actions={{
+                        onHover: (key) => (hoveredKey = key),
+                        onEditDeliverable: actions?.onEditDeliverable,
+                      }}
+                    />
+                  </li>
+                {/each}
+              </ul>
+
+              <div class="border-border flex items-center justify-between gap-2 border-t pt-2.5">
+                <span class="text-muted-foreground text-xs tabular-nums">
+                  {previewSummaryOf(previewItems.length, group.items.length)}
+                </span>
+                <ActionButton
+                  data={{ label: expandButtonLabelOf(group.items.length, 'faixa') }}
+                  ui={{ variant: 'secondary', size: 'sm', icon: Maximize2 }}
+                  actions={{
+                    onClick: () => {
+                      expandedProjectId = null;
+                      expandedGroupKey = group.key;
+                    },
+                  }}
+                />
+              </div>
+            </div>
           {/if}
         {/snippet}
       </ContentCard>
     {/each}
   </div>
 {/if}
+
+<ClusterDetail
+  data={{ cluster: expandedCluster, deadlineGroup: expandedGroup }}
+  ui={{ isCentral: ui?.isCentral }}
+  state={{ canEdit: clusterState?.canEdit }}
+  actions={{
+    onClose: () => {
+      expandedProjectId = null;
+      expandedGroupKey = null;
+    },
+    onAddDeliverable: actions?.onAddDeliverable,
+    onEditDeliverable: actions?.onEditDeliverable,
+  }}
+/>

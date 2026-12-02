@@ -50,7 +50,7 @@ describe('AzuosInventoryMovementDialog', () => {
   it('names the movement and shows how much there is of the product', () => {
     setup();
 
-    expect(screen.getByRole('heading', { name: 'Entrada no estoque' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Entrada no depósito' })).toBeInTheDocument();
     expect(screen.getByText(/Café torrado e moído 500 g · hoje há/)).toBeInTheDocument();
     expect(screen.getByText('7')).toBeInTheDocument();
     expect(screen.getByLabelText('Quantidade')).toHaveValue('3');
@@ -59,7 +59,7 @@ describe('AzuosInventoryMovementDialog', () => {
   it('changes the title and the button with the kind of movement', () => {
     setup({ data: { type: 'out', product, productOptions: [], fields } });
 
-    expect(screen.getByRole('heading', { name: 'Saída do estoque' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Saída do depósito' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Registrar saída' })).toBeInTheDocument();
   });
 
@@ -96,7 +96,7 @@ describe('AzuosInventoryMovementDialog', () => {
     expect(screen.getByText('Produto')).toBeInTheDocument();
     expect(screen.getByText('Motivo')).toBeInTheDocument();
     expect(
-      screen.getByText('Escolha o produto para ver quanto há no estoque.'),
+      screen.getByText('Escolha o produto para ver quanto há no depósito.'),
     ).toBeInTheDocument();
   });
 

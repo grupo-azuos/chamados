@@ -1,0 +1,355 @@
+<!--
+  @component
+  VISÃO ROADMAP GANTT — cronograma horizontal por projeto e semanas com linha vertical de hoje,
+  barras de duração (`startDate → dueDate`), marcos de prazo (`targetDate` e entregas com data única)
+  e painel lateral de detalhes ao clicar em qualquer barra ou item sem data.
+-->
+<script lang="ts" module>
+  import { type ProjectDeliverableStatus } from '@template/shared/domain/software-project.util';
+  import { type ProjectMapDeliverable } from '@template/shared/schemas/project-map.schema';
+
+  import { type ProjectMapView } from '$lib/utils/project-map.util';
+
+  export type AzuosProjectMapGanttProps = {
+    data: {
+      view: ProjectMapView;
+      todayIso?: string;
+    };
+    ui?: {
+      isCentral?: boolean;
+      isExpanded?: boolean;
+    };
+    state?: {
+      canEdit?: boolean;
+      isUpdatingStatus?: boolean;
+    };
+    actions?: {
+      onAddDeliverable?: (projectId: number, projectName: string) => void;
+      onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
+      onDeliverableStatusChange?: (
+        projectId: number,
+        deliverableId: number,
+        status: ProjectDeliverableStatus,
+      ) => void;
+    };
+  };
+</script>
+
+<script lang="ts">
+  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Flag from '@lucide/svelte/icons/flag';
+  import Plus from '@lucide/svelte/icons/plus';
+
+  import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
+  import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
+  import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
+  import { cardToneClasses } from '$lib/utils/card-tone.util';
+  import { cn } from '$lib/utils/cn';
+  import { formatShortDate } from '$lib/utils/project-map.util';
+  import { buildGanttData, statusColorOf } from '$lib/utils/project-map-layouts.util';
+  import Inspector from './azuos-project-map-inspector.svelte';
+
+  let { data, ui, state: ganttState, actions }: AzuosProjectMapGanttProps = $props();
+
+  let collapsedProjectIds = $state<number[]>([]);
+  let showUndated = $state(false);
+  let selectedKey = $state<string | null>(null);
+
+  const gantt = $derived(buildGanttData(data.view, data.todayIso));
+  const allItems = $derived(data.view.clusters.flatMap((cluster) => cluster.items));
+  const selectedItem = $derived(
+    selectedKey ? (allItems.find((item) => item.key === selectedKey) ?? null) : null,
+  );
+  const allUndated = $derived(gantt.rows.flatMap((row) => row.undatedItems));
+
+  function toggleProject(projectId: number) {
+    collapsedProjectIds = collapsedProjectIds.includes(projectId)
+      ? collapsedProjectIds.filter((id) => id !== projectId)
+      : [...collapsedProjectIds, projectId];
+  }
+</script>
+
+{#if gantt.rows.length === 0}
+  <EmptyState
+    data={{
+      title: 'Nenhum projeto no Roadmap Gantt',
+      description: 'Ajuste os filtros para exibir os prazos e entregas na linha do tempo.',
+    }}
+    ui={{ icon: CalendarClock }}
+  />
+{:else}
+  <div class={cn('flex flex-col gap-3 lg:flex-row', ui?.isExpanded && 'h-full')}>
+    <div
+      role="region"
+      aria-label="Roadmap Gantt dos projetos"
+      class="rounded-surface bg-card shadow-card flex min-w-0 flex-1 flex-col overflow-hidden"
+    >
+      <div class="border-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 text-xs">
+        <span class="text-muted-foreground font-medium tabular-nums">
+          Janela: {formatShortDate(gantt.startIso)} – {formatShortDate(gantt.endIso)} · {gantt.datedCount}
+          {gantt.datedCount === 1 ? 'item datado' : 'itens datados'}
+        </span>
+        <div class="text-muted-foreground flex flex-wrap items-center gap-3">
+          <span class="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" class="bg-hue-red size-2 rounded-full"></span>
+            Atrasado / Bloqueado
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" class="bg-hue-blue size-2 rounded-full"></span>
+            Em andamento
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" class="bg-hue-yellow size-2 rounded-full"></span>
+            Revisão
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" class="bg-hue-green size-2 rounded-full"></span>
+            Concluído
+          </span>
+        </div>
+      </div>
+
+      <div class="min-h-0 flex-1 overflow-x-auto overflow-y-auto">
+        <div class="min-w-160">
+          <!-- Cabeçalho de semanas -->
+          <div class="border-border bg-muted/60 sticky top-0 z-20 flex border-b">
+            <div class="border-border text-muted-foreground sticky left-0 z-30 w-64 shrink-0 border-r bg-muted px-4 py-2 text-xs font-semibold">
+              Projeto / Item
+            </div>
+            <div class="relative flex-1">
+              <div class="relative h-9">
+                {#each gantt.ticks as tick (tick.iso)}
+                  <div
+                    class="border-border text-muted-foreground absolute top-0 bottom-0 flex items-center border-l px-2 text-xs font-medium tabular-nums"
+                    style={`left: ${tick.leftPct}%; width: ${tick.widthPct}%;`}
+                  >
+                    {tick.label}
+                  </div>
+                {/each}
+                {#if gantt.todayPct !== null}
+                  <div
+                    class="bg-destructive text-destructive-foreground rounded-chip pointer-events-none absolute top-1 z-10 -translate-x-1/2 px-1.5 py-0.5 text-xs font-semibold"
+                    style={`left: ${gantt.todayPct}%;`}
+                  >
+                    Hoje
+                  </div>
+                {/if}
+              </div>
+            </div>
+          </div>
+
+          <!-- Linhas por projeto -->
+          {#each gantt.rows as row (row.cluster.project.id)}
+            {@const isCollapsed = collapsedProjectIds.includes(row.cluster.project.id)}
+            {@const tone = cardToneClasses(row.cluster.tone)}
+
+            <div class="border-border border-b">
+              <!-- Cabeçalho do projeto no Gantt -->
+              <div class="bg-muted/40 flex items-stretch">
+                <div class="border-border sticky left-0 z-10 flex w-64 shrink-0 items-center justify-between gap-2 border-r bg-muted/80 px-3 py-2">
+                  <button
+                    type="button"
+                    onclick={() => toggleProject(row.cluster.project.id)}
+                    aria-expanded={!isCollapsed}
+                    aria-label={`${isCollapsed ? 'Expandir' : 'Recolher'} projeto ${row.cluster.project.name} no Gantt`}
+                    class="text-foreground hover:text-primary focus-visible:ring-ring/50 rounded-control flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-xs font-semibold focus-visible:ring-3 focus-visible:outline-none"
+                  >
+                    {#if isCollapsed}
+                      <ChevronRight class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
+                    {:else}
+                      <ChevronDown class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
+                    {/if}
+                    <span aria-hidden="true" class={cn('size-2 shrink-0 rounded-full', tone.swatch)}></span>
+                    <span class="truncate">{row.cluster.project.name}</span>
+                  </button>
+
+                  <div class="flex shrink-0 items-center gap-1.5">
+                    <span class="text-muted-foreground text-xs tabular-nums">
+                      {row.cluster.percentage}%
+                    </span>
+                    {#if ganttState?.canEdit && actions?.onAddDeliverable}
+                      <button
+                        type="button"
+                        onclick={() =>
+                          actions?.onAddDeliverable?.(row.cluster.project.id, row.cluster.project.name)}
+                        aria-label={`Nova entrega em ${row.cluster.project.name}`}
+                        class="rounded-control bg-card text-foreground hover:bg-hover-veil focus-visible:ring-ring/50 inline-flex size-6 cursor-pointer items-center justify-center focus-visible:ring-3 focus-visible:outline-none"
+                      >
+                        <Plus class="size-3.5" aria-hidden="true" />
+                      </button>
+                    {/if}
+                  </div>
+                </div>
+
+                <div class="relative flex-1 py-2">
+                  {#each gantt.ticks as tick (tick.iso)}
+                    <span
+                      aria-hidden="true"
+                      class="border-border/60 pointer-events-none absolute top-0 bottom-0 border-l"
+                      style={`left: ${tick.leftPct}%;`}
+                    ></span>
+                  {/each}
+                  {#if gantt.todayPct !== null}
+                    <span
+                      aria-hidden="true"
+                      class="bg-destructive pointer-events-none absolute top-0 bottom-0 z-10 w-0.5"
+                      style={`left: ${gantt.todayPct}%;`}
+                    ></span>
+                  {/if}
+                  {#if row.targetPct !== null && row.targetDateIso}
+                    <span
+                      title={`Previsão do projeto: ${formatShortDate(row.targetDateIso)}`}
+                      class="rounded-chip bg-foreground text-background absolute top-1/2 z-10 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 px-2 py-0.5 text-xs font-semibold tabular-nums"
+                      style={`left: ${row.targetPct}%;`}
+                    >
+                      <Flag class="size-3" aria-hidden="true" />
+                      {formatShortDate(row.targetDateIso)}
+                    </span>
+                  {/if}
+                </div>
+              </div>
+
+              <!-- Barras dos itens datados -->
+              {#if !isCollapsed}
+                {#if row.bars.length === 0}
+                  <div class="text-muted-foreground px-4 py-2.5 text-xs">
+                    Nenhum item com data neste projeto.
+                  </div>
+                {:else}
+                  {#each row.bars as bar (bar.item.key)}
+                    {@const isSelected = selectedKey === bar.item.key}
+                    {@const barColor = statusColorOf(
+                      bar.item.status,
+                      bar.item.deadlineState === 'overdue',
+                    )}
+                    <div
+                      class={cn(
+                        'border-border/60 flex items-stretch border-t',
+                        isSelected && 'bg-hover-veil',
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onclick={() =>
+                          (selectedKey = selectedKey === bar.item.key ? null : bar.item.key)}
+                        class="border-border hover:bg-hover-veil focus-visible:ring-ring/50 sticky left-0 z-10 flex w-64 shrink-0 cursor-pointer items-center justify-between gap-2 border-r bg-background px-4 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:outline-none"
+                      >
+                        <span class="min-w-0 flex-1">
+                          <span class="text-foreground block truncate text-xs font-medium">
+                            {bar.item.title}
+                          </span>
+                          <span class="text-muted-foreground block truncate font-mono text-xs">
+                            {bar.item.ref} · {formatShortDate(bar.endIso)}
+                          </span>
+                        </span>
+                        {#if bar.item.person}
+                          <PersonAvatar
+                            name={bar.item.person.name}
+                            personId={bar.item.person.id}
+                            ui={{ size: 'sm' }}
+                          />
+                        {/if}
+                      </button>
+
+                      <div class="relative h-11 flex-1">
+                        {#each gantt.ticks as tick (tick.iso)}
+                          <span
+                            aria-hidden="true"
+                            class="border-border/50 pointer-events-none absolute top-0 bottom-0 border-l"
+                            style={`left: ${tick.leftPct}%;`}
+                          ></span>
+                        {/each}
+                        {#if gantt.todayPct !== null}
+                          <span
+                            aria-hidden="true"
+                            class="bg-destructive/60 pointer-events-none absolute top-0 bottom-0 z-10 w-0.5"
+                            style={`left: ${gantt.todayPct}%;`}
+                          ></span>
+                        {/if}
+
+                        <button
+                          type="button"
+                          onclick={() =>
+                            (selectedKey = selectedKey === bar.item.key ? null : bar.item.key)}
+                          aria-label={`${bar.item.title} (${formatShortDate(bar.startIso)} a ${formatShortDate(bar.endIso)})`}
+                          class={cn(
+                            'rounded-chip focus-visible:ring-ring/50 absolute top-1/2 z-10 flex h-6 -translate-y-1/2 cursor-pointer items-center gap-1.5 overflow-hidden px-2 text-xs font-medium transition-opacity hover:opacity-90 focus-visible:ring-3 focus-visible:outline-none',
+                            bar.item.status === 'review' ? 'text-on-yellow' : 'text-on-hue',
+                            isSelected && 'ring-foreground ring-2',
+                          )}
+                          style={`left: ${bar.leftPct}%; width: ${bar.widthPct}%; background-color: ${barColor};`}
+                        >
+                          <span class="truncate">{bar.item.title}</span>
+                        </button>
+                      </div>
+                    </div>
+                  {/each}
+                {/if}
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </div>
+
+      {#if allUndated.length > 0}
+        <div class="border-border border-t px-4 py-2.5">
+          <button
+            type="button"
+            onclick={() => (showUndated = !showUndated)}
+            aria-expanded={showUndated}
+            class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-control flex cursor-pointer items-center gap-1.5 text-xs font-semibold focus-visible:ring-3 focus-visible:outline-none"
+          >
+            {#if showUndated}
+              <ChevronDown class="size-3.5" aria-hidden="true" />
+            {:else}
+              <ChevronRight class="size-3.5" aria-hidden="true" />
+            {/if}
+            Sem data definida ({allUndated.length})
+          </button>
+
+          {#if showUndated}
+            <div class="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
+              {#each allUndated as item (item.key)}
+                <button
+                  type="button"
+                  onclick={() => (selectedKey = selectedKey === item.key ? null : item.key)}
+                  class="rounded-box bg-muted hover:bg-hover-veil focus-visible:ring-ring/50 flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors focus-visible:ring-3 focus-visible:outline-none"
+                >
+                  <span class="min-w-0 flex-1">
+                    <span class="text-foreground block truncate font-medium">{item.title}</span>
+                    <span class="text-muted-foreground block truncate">
+                      {item.projectName} · {item.kindLabel}
+                    </span>
+                  </span>
+                  <StatusBadge
+                    data={{ label: item.statusLabel }}
+                    ui={{ tone: item.statusTone, size: 'sm' }}
+                  />
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </div>
+
+    {#if selectedItem}
+      <Inspector
+        data={{ item: selectedItem, allItems }}
+        ui={{ isCentral: ui?.isCentral }}
+        state={{
+          canEdit: ganttState?.canEdit,
+          isUpdatingStatus: ganttState?.isUpdatingStatus,
+        }}
+        actions={{
+          onClose: () => (selectedKey = null),
+          onSelectItem: (key) => (selectedKey = key),
+          onEditDeliverable: actions?.onEditDeliverable,
+          onDeliverableStatusChange: actions?.onDeliverableStatusChange,
+        }}
+      />
+    {/if}
+  </div>
+{/if}

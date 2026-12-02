@@ -4,13 +4,15 @@ import {
   PROJECT_DELIVERABLE_STATUSES,
   SCHEDULE_EVENT_CATEGORIES,
   SCHEDULE_EVENT_KINDS,
-  SOFTWARE_PROJECT_COLORS,
   TIMELINE_EVENT_STATUSES,
   TIMELINE_EVENT_TYPES,
 } from '../domain/software-project.util';
 import { TASK_STATUSES } from '../domain/task-flow.util';
 import { TICKET_PRIORITIES, TICKET_STATUSES } from '../domain/ticket-status.util';
-import { softwareProjectStatusSchema } from './software-project.schema';
+import {
+  softwareProjectColorSchema,
+  softwareProjectStatusSchema,
+} from './software-project.schema';
 
 /**
  * O MAPA DOS PROJETOS — cada sistema com entregas e prazos, tarefas, chamados, PRs/issues do
@@ -169,7 +171,7 @@ export const projectMapEntrySchema = z.object({
     name: z.string(),
     repositoryUrl: z.string(),
     status: softwareProjectStatusSchema,
-    color: z.enum(SOFTWARE_PROJECT_COLORS).optional(),
+    color: softwareProjectColorSchema.optional(),
     responsibleId: z.string().nullable().optional(),
     responsibleName: z.string().nullable().optional(),
     targetDate: isoDay.nullable().optional(),

@@ -481,9 +481,9 @@ export const DATA_SOURCES = {
   },
   inventoryItems: {
     module: 'manutencao',
-    label: 'Máquinas',
+    label: 'Inventário',
     noun: 'produtos',
-    description: 'Os produtos de Máquinas da Manutenção — os excluídos ficam de fora.',
+    description: 'Os produtos do inventário da Manutenção — os excluídos ficam de fora.',
     fields: {
       category: { label: 'Categoria', type: 'enum', options: INVENTORY_CATEGORIES },
       department: { label: 'Departamento', type: 'text' },
@@ -501,9 +501,9 @@ export const DATA_SOURCES = {
   },
   inventoryMovements: {
     module: 'manutencao',
-    label: 'Movimentos do estoque',
+    label: 'Movimentos do depósito',
     noun: 'movimentos',
-    description: 'As entradas, saídas e descartes do estoque da Manutenção.',
+    description: 'As entradas, saídas e descartes do depósito da Manutenção.',
     fields: {
       type: { label: 'Movimento', type: 'enum', options: STOCK_MOVEMENT_TYPES },
       reason: { label: 'Motivo do descarte', type: 'enum', options: DISPOSAL_REASONS },

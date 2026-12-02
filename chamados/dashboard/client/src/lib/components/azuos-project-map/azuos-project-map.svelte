@@ -1,11 +1,15 @@
 <!--
   @component
   O MAPA DOS PROJETOS — visão rápida e visual de tudo que está em andamento e dos prazos em todos
-  os sistemas, em dois formatos sem canvas pesado:
+  os sistemas, em cinco formatos complementares:
 
-  - **Clusters** (padrão): cartões por projeto (ou por faixa de prazo) com progresso, foco atual,
-    alertas de atraso/bloqueio e rastreio instantâneo de vínculos ao passar o mouse.
-  - **Timeline Fluxo**: matriz de colunas de prazo × raias recolhíveis por projeto.
+  - **Timeline Fluxo**: colunas cronológicas reais (sem colunas vazias) × raias recolhíveis no
+    canvas interativo, com caminho crítico, zoom, minimapa e painel lateral de detalhes.
+  - **Árvore Progressiva**: raiz → projetos expansíveis sob demanda → itens.
+  - **Constelação**: hub central com projetos distribuídos nos 4 quadrantes e vínculos cruzados.
+  - **Roadmap Gantt**: linha do tempo horizontal por semanas com barras de duração e linha Hoje.
+  - **Clusters**: cartões por projeto (ou por faixa de prazo) com prévia enxuta e expansão em tela
+    cheia.
 
   Inclui filtros de busca, responsável, situação rápida, projetos, período e tipos, além do botão
   "Copiar link" que gera um endereço pronto com o recorte atual para compartilhar com o gestor.
@@ -13,12 +17,13 @@
   - `data`: `entries`, `search`, `projects`, `projectIds`, `period`, `personId`, `people`,
     `mapMode`, `statusFilter`, `groupBy`.
   - `ui`: `isCentral` (mapa de um sistema na Central, sem seletor de projetos nem links internos).
-  - `state`: `isLoading`, `error`, `canEdit`.
+  - `state`: `isLoading`, `isUpdatingStatus`, `error`, `canEdit`.
   - `actions`: `onSearchChange`, `onProjectsChange`, `onPeriodChange`, `onPersonChange`,
     `onMapModeChange`, `onStatusFilterChange`, `onGroupByChange`, `onCopyShareLink`,
-    `onAddDeliverable`, `onEditDeliverable`.
+    `onAddDeliverable`, `onEditDeliverable`, `onDeliverableStatusChange`.
 -->
 <script lang="ts" module>
+  import { type ProjectDeliverableStatus } from '@template/shared/domain/software-project.util';
   import {
     type ProjectMapDeliverable,
     type ProjectMapEntry,
@@ -52,7 +57,12 @@
      * chamado e a tarefa não levam ao painel (que é do time); o GitHub continua abrindo.
      */
     ui?: { isCentral?: boolean };
-    state?: { isLoading?: boolean; error?: string | null; canEdit?: boolean };
+    state?: {
+      isLoading?: boolean;
+      isUpdatingStatus?: boolean;
+      error?: string | null;
+      canEdit?: boolean;
+    };
     actions: {
       onSearchChange?: (search: string) => void;
       onProjectsChange: (projectIds: string[]) => void;
@@ -64,14 +74,17 @@
       onCopyShareLink?: () => void;
       onAddDeliverable?: (projectId: number, projectName: string) => void;
       onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
+      onDeliverableStatusChange?: (
+        projectId: number,
+        deliverableId: number,
+        status: ProjectDeliverableStatus,
+      ) => void;
     };
   };
 </script>
 
 <script lang="ts">
   import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
-  import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
-  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import Link2 from '@lucide/svelte/icons/link-2';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Network from '@lucide/svelte/icons/network';
@@ -106,14 +119,14 @@
     type ProjectMapKind,
   } from '$lib/utils/project-map.util';
   import MapClusters from './azuos-project-map-clusters.svelte';
-  import MapTimeline from './azuos-project-map-timeline.svelte';
+  import FlowCanvas from './azuos-project-map-flow-canvas.svelte';
+  import MapGantt from './azuos-project-map-gantt.svelte';
 
   let { data, ui, state: mapState, actions }: AzuosProjectMapProps = $props();
 
-  /* Estados puramente visuais desta tela: tipos visíveis, urgentes, raias recolhidas e tela cheia. */
+  /* Estados puramente visuais desta tela: tipos visíveis, só urgentes e tela cheia. */
   let kinds = $state<ProjectMapKind[]>([...PROJECT_MAP_KINDS]);
   let urgentOnly = $state(false);
-  let collapsedProjectIds = $state<number[]>([]);
   let isExpanded = $state(false);
 
   const view = $derived(
@@ -134,10 +147,6 @@
     label: item.label,
   }));
 
-  const allCollapsed = $derived(
-    view.clusters.length > 0 && collapsedProjectIds.length >= view.clusters.length,
-  );
-
   function clearPanel() {
     actions.onProjectsChange([]);
     actions.onPeriodChange({ from: null, to: null });
@@ -150,22 +159,6 @@
     actions.onStatusFilterChange('all');
     urgentOnly = false;
     clearPanel();
-  }
-
-  function toggleLane(projectId: number) {
-    if (collapsedProjectIds.includes(projectId)) {
-      collapsedProjectIds = collapsedProjectIds.filter((id) => id !== projectId);
-      return;
-    }
-    collapsedProjectIds = [...collapsedProjectIds, projectId];
-  }
-
-  function toggleAllLanes() {
-    if (allCollapsed) {
-      collapsedProjectIds = [];
-      return;
-    }
-    collapsedProjectIds = view.clusters.map((cluster) => cluster.project.id);
   }
 </script>
 
@@ -181,13 +174,15 @@
     urgentOnly}
 
   <div class="flex flex-col gap-3">
-    <!-- Linha 1: Modo do mapa + resumo vivo + ações rápidas para o gestor -->
+    <!-- Linha 1: 5 formatos do mapa + resumo vivo + ações rápidas para o gestor -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <SegmentedControl
-        data={{ value: data.mapMode, options: PROJECT_MAP_MODE_OPTIONS }}
-        ui={{ ariaLabel: 'Formato do mapa dos projetos' }}
-        actions={{ onChange: (value) => actions.onMapModeChange(value as ProjectMapMode) }}
-      />
+      <div class="max-w-full overflow-x-auto">
+        <SegmentedControl
+          data={{ value: data.mapMode, options: PROJECT_MAP_MODE_OPTIONS }}
+          ui={{ ariaLabel: 'Formato do mapa dos projetos' }}
+          actions={{ onChange: (value) => actions.onMapModeChange(value as ProjectMapMode) }}
+        />
+      </div>
 
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-muted-foreground text-xs font-medium tabular-nums">
@@ -207,7 +202,7 @@
 
         {#if !expanded}
           <ActionButton
-            data={{ label: 'Expandir' }}
+            data={{ label: 'Tela cheia' }}
             ui={{ variant: 'ghost', size: 'sm', icon: Maximize2 }}
             actions={{ onClick: () => (isExpanded = true) }}
           />
@@ -326,22 +321,13 @@
             ui={{ variant: urgentOnly ? 'secondary' : 'ghost', size: 'sm', icon: AlertTriangle }}
             actions={{ onClick: () => (urgentOnly = !urgentOnly) }}
           />
-          <ActionButton
-            data={{ label: allCollapsed ? 'Expandir raias' : 'Recolher raias' }}
-            ui={{
-              variant: 'ghost',
-              size: 'sm',
-              icon: allCollapsed ? ChevronsUpDown : ChevronsDownUp,
-            }}
-            actions={{ onClick: toggleAllLanes }}
-          />
         {/if}
       </div>
     </div>
   </div>
 {/snippet}
 
-{#snippet body()}
+{#snippet body(expanded: boolean)}
   {#if mapState?.error}
     <ErrorState data={{ message: mapState.error }} ui={{ variant: 'inline' }} />
   {:else if mapState?.isLoading}
@@ -368,20 +354,32 @@
         onEditDeliverable: actions.onEditDeliverable,
       }}
     />
-  {:else}
-    <MapTimeline
-      data={{
-        clusters: view.clusters,
-        columns: view.timelineColumns,
-        itemsByProjectAndBucket: view.itemsByProjectAndBucket,
-        collapsedProjectIds,
+  {:else if data.mapMode === 'gantt'}
+    <MapGantt
+      data={{ view }}
+      ui={{ isCentral: ui?.isCentral, isExpanded: expanded }}
+      state={{
+        canEdit: mapState?.canEdit,
+        isUpdatingStatus: mapState?.isUpdatingStatus,
       }}
-      ui={{ isCentral: ui?.isCentral }}
-      state={{ canEdit: mapState?.canEdit }}
       actions={{
-        onToggleLane: toggleLane,
         onAddDeliverable: actions.onAddDeliverable,
         onEditDeliverable: actions.onEditDeliverable,
+        onDeliverableStatusChange: actions.onDeliverableStatusChange,
+      }}
+    />
+  {:else}
+    <FlowCanvas
+      data={{ mode: data.mapMode, view, statusFilter: data.statusFilter }}
+      ui={{ isCentral: ui?.isCentral, isExpanded: expanded }}
+      state={{
+        canEdit: mapState?.canEdit,
+        isUpdatingStatus: mapState?.isUpdatingStatus,
+      }}
+      actions={{
+        onAddDeliverable: actions.onAddDeliverable,
+        onEditDeliverable: actions.onEditDeliverable,
+        onDeliverableStatusChange: actions.onDeliverableStatusChange,
       }}
     />
   {/if}
@@ -389,7 +387,7 @@
 
 <section aria-label="Mapa dos projetos" class="flex flex-col gap-4">
   {@render toolbar(false)}
-  {@render body()}
+  {@render body(false)}
   <ExpandableScreen
     data={{
       title: 'Mapa dos projetos',
@@ -400,7 +398,7 @@
   >
     <div class="flex h-full flex-col gap-4 overflow-y-auto p-6">
       {@render toolbar(true)}
-      <div class="min-h-0 flex-1">{@render body()}</div>
+      <div class="min-h-0 flex-1">{@render body(true)}</div>
     </div>
   </ExpandableScreen>
 </section>

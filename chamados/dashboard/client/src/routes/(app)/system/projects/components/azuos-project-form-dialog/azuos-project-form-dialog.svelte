@@ -12,19 +12,16 @@
   - `onClose`: cancelar ou fechar.
 -->
 <script lang="ts">
-  import {
-    SOFTWARE_PROJECT_COLORS,
-    SOFTWARE_PROJECT_COLOR_LABELS,
-  } from '@template/shared/domain/software-project.util';
+  import { softwareProjectColorHex } from '@template/shared/domain/software-project.util';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import ColorSwatchField from '$lib/components/azuos-color-swatch-field/azuos-color-swatch-field.svelte';
   import ComboboxField from '$lib/components/azuos-combobox-field/azuos-combobox-field.svelte';
   import DateField from '$lib/components/azuos-date-field/azuos-date-field.svelte';
   import { Dialog, DialogTitle } from '$lib/components/azuos-dialog/azuos-dialog';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import PersonPickerField from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
   import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
-  import SelectField from '$lib/components/azuos-select-field/azuos-select-field.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
   import { type SoftwareProjectFormModel } from '$lib/hooks/use-software-project-form/use-software-project-form.svelte';
 
@@ -39,11 +36,6 @@
   } = $props();
 
   const isEdit = $derived(model.data.mode === 'edit');
-
-  const colorOptions = SOFTWARE_PROJECT_COLORS.map((col) => ({
-    value: col,
-    label: SOFTWARE_PROJECT_COLOR_LABELS[col],
-  }));
 </script>
 
 <Dialog
@@ -145,12 +137,10 @@
 
           <div class="flex flex-col gap-1.5">
             <span class="text-ink-700 text-sm font-medium">Cor identificadora</span>
-            <SelectField
-              data={{
-                value: model.data.fields.color.value,
-                options: colorOptions,
-              }}
-              ui={{ ariaLabel: 'Cor identificadora' }}
+            <ColorSwatchField
+              data={{ value: softwareProjectColorHex(model.data.fields.color.value) }}
+              ui={{ allowRandom: false, ariaLabel: 'Cor identificadora' }}
+              state={{ isDisabled: model.state.isSubmitting }}
               actions={{
                 onChange: (val) => model.actions.onChange('color', val),
               }}

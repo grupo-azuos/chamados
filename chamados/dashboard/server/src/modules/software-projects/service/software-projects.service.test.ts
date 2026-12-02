@@ -746,10 +746,8 @@ describe('SoftwareProjectsService', () => {
 
   describe('deliverables', () => {
     // feliz
-    it('lists, creates, updates and archives project deliverables with verified owners', async () => {
-      const { service, deliverables } = makeService({}, {}, {}, undefined, {}, {}, {
-        getUserById: vi.fn().mockResolvedValue({ id: 'u-bruno', name: 'Bruno Teste', email: 'b@empresa.com.br' }),
-      });
+    it('lists, creates, updates and archives project deliverables with verified Sistema owners', async () => {
+      const { service, deliverables } = makeService();
 
       const list = await service.listDeliverables(user, 1);
       expect(list).toHaveLength(1);
@@ -758,15 +756,15 @@ describe('SoftwareProjectsService', () => {
         title: 'Visão em Clusters',
         status: 'in_progress',
         dueDate: '2026-12-15',
-        ownerId: 'u-bruno',
+        ownerId: 'u-ana',
       });
       expect(created.id).toBe(10);
       expect(deliverables.insert).toHaveBeenCalledWith(
         expect.objectContaining({
           projectId: 1,
           title: 'Visão em Clusters',
-          ownerId: 'u-bruno',
-          ownerName: 'Bruno Teste',
+          ownerId: 'u-ana',
+          ownerName: 'Ana Lima',
           position: 1,
         }),
       );

@@ -128,12 +128,6 @@ describe('AzuosProjectFormDialog', () => {
 });
 
 describe('AzuosProjectFormDialog — filling the form', () => {
-  const pickSelect = async (combobox: HTMLElement, option: string) => {
-    await fireEvent.pointerDown(combobox);
-    await fireEvent.click(combobox);
-    await fireEvent.pointerUp(await screen.findByRole('option', { name: option }));
-  };
-
   // feliz
   it('reports every field to the model and saves', async () => {
     const model = createMockModel();
@@ -163,8 +157,10 @@ describe('AzuosProjectFormDialog — filling the form', () => {
     await fireEvent.click(await screen.findByRole('option', { name: 'Manutenção' }));
     expect(model.actions.onChange).toHaveBeenCalledWith('status', 'maintenance');
 
-    await pickSelect(screen.getByRole('combobox', { name: 'Cor identificadora' }), 'Verde');
-    expect(model.actions.onChange).toHaveBeenCalledWith('color', 'green');
+    const colorGroup = screen.getByRole('radiogroup', { name: 'Cor identificadora' });
+    const swatches = colorGroup.querySelectorAll('button[role="radio"]');
+    await userEvent.click(swatches[1] as HTMLElement);
+    expect(model.actions.onChange).toHaveBeenCalledWith('color', expect.stringMatching(/^#[0-9a-f]{6}$/));
 
     await fireEvent.click(screen.getByRole('combobox', { name: 'Responsável pelo sistema' }));
     await fireEvent.click(await screen.findByRole('option', { name: '(Sem responsável)' }));

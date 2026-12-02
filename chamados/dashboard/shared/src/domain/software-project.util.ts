@@ -25,9 +25,20 @@ export const SOFTWARE_PROJECT_COLORS = [
   'rose',
   'indigo',
 ] as const;
-export type SoftwareProjectColor = (typeof SOFTWARE_PROJECT_COLORS)[number];
+export type SoftwareProjectNamedColor = (typeof SOFTWARE_PROJECT_COLORS)[number];
+/** Aceita tanto as cores nomeadas antigas quanto qualquer hex `#rrggbb` escolhido no seletor. */
+export type SoftwareProjectColor = string;
 
-export const SOFTWARE_PROJECT_COLOR_LABELS: Record<SoftwareProjectColor, string> = {
+export const SOFTWARE_PROJECT_COLOR_HEX: Record<SoftwareProjectNamedColor, string> = {
+  blue: '#2563eb',
+  green: '#16a34a',
+  amber: '#eab308',
+  purple: '#7c3aed',
+  rose: '#e11d48',
+  indigo: '#4f46e5',
+};
+
+export const SOFTWARE_PROJECT_COLOR_LABELS: Record<SoftwareProjectNamedColor, string> = {
   blue: 'Azul',
   green: 'Verde',
   amber: 'Amarelo',
@@ -35,6 +46,23 @@ export const SOFTWARE_PROJECT_COLOR_LABELS: Record<SoftwareProjectColor, string>
   rose: 'Rosa',
   indigo: 'Índigo',
 };
+
+const SOFTWARE_PROJECT_HEX_RE = /^#[0-9a-f]{6}$/i;
+
+export function isValidSoftwareProjectColor(value: string): boolean {
+  return (
+    (SOFTWARE_PROJECT_COLORS as readonly string[]).includes(value) ||
+    SOFTWARE_PROJECT_HEX_RE.test(value)
+  );
+}
+
+/** Converte qualquer cor de projeto (nome antigo ou hex) para um `#rrggbb` minúsculo. */
+export function softwareProjectColorHex(color: string | null | undefined): string {
+  if (!color) return SOFTWARE_PROJECT_COLOR_HEX.blue;
+  if (SOFTWARE_PROJECT_HEX_RE.test(color)) return color.toLowerCase();
+
+  return SOFTWARE_PROJECT_COLOR_HEX[color as SoftwareProjectNamedColor] ?? SOFTWARE_PROJECT_COLOR_HEX.blue;
+}
 
 /** Etapas de uma entrega/marco do projeto no acompanhamento visual e de prazos. */
 export const PROJECT_DELIVERABLE_STATUSES = [
