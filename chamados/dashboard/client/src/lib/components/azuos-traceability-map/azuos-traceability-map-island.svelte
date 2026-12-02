@@ -1,7 +1,7 @@
 <!--
   @component
-  A ILHA DO COMPUTADOR no mapa de rastreabilidade: o fundo que junta a máquina e o que passou por
-  ela — e por onde ela se arrasta.
+  A ILHA no mapa de rastreabilidade: o fundo que junta uma máquina e o que passou por ela, ou um
+  grupo de itens ligados diretamente à pessoa/departamento — e por onde se arrasta.
 -->
 <script lang="ts">
   import { type TraceabilityIslandData } from '$lib/utils/traceability-map.util';
@@ -11,6 +11,12 @@
 
 <div
   role="group"
-  aria-label={`O que passou pelo computador ${data.title}`}
+  aria-label={data.heading ? data.title : `O que passou pelo computador ${data.title}`}
   class="rounded-surface bg-muted h-full w-full cursor-grab active:cursor-grabbing"
-></div>
+>
+  {#if data.heading}
+    <span class="text-muted-foreground pointer-events-none block px-5 pt-3 text-sm font-medium">
+      {data.heading}
+    </span>
+  {/if}
+</div>
