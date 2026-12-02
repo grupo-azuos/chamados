@@ -1,6 +1,4 @@
 import { createQuery } from '@tanstack/svelte-query';
-import { type DisposalEntry } from '@template/shared/schemas/disposal.schema';
-import { type InventoryItem } from '@template/shared/schemas/inventory-item.schema';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
 import {
   TRACEABILITY_FOCUSES,
@@ -12,9 +10,7 @@ import { derived, writable } from 'svelte/store';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { computersApi } from '$lib/api/computers.api';
-import { disposalsApi } from '$lib/api/disposals.api';
 import { readError } from '$lib/api/http-client';
-import { inventoryItemsApi } from '$lib/api/inventory-items.api';
 import { traceabilityApi } from '$lib/api/traceability.api';
 import { useDepartmentOptionsModel } from '$lib/hooks/use-department-options/use-department-options.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
@@ -74,6 +70,8 @@ export type TraceabilityModel = {
     onDepartmentChange: (value: string) => void;
     onPick: (id: string) => void;
     onOpenRecord: (kind: TraceabilityOpenKind, id: number) => void;
+    onOpenParts: () => void;
+    onOpenInventory: () => void;
     onCloseRecord: () => void;
   };
 };
@@ -259,69 +257,12 @@ export function useTraceabilityModel(): TraceabilityModel {
         next.set(kind, String(id));
         go(next.toString());
       },
+      onOpenParts: () => void goto('/infra/parts'),
+      onOpenInventory: () => void goto('/maintenance/inventory'),
       onCloseRecord: () => {
         if (wasOpenedHere) return history.back();
         go(withoutOpenRecord(params).toString(), true);
       },
-    },
-  };
-}
-
-/** Um registro do Descarte pela chave (`computer:7`, `part:42`, `manual:15`), para o diálogo sobre o mapa. */
-export function useDisposalEntryByKeyModel(entryKey: string): {
-  readonly entry: DisposalEntry | null;
-  readonly isLoading: boolean;
-  readonly error: string | null;
-} {
-  const query = mirrorStore(
-    createQuery(
-      writable({
-        queryKey: ['traceability', 'disposals'],
-        queryFn: () => disposalsApi.list({ archived: 'show' }),
-        staleTime: 60_000,
-        notifyOnChangeProps: 'all' as const,
-      }),
-    ),
-  );
-
-  return {
-    get entry() {
-      return query.current.data?.find((item) => item.key === entryKey) ?? null;
-    },
-    get isLoading() {
-      return query.current.isPending;
-    },
-    get error() {
-      return query.current.error ? readError(query.current.error) : null;
-    },
-  };
-}
-
-/** Um produto do Inventário pelo id, para o diálogo sobre o mapa de rastreabilidade. */
-export function useInventoryItemByIdModel(id: number): {
-  readonly item: InventoryItem | null;
-  readonly isLoading: boolean;
-  readonly error: string | null;
-} {
-  const query = mirrorStore(
-    createQuery(
-      writable({
-        queryKey: ['traceability', 'inventory-item', id],
-        queryFn: () => inventoryItemsApi.findById(id),
-        notifyOnChangeProps: 'all' as const,
-      }),
-    ),
-  );
-
-  return {
-    get item() {
-      return query.current.data ?? null;
-    },
-    get isLoading() {
-      return query.current.isPending;
-    },
-    get error() {
-      return query.current.error ? readError(query.current.error) : null;
     },
   };
 }

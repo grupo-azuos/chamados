@@ -143,8 +143,7 @@
   {:else}
     <MapCanvas
       data={{ map, summaryText }}
-      ui={{ isExpanded: expanded }}
-      state={{ isFullCanvas: expanded && isFullCanvas }}
+      state={{ isExpanded: expanded, isFullCanvas: expanded && isFullCanvas }}
       actions={{
         onIslandMove: actions.onIslandMove,
         onToggleFullscreen: () => toggleFullscreen(expanded),

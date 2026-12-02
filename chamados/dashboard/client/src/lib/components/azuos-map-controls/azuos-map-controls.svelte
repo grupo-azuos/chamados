@@ -2,7 +2,7 @@
   @component
   CONTROLES FLUTUANTES PADRÃO DE MAPA — igual em todas as views de mapa (Projetos, Tarefas e
   Rastreabilidade):
-  - Topo direito: ações contextuais opcionais (`extra`), `Enquadrar` e `Tela cheia` / `Sair da tela cheia`.
+  - Topo direito: ações contextuais opcionais (`children`), `Enquadrar` e `Tela cheia` / `Sair da tela cheia`.
   - Base esquerda: controles verticais de zoom (`Aproximar`, `Afastar` e `Ver tudo`).
   - Base central: pílula discreta de resumo quando `data.summaryText` é informado.
   - Reenquadra o mapa suavemente (`fitView`) sempre que `data.fitKey` muda.
@@ -27,7 +27,7 @@
       onToggleFullscreen?: () => void;
     };
     /** Ações contextuais específicas de cada mapa, exibidas antes de Enquadrar e Tela cheia. */
-    extra?: Snippet;
+    children?: Snippet;
   };
 </script>
 
@@ -41,7 +41,7 @@
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
 
-  let { data, state: controlState, actions, extra }: AzuosMapControlsProps = $props();
+  let { data, state: controlState, actions, children }: AzuosMapControlsProps = $props();
 
   const flow = useSvelteFlow();
   const padding = $derived(data?.fitPadding ?? 0.16);
@@ -63,7 +63,7 @@
   position="top-right"
   class="rounded-box bg-card shadow-card flex flex-wrap items-center gap-1 p-1"
 >
-  {@render extra?.()}
+  {@render children?.()}
 
   <ActionButton
     data={{ label: 'Enquadrar' }}

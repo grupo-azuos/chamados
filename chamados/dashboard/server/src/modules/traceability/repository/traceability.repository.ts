@@ -92,7 +92,7 @@ function truncateTitle(text: string): string {
   return clean.length > 60 ? `${clean.slice(0, 57)}…` : clean;
 }
 
-function resolveComputerId(
+export function resolveComputerId(
   computerId: number | null,
   ticketId: number | null,
   computerSet: ReadonlySet<number>,
@@ -116,7 +116,7 @@ function directOwnerOf(
   };
 }
 
-function matchesLegacyName(
+export function matchesLegacyName(
   storedId: string | null,
   storedName: string | null,
   normPerson: string | null,
@@ -126,7 +126,7 @@ function matchesLegacyName(
   return storedName.trim().toLowerCase() === normPerson;
 }
 
-function ticketRelationOf(
+export function ticketRelationOf(
   row: TicketQueryRow,
   scope: FactsScope,
   normPerson: string | null,
@@ -143,14 +143,17 @@ function ticketRelationOf(
   return row.isWatcher ? 'watcher' : 'computer';
 }
 
-function disposalSublabelOf(disposalType: string | null, reason: string | null): string | null {
+export function disposalSublabelOf(
+  disposalType: string | null,
+  reason: string | null,
+): string | null {
   if (disposalType) return disposalTypeLabel(disposalType);
   if (reason) return disposalReasonLabel(reason as Parameters<typeof disposalReasonLabel>[0]);
 
   return null;
 }
 
-function aggregateParts(
+export function aggregateParts(
   rows: readonly RawPartRow[],
   scope: FactsScope,
   computerSet: ReadonlySet<number>,
@@ -186,7 +189,7 @@ function aggregateParts(
   return [...grouped.values()];
 }
 
-function mergeInventoryItems(
+export function mergeInventoryItems(
   owned: NonNullable<TraceabilityFacts['inventoryItems']>,
   reserved: NonNullable<TraceabilityFacts['inventoryItems']>,
 ): NonNullable<TraceabilityFacts['inventoryItems']> {
@@ -237,7 +240,7 @@ function toTaskFact(
   };
 }
 
-function mergeTaskRows(
+export function mergeTaskRows(
   rows: readonly RawTaskRow[],
   scope: FactsScope,
   computerSet: ReadonlySet<number>,
@@ -337,13 +340,14 @@ export class TraceabilityRepository {
     const ids = scope.computerIds;
     if (!ids.length && !scope.person && !scope.department) return { ...EMPTY_FACTS };
 
-    const [machines, responsibles, ticketRows, ownedInventory] = await Promise.all([
+    const [machines, responsibles, ticketResult, ownedInventory] = await Promise.all([
       this.machinesIfAny(ids),
       this.responsiblesIfAny(ids, scope.responsibles),
       this.tickets(scope),
       scope.withInventory ? this.ownedInventoryItems(scope) : Promise.resolve([]),
     ]);
 
+    const ticketRows = ticketResult.items;
     const computerSet = new Set(machines.map((machine) => machine.id));
     const ticketIds = ticketRows.map((ticket) => ticket.id);
     const ticketComputersMap = ticketComputersMapOf(ticketRows, computerSet);
@@ -368,6 +372,7 @@ export class TraceabilityRepository {
       inventoryItems: mergeInventoryItems(ownedInventory, reservedInventory),
       disposals: disposalRows,
       tasks: taskRows,
+      hasMoreTickets: ticketResult.hasMore,
     };
   }
 
@@ -500,10 +505,12 @@ export class TraceabilityRepository {
     return conditions;
   }
 
-  private async tickets(scope: FactsScope): Promise<TraceabilityFacts['tickets']> {
+  private async tickets(
+    scope: FactsScope,
+  ): Promise<{ items: TraceabilityFacts['tickets']; hasMore: boolean }> {
     const normPerson = normalizedNameOf(scope.person?.name);
     const conditions = this.ticketConditions(scope, normPerson);
-    if (!conditions.length) return [];
+    if (!conditions.length) return { items: [], hasMore: false };
 
     const ids = scope.computerIds;
     const linkedComputerSql = ids.length
@@ -531,6 +538,7 @@ export class TraceabilityRepository {
         ? MAX_TICKETS_FOR_GROUP
         : MAX_TICKETS_PER_COMPUTER * Math.max(ids.length, 1);
 
+    /* Busca 1 registro a mais para avisar a tela quando há chamados fora do limite (sem truncar calado). */
     const rows = await runQuery(
       this.db
         .select({
@@ -551,11 +559,17 @@ export class TraceabilityRepository {
           sql`case when ${tickets.status} in ('resolved', 'resolved_with_caveats', 'cancelled') then 1 else 0 end`,
           desc(tickets.createdAt),
         )
-        .limit(limit),
+        .limit(limit + 1),
       'chamados do mapa',
     );
 
-    return rows.flatMap((row) => this.mapTicketRow(row, scope, normPerson));
+    const hasMore = rows.length > limit;
+    const slice = hasMore ? rows.slice(0, limit) : rows;
+
+    return {
+      items: slice.flatMap((row) => this.mapTicketRow(row, scope, normPerson)),
+      hasMore,
+    };
   }
 
   private mapTicketRow(

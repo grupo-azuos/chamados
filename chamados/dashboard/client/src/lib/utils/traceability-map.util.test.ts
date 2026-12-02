@@ -7,6 +7,7 @@ import {
   openRecordOf,
   traceabilityCategoryCounts,
   traceabilityHref,
+  traceabilitySummaryText,
   withoutOpenRecord,
 } from './traceability-map.util';
 
@@ -261,5 +262,11 @@ describe('traceability map', () => {
       edges: [],
     });
     expect(openRecordOf(new URLSearchParams('disposal=invalid:abc'))).toBeNull();
+    expect(traceabilitySummaryText({ focusId: 'person:x', nodes: [], edges: [] })).toBe('');
+  });
+
+  // feliz
+  it('formats singular and plural category counts for the bottom summary pill', () => {
+    expect(traceabilitySummaryText(GRAPH)).toBe('2 máquinas · 1 chamado · 1 item de estoque');
   });
 });
