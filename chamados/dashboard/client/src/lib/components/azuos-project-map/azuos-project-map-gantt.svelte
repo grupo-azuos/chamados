@@ -113,7 +113,7 @@
         {#if rangePreset === 'custom'}
           <DateRangeField
             data={{ label: 'Período do Gantt', name: 'ganttCustomRange', value: customRange }}
-            ui={{ placeholder: 'Escolher datas', className: 'w-64' }}
+            ui={{ placeholder: 'Escolher datas', className: 'w-64', isLabelHidden: true }}
             actions={{ onChange: (value) => (customRange = value) }}
           />
         {/if}
@@ -171,9 +171,9 @@
       <div class="min-h-0 flex-1 overflow-x-auto overflow-y-auto">
         <div class="min-w-160">
           <!-- Cabeçalho de semanas -->
-          <div class="border-border bg-muted/60 sticky top-0 z-20 flex border-b">
+          <div class="border-border bg-muted sticky top-0 z-30 flex border-b">
             <div
-              class="border-border text-muted-foreground bg-muted sticky left-0 z-30 w-64 shrink-0 border-r px-4 py-2 text-xs font-semibold"
+              class="border-border text-muted-foreground bg-muted sticky left-0 z-40 w-64 shrink-0 border-r px-4 py-2 text-xs font-semibold"
             >
               Projeto / Item
             </div>
@@ -208,7 +208,7 @@
               <!-- Cabeçalho do projeto no Gantt -->
               <div class="bg-muted/40 flex items-stretch">
                 <div
-                  class="border-border bg-muted/80 sticky left-0 z-10 flex w-64 shrink-0 items-center justify-between gap-2 border-r px-3 py-2"
+                  class="border-border bg-muted sticky left-0 z-20 flex w-64 shrink-0 items-center justify-between gap-2 border-r px-3 py-2"
                 >
                   <button
                     type="button"
@@ -291,7 +291,7 @@
                       type="button"
                       onclick={() =>
                         (selectedKey = selectedKey === bar.item.key ? null : bar.item.key)}
-                      class="border-border hover:bg-hover-veil focus-visible:ring-ring/50 bg-background sticky left-0 z-10 flex w-64 shrink-0 cursor-pointer items-center justify-between gap-2 border-r px-4 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:outline-none"
+                      class="border-border hover:bg-hover-veil focus-visible:ring-ring/50 bg-background sticky left-0 z-20 flex w-64 shrink-0 cursor-pointer items-center justify-between gap-2 border-r px-4 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:outline-none"
                     >
                       <span class="min-w-0 flex-1">
                         <span class="text-foreground block truncate text-xs font-medium">
