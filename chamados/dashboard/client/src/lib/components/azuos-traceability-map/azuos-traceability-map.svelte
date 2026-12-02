@@ -100,13 +100,29 @@
     buildTraceabilityMap,
     filterTraceabilityGraph,
     traceabilityCategoryCounts,
+    traceabilitySummaryText,
   } from '$lib/utils/traceability-map.util';
   import MapCanvas from './azuos-traceability-map-canvas.svelte';
 
   let { data, state: mapState, actions }: AzuosTraceabilityMapProps = $props();
 
   let isExpanded = $state(false);
+  let isFullCanvas = $state(false);
   let selectedFilters = $state<TraceabilityFilterKey[]>([]);
+
+  function toggleFullscreen(expanded: boolean) {
+    if (!expanded) {
+      isExpanded = true;
+      isFullCanvas = false;
+      return;
+    }
+    isFullCanvas = !isFullCanvas;
+  }
+
+  function closeExpanded() {
+    isExpanded = false;
+    isFullCanvas = false;
+  }
 
   const choiceKey = $derived(`${data.focus}:${data.id}`);
   $effect(() => {
@@ -124,6 +140,8 @@
   const filteredGraph = $derived(
     data.graph ? filterTraceabilityGraph(data.graph, selectedFilters) : null,
   );
+
+  const summaryText = $derived(filteredGraph ? traceabilitySummaryText(filteredGraph) : '');
 
   const map = $derived(
     filteredGraph
@@ -190,7 +208,12 @@
       />
     {/if}
   {:else}
-    <MapCanvas data={{ map }} ui={{ isExpanded: expanded }} actions={{ onExpand: expanded ? undefined : () => (isExpanded = true) }} />
+    <MapCanvas
+      data={{ map, summaryText }}
+      ui={{ isExpanded: expanded }}
+      state={{ isFullCanvas: expanded && isFullCanvas }}
+      actions={{ onToggleFullscreen: () => toggleFullscreen(expanded) }}
+    />
   {/if}
 {/snippet}
 
@@ -200,10 +223,12 @@
   <ExpandableScreen
     data={{ title: 'Rastreabilidade', description: 'Cada caixa leva ao que ela é. Esc fecha.' }}
     state={{ isOpen: isExpanded }}
-    actions={{ onClose: () => (isExpanded = false) }}
+    actions={{ onClose: closeExpanded }}
   >
     <div class="flex h-full flex-col gap-3 p-6">
-      {@render toolbar()}
+      {#if !isFullCanvas}
+        {@render toolbar()}
+      {/if}
       <div class="min-h-0 flex-1">{@render body(true)}</div>
     </div>
   </ExpandableScreen>
