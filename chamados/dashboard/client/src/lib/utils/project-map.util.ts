@@ -22,7 +22,7 @@ import {
 } from '@template/shared/schemas/project-map.schema';
 
 import { type StatusBadgeTone } from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
-import { type AzuosCardHue } from '$lib/utils/card-tone.util';
+import { type AzuosCardHue, cardHueFromHex } from '$lib/utils/card-tone.util';
 
 /**
  * PROJEÇÃO LEVE DO MAPA DE PROJETOS — transforma os dados de todos os projetos (entregas, tarefas,
@@ -33,7 +33,13 @@ import { type AzuosCardHue } from '$lib/utils/card-tone.util';
  * 2. **Timeline Fluxo**: matriz de colunas de prazo × raias recolhíveis por projeto, sem canvas
  *    pesado nem renderização de centenas de commits.
  */
-export const PROJECT_MAP_MODES = ['clusters', 'timeline'] as const;
+export const PROJECT_MAP_MODES = [
+  'timeline',
+  'tree',
+  'constellation',
+  'gantt',
+  'clusters',
+] as const;
 export type ProjectMapMode = (typeof PROJECT_MAP_MODES)[number];
 
 export const PROJECT_MAP_STATUS_FILTERS = [
@@ -79,8 +85,11 @@ export const PROJECT_MAP_KIND_TOGGLES: { kind: ProjectMapKind; label: string }[]
 ];
 
 export const PROJECT_MAP_MODE_OPTIONS: { value: ProjectMapMode; label: string }[] = [
-  { value: 'clusters', label: 'Clusters' },
   { value: 'timeline', label: 'Timeline Fluxo' },
+  { value: 'tree', label: 'Árvore Progressiva' },
+  { value: 'constellation', label: 'Constelação' },
+  { value: 'gantt', label: 'Roadmap Gantt' },
+  { value: 'clusters', label: 'Clusters' },
 ];
 
 export const PROJECT_MAP_STATUS_OPTIONS: { value: ProjectMapStatusFilter; label: string }[] = [
@@ -122,6 +131,7 @@ export type ProjectMapWorkItem = {
   status: ProjectMapWorkStatus;
   statusLabel: string;
   statusTone: StatusBadgeTone;
+  startDate: string | null;
   dueDate: string | null;
   eventDate: string | null;
   deadlineState: ProjectDeadlineState;
@@ -271,9 +281,13 @@ export function localTodayIso(now: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Traduz a cor cadastrada no projeto para o sotaque canônico do design system. */
+/** Traduz a cor cadastrada no projeto (nome antigo ou hex do seletor) para o sotaque canônico. */
 export function projectColorTone(color?: string | null): AzuosCardHue {
-  return (color && COLOR_TO_HUE[color]) || 'blue';
+  if (!color) return 'blue';
+  if (color in COLOR_TO_HUE) return COLOR_TO_HUE[color]!;
+  if (color.startsWith('#')) return cardHueFromHex(color);
+
+  return 'blue';
 }
 
 /** Formata uma data ISO `YYYY-MM-DD` de forma curta (`dd/mm`) para caber em badges compactos. */
@@ -344,6 +358,7 @@ function buildDeliverableItem(
     status,
     statusLabel: projectDeliverableStatusLabel(deliverable.status),
     statusTone: projectDeliverableStatusTone(deliverable.status),
+    startDate: null,
     dueDate: deliverable.dueDate,
     eventDate: deliverable.updatedAt ?? null,
     deadlineState,
@@ -401,6 +416,7 @@ function buildTaskItem(
     status,
     statusLabel: task.stageLabel ?? TASK_STATUS_LABELS[task.status],
     statusTone: taskToneOf(status),
+    startDate: task.startDate ?? null,
     dueDate,
     eventDate: null,
     deadlineState,
@@ -457,6 +473,7 @@ function buildTicketItem(
     status,
     statusLabel: ticketStatusLabel(ticket.status),
     statusTone: ticketStatusTone(ticket.status),
+    startDate: ticket.createdAt ? ticket.createdAt.slice(0, 10) : null,
     dueDate: null,
     eventDate: ticket.closedAt ?? ticket.createdAt ?? null,
     deadlineState: status === 'done' ? 'done' : 'none',
@@ -522,6 +539,7 @@ function buildEventItem(entry: ProjectMapEntry, event: ProjectMapEvent): Project
     status: meta.status,
     statusLabel: meta.label,
     statusTone: meta.tone,
+    startDate: null,
     dueDate: null,
     eventDate: event.eventDate,
     deadlineState: meta.status === 'done' ? 'done' : 'none',
@@ -558,6 +576,7 @@ function buildScheduleItem(
     status,
     statusLabel: isDone ? 'Realizado' : 'Agendado',
     statusTone: isDone ? 'success' : 'info',
+    startDate: schedule.date,
     dueDate: schedule.date,
     eventDate: null,
     deadlineState,

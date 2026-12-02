@@ -19,7 +19,7 @@
 </script>
 
 <svelte:head>
-  <title>Estoque</title>
+  <title>Depósito</title>
 </svelte:head>
 
 <StockListView

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +8,7 @@ import {
   type ProjectMapMode,
   type ProjectMapStatusFilter,
 } from '$lib/utils/project-map.util';
+import { CLUSTER_PREVIEW_LIMIT } from './azuos-project-map-clusters.svelte';
 import ProjectMap from './azuos-project-map.svelte';
 
 beforeAll(() => {
@@ -19,6 +20,15 @@ beforeAll(() => {
       disconnect() {}
     },
   );
+  if (typeof DOMMatrixReadOnly === 'undefined') {
+    vi.stubGlobal(
+      'DOMMatrixReadOnly',
+      class {
+        m22 = 1;
+        constructor() {}
+      },
+    );
+  }
 });
 
 function setup(
@@ -43,6 +53,7 @@ function setup(
     onCopyShareLink: vi.fn(),
     onAddDeliverable: vi.fn(),
     onEditDeliverable: vi.fn(),
+    onDeliverableStatusChange: vi.fn(),
   };
   render(ProjectMap, {
     props: {
@@ -68,15 +79,34 @@ function setup(
 
 describe('AzuosProjectMap', () => {
   // feliz
-  it('renders Clusters by default, switches to Timeline Fluxo, shares link and triggers quick deliverable actions', async () => {
+  it('exposes all five map views and keeps Clusters preview + full Expandir screen working', async () => {
     const actions = setup();
+
+    expect(screen.getByRole('button', { name: 'Timeline Fluxo' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Árvore Progressiva' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Constelação' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Roadmap Gantt' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clusters' })).toBeInTheDocument();
 
     expect(screen.getByText('Paralegal')).toBeInTheDocument();
     expect(screen.getByText(/Foco atual:/)).toBeInTheDocument();
     expect(screen.getByText('Entrega atrasada de integração')).toBeInTheDocument();
+    expect(
+      screen.getByText(`Mostrando ${CLUSTER_PREVIEW_LIMIT} de 10 itens`),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Visão de prazos por projeto')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Timeline Fluxo' }));
     expect(actions.onMapModeChange).toHaveBeenCalledWith('timeline');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Árvore Progressiva' }));
+    expect(actions.onMapModeChange).toHaveBeenCalledWith('tree');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Constelação' }));
+    expect(actions.onMapModeChange).toHaveBeenCalledWith('constellation');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Roadmap Gantt' }));
+    expect(actions.onMapModeChange).toHaveBeenCalledWith('gantt');
 
     await userEvent.click(screen.getByRole('button', { name: 'Por prazo' }));
     expect(actions.onGroupByChange).toHaveBeenCalledWith('deadline');
@@ -90,7 +120,14 @@ describe('AzuosProjectMap', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Entrega' }));
     expect(actions.onAddDeliverable).toHaveBeenCalledWith(1, 'Paralegal');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Editar entrega Visão de prazos por projeto' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Expandir projeto (+5)' }));
+    const expanded = await screen.findByRole('dialog', { name: 'Paralegal' });
+    expect(within(expanded).getByText('Itens (10 de 10)')).toBeInTheDocument();
+    expect(within(expanded).getByText('Visão de prazos por projeto')).toBeInTheDocument();
+
+    await userEvent.click(
+      within(expanded).getByRole('button', { name: 'Editar entrega Visão de prazos por projeto' }),
+    );
     expect(actions.onEditDeliverable).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ title: 'Visão de prazos por projeto' }),
@@ -98,14 +135,77 @@ describe('AzuosProjectMap', () => {
   });
 
   // feliz
-  it('renders Timeline Fluxo columns and collapsible project swimlanes', async () => {
-    setup({ mapMode: 'timeline' });
+  it('renders Timeline Fluxo canvas, Árvore Progressiva and Constelação interactive regions', () => {
+    const timeline = render(ProjectMap, {
+      props: {
+        data: {
+          entries: [projectMapEntryFixture()],
+          search: '',
+          projects: [{ id: 1, name: 'Paralegal' }],
+          projectIds: [],
+          period: { from: null, to: null },
+          personId: '',
+          people: [{ id: 'u-ana', name: 'Ana Exemplo', photo: null }],
+          mapMode: 'timeline',
+          statusFilter: 'all',
+          groupBy: 'project',
+        },
+        state: { canEdit: true },
+        actions: {
+          onProjectsChange: vi.fn(),
+          onPeriodChange: vi.fn(),
+          onPersonChange: vi.fn(),
+          onMapModeChange: vi.fn(),
+          onStatusFilterChange: vi.fn(),
+          onGroupByChange: vi.fn(),
+        },
+      },
+    });
+    expect(
+      within(timeline.container).getByRole('region', { name: 'Canvas da visão Timeline Fluxo' }),
+    ).toBeInTheDocument();
+    expect(within(timeline.container).getByRole('button', { name: 'Caminho crítico' })).toBeInTheDocument();
+    timeline.unmount();
 
-    expect(screen.getByText('Esta semana')).toBeInTheDocument();
-    expect(screen.getByText('Próximas entregas')).toBeInTheDocument();
+    const tree = setup({ mapMode: 'tree' });
+    expect(screen.getByRole('region', { name: 'Canvas da visão Árvore Progressiva' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Recolher todos|Expandir todos/ })).toBeInTheDocument();
+    expect(tree.onMapModeChange).not.toHaveBeenCalled();
+  });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Recolher raia Paralegal' }));
-    expect(screen.getByRole('button', { name: 'Expandir raia Paralegal' })).toBeInTheDocument();
+  // feliz
+  it('renders Constelação canvas with cross-dependency toggle', () => {
+    setup({ mapMode: 'constellation' });
+    expect(screen.getByRole('region', { name: 'Canvas da visão Constelação' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dependências cruzadas' })).toBeInTheDocument();
+  });
+
+  // feliz
+  it('renders Roadmap Gantt, opens the right inspector drawer and triggers 1-click deliverable status update', async () => {
+    const actions = setup({ mapMode: 'gantt' });
+
+    expect(screen.getByRole('region', { name: 'Roadmap Gantt dos projetos' })).toBeInTheDocument();
+    expect(screen.getByText('Hoje')).toBeInTheDocument();
+
+    const barButton = screen.getByRole('button', {
+      name: 'Entrega atrasada de integração (25/11 a 25/11)',
+    });
+    await userEvent.click(barButton);
+
+    const inspector = screen.getByRole('complementary', {
+      name: 'Detalhes de Entrega atrasada de integração',
+    });
+    expect(within(inspector).getByText('Status no fluxo')).toBeInTheDocument();
+
+    await userEvent.click(within(inspector).getByRole('button', { name: 'Concluído' }));
+    expect(actions.onDeliverableStatusChange).toHaveBeenCalledWith(1, 11, 'done');
+
+    await userEvent.click(within(inspector).getByRole('button', { name: 'Fechar detalhes' }));
+    expect(
+      screen.queryByRole('complementary', {
+        name: 'Detalhes de Entrega atrasada de integração',
+      }),
+    ).not.toBeInTheDocument();
   });
 
   // feliz

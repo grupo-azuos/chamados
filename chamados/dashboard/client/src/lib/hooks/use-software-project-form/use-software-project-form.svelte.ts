@@ -1,6 +1,9 @@
 import { createForm } from '@tanstack/svelte-form';
 import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
-import { softwareProjectStatusLabel } from '@template/shared/domain/software-project.util';
+import {
+  softwareProjectColorHex,
+  softwareProjectStatusLabel,
+} from '@template/shared/domain/software-project.util';
 import {
   type SoftwareProject,
   type SoftwareProjectForm,
@@ -65,7 +68,7 @@ function resolveInitialProjectValues(project: SoftwareProject | null): SoftwareP
       description: '',
       repositoryUrl: '',
       status: '',
-      color: 'blue',
+      color: softwareProjectColorHex('blue'),
       responsibleId: '',
       targetDate: '',
       currentFocus: '',
@@ -76,7 +79,7 @@ function resolveInitialProjectValues(project: SoftwareProject | null): SoftwareP
     description: project.description ?? '',
     repositoryUrl: project.repositoryUrl,
     status: project.status,
-    color: project.color,
+    color: softwareProjectColorHex(project.color),
     responsibleId: project.responsibleId ?? '',
     targetDate: project.targetDate ?? '',
     currentFocus: project.currentFocus ?? '',

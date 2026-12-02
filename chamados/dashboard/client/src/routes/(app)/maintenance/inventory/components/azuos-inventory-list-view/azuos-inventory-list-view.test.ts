@@ -132,7 +132,7 @@ describe('AzuosInventoryListView', () => {
   it('names the product in the deletion question', () => {
     setup({ deleting: item() });
 
-    expect(screen.getByText(/"Cadeira giratória" sai de Máquinas/)).toBeInTheDocument();
+    expect(screen.getByText(/"Cadeira giratória" sai do inventário/)).toBeInTheDocument();
   });
 
   // triste

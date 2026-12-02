@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import {
+  isValidSoftwareProjectColor,
   PROJECT_DELIVERABLE_STATUSES,
-  SOFTWARE_PROJECT_COLORS,
 } from '../domain/software-project.util';
 import { archivedFilterSchema, archiveSchema } from './archive.schema';
 import { boardDrillParamSchema } from './board-drill.schema';
@@ -26,9 +26,11 @@ export const softwareProjectStatusOptionSchema = z.object({ value: softwareProje
 export type SoftwareProjectStatusOption = z.infer<typeof softwareProjectStatusOptionSchema>;
 export const createSoftwareProjectStatusSchema = z.object({ name: softwareProjectStatusSchema });
 
-export const softwareProjectColorSchema = z.enum(SOFTWARE_PROJECT_COLORS, {
-  error: 'Escolha uma cor',
-});
+export const softwareProjectColorSchema = z
+  .string({ error: 'Escolha uma cor' })
+  .trim()
+  .refine(isValidSoftwareProjectColor, 'Escolha uma cor')
+  .transform((value) => (value.startsWith('#') ? value.toLowerCase() : value));
 
 export const projectDeliverableStatusSchema = z.enum(PROJECT_DELIVERABLE_STATUSES, {
   error: 'Escolha a situação da entrega',

@@ -6,9 +6,9 @@
   import Component from './azuos-project-map.svelte';
 
   /**
-   * O mapa dos projetos em dois formatos leves: **Clusters** (por projeto ou por faixa de prazo) e
-   * **Timeline Fluxo** (colunas de prazo × raias recolhíveis por projeto). Mostra entregas,
-   * tarefas, chamados, PRs/issues e cronograma com link compartilhável para o gestor.
+   * O mapa dos projetos nos cinco formatos solicitados: **Timeline Fluxo**, **Árvore Progressiva**,
+   * **Constelação**, **Roadmap Gantt** e **Clusters**, com painel lateral de detalhes, isolamento
+   * de cadeia e transição rápida de status das entregas.
    */
   const { Story } = defineMeta({
     title: 'Components/AzuosProjectMap',
@@ -29,6 +29,7 @@
     onCopyShareLink: fn(),
     onAddDeliverable: fn(),
     onEditDeliverable: fn(),
+    onDeliverableStatusChange: fn(),
   };
   const base = {
     search: '',
@@ -49,25 +50,41 @@
 </script>
 
 <Story
-  name="Clusters"
-  args={{
-    data: { entries, projects, projectIds: [], mapMode: 'clusters', ...base },
-    state: { canEdit: true },
-    actions,
-  }}
-/>
-<Story
-  name="Clusters por prazo"
-  args={{
-    data: { entries, projects, projectIds: [], mapMode: 'clusters', ...base, groupBy: 'deadline' },
-    state: { canEdit: true },
-    actions,
-  }}
-/>
-<Story
   name="Timeline Fluxo"
   args={{
     data: { entries, projects, projectIds: [], mapMode: 'timeline', ...base },
+    state: { canEdit: true },
+    actions,
+  }}
+/>
+<Story
+  name="Árvore Progressiva"
+  args={{
+    data: { entries, projects, projectIds: [], mapMode: 'tree', ...base },
+    state: { canEdit: true },
+    actions,
+  }}
+/>
+<Story
+  name="Constelação"
+  args={{
+    data: { entries, projects, projectIds: [], mapMode: 'constellation', ...base },
+    state: { canEdit: true },
+    actions,
+  }}
+/>
+<Story
+  name="Roadmap Gantt"
+  args={{
+    data: { entries, projects, projectIds: [], mapMode: 'gantt', ...base },
+    state: { canEdit: true },
+    actions,
+  }}
+/>
+<Story
+  name="Clusters"
+  args={{
+    data: { entries, projects, projectIds: [], mapMode: 'clusters', ...base },
     state: { canEdit: true },
     actions,
   }}

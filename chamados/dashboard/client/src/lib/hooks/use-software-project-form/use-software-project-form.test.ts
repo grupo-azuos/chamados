@@ -119,7 +119,7 @@ describe('useSoftwareProjectFormModel', () => {
     model.actions.onChange('name', 'Paralegal');
     model.actions.onChange('description', '  Societário  ');
     model.actions.onChange('repositoryUrl', 'org/paralegal');
-    model.actions.onChange('color', 'green');
+    model.actions.onChange('color', '#16a34a');
     model.actions.onChange('targetDate', '2026-12-18');
     model.actions.onChange('currentFocus', '  Modo Clusters  ');
     model.actions.onSubmit();
@@ -130,7 +130,7 @@ describe('useSoftwareProjectFormModel', () => {
         description: 'Societário',
         repositoryUrl: 'org/paralegal',
         status: 'active',
-        color: 'green',
+        color: '#16a34a',
         responsibleId: null,
         targetDate: '2026-12-18',
         currentFocus: 'Modo Clusters',

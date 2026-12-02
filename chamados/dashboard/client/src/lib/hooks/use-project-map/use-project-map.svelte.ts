@@ -1,5 +1,9 @@
-import { createQuery } from '@tanstack/svelte-query';
+import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 import { matchesAdvancedSearch } from '@template/shared/domain/advanced-search.util';
+import {
+  type ProjectDeliverableStatus,
+  projectDeliverableStatusLabel,
+} from '@template/shared/domain/software-project.util';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
 import { type ProjectMapEntry } from '@template/shared/schemas/project-map.schema';
 import { derived, writable } from 'svelte/store';
@@ -11,6 +15,8 @@ import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picke
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { useNotice } from '$lib/hooks/use-notice/use-notice';
 import { persistedFilterStore } from '$lib/hooks/use-persisted-filters/use-persisted-filters.svelte';
+import { SOFTWARE_PROJECTS_QUERY_KEY } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
+import { TICKETS_QUERY_KEY } from '$lib/hooks/use-ticket-list/use-ticket-list.svelte';
 import {
   buildProjectMapShareUrl,
   parseProjectMapShareParams,
@@ -57,7 +63,7 @@ export type ProjectMapModel = {
     personId: string;
     people: AzuosPersonPickerPerson[];
   };
-  state: { isLoading: boolean; error: string | null };
+  state: { isLoading: boolean; isUpdatingStatus?: boolean; error: string | null };
   actions: {
     onSearchChange: (search: string) => void;
     onViewChange: (view: ProjectView) => void;
@@ -68,6 +74,11 @@ export type ProjectMapModel = {
     onPeriodChange: (period: { from: string | null; to: string | null }) => void;
     onPersonChange: (personId: string) => void;
     onCopyShareLink: () => void;
+    onDeliverableStatusChange?: (
+      projectId: number,
+      deliverableId: number,
+      status: ProjectDeliverableStatus,
+    ) => void;
   };
 };
 
@@ -157,6 +168,7 @@ function readInitialShareState() {
 }
 
 export function useProjectMapModel(): ProjectMapModel {
+  const queryClient = useQueryClient();
   const notice = useNotice();
   const shared = readInitialShareState();
   let search = $state(shared?.search ?? '');
@@ -217,15 +229,36 @@ export function useProjectMapModel(): ProjectMapModel {
     ),
   );
 
+  /* Só quem atende o módulo Sistema (admins de Sistema + super-admins), igual a Chamados. */
   const people = mirrorStore(
     createQuery(
       writable({
-        queryKey: ['tickets', 'people-options'],
-        queryFn: () => ticketsApi.peopleOptions(),
+        queryKey: [...TICKETS_QUERY_KEY, 'assignee-options', 'sistema'],
+        queryFn: () => ticketsApi.assigneeOptions('sistema'),
         staleTime: 5 * 60_000,
       }),
     ),
   );
+  const deliverableStatusMutation = mirrorStore(
+    createMutation({
+      mutationFn: (input: {
+        projectId: number;
+        deliverableId: number;
+        status: ProjectDeliverableStatus;
+      }) =>
+        softwareProjectsApi.updateDeliverable(input.projectId, input.deliverableId, {
+          status: input.status,
+        }),
+      onSuccess: (_data, variables) => {
+        void queryClient.invalidateQueries({ queryKey: SOFTWARE_PROJECTS_QUERY_KEY });
+        notice.show(`Entrega marcada como ${projectDeliverableStatusLabel(variables.status)}.`);
+      },
+      onError: (err) => {
+        notice.show(readError(err) ?? 'Não foi possível atualizar o status da entrega.', 'danger');
+      },
+    }),
+  );
+
   const update = (change: Partial<ProjectMapPrefs>) =>
     prefsStore.update((current) => ({ ...current, ...change }));
 
@@ -297,6 +330,9 @@ export function useProjectMapModel(): ProjectMapModel {
       get isLoading() {
         return map.current.isPending && prefs.current.view === 'map';
       },
+      get isUpdatingStatus() {
+        return deliverableStatusMutation.current.isPending;
+      },
       get error() {
         return map.current.error ? readError(map.current.error) : null;
       },
@@ -314,6 +350,10 @@ export function useProjectMapModel(): ProjectMapModel {
       onPersonChange: (personId) => update({ personId }),
       onCopyShareLink: () => {
         void copyShareLink();
+      },
+      onDeliverableStatusChange: (projectId, deliverableId, status) => {
+        if (deliverableStatusMutation.current.isPending) return;
+        deliverableStatusMutation.current.mutate({ projectId, deliverableId, status });
       },
     },
   };
