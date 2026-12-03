@@ -1,3 +1,4 @@
+import { type TaskLinkKind } from '@template/shared/domain/task-flow.util';
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -31,7 +32,7 @@ function setup(
   over: {
     peopleIds?: string[];
     positions?: Record<string, { x: number; y: number }>;
-    kinds?: readonly ('ticket' | 'computer' | 'part' | 'inventory_item')[];
+    kinds?: readonly TaskLinkKind[];
   } = {},
 ) {
   const actions = { onPeopleChange: vi.fn(), onIslandMove: vi.fn(), onResetLayout: vi.fn() };
@@ -121,10 +122,23 @@ describe('AzuosTaskMap', () => {
   });
 
   // triste
-  it('in Sistema, with only tickets, there is no "Mostrar" to choose', () => {
+  it('hides the link kind filter selector when only one kind is available', () => {
     setup({ kinds: ['ticket'], positions: { '1': { x: 0, y: 0 } } });
 
     /* Um tipo só: não há o que escolher, e o select some. */
     expect(screen.queryByRole('button', { name: /^Mostrar no mapa:/ })).not.toBeInTheDocument();
+  });
+
+  // feliz
+  it('offers schedule, projects and deliverables inside the map kind selector for the system module', async () => {
+    setup({
+      kinds: ['ticket', 'schedule_event', 'project', 'project_deliverable'],
+      positions: { '1': { x: 0, y: 0 } },
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: /^Mostrar no mapa:/ }));
+    expect(await screen.findByRole('checkbox', { name: 'Cronograma' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Projetos' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Entregas' })).toBeInTheDocument();
   });
 });

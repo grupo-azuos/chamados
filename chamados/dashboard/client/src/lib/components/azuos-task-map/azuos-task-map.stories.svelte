@@ -30,3 +30,29 @@
 
 <Story name="Default" args={{ data: { tasks, people: [], peopleIds: [], positions: {}, now: TEST_NOW }, actions }} />
 <Story name="Vazio" args={{ data: { tasks, people: [], peopleIds: ['ninguem'], positions: {}, now: TEST_NOW }, actions }} />
+<Story
+  name="SystemModuleLinks"
+  args={{
+    data: {
+      tasks: [
+        taskFixture({
+          id: 10,
+          area: 'sistema',
+          title: 'Validar deploy da entrega de prazos',
+          links: [
+            { id: 10, kind: 'schedule_event', targetId: 7, label: 'Janela de deploy · 10/12/2026', source: 'task' as const },
+            { id: 11, kind: 'project', targetId: 2, label: 'paralegal', source: 'task' as const },
+            { id: 12, kind: 'project_deliverable', targetId: 3, label: 'paralegal · Painel de prazos', source: 'task' as const },
+          ],
+        }),
+      ],
+      people: [],
+      peopleIds: [],
+      positions: {},
+      now: TEST_NOW,
+      base: '/system',
+      kinds: ['ticket', 'schedule_event', 'project', 'project_deliverable'],
+    },
+    actions,
+  }}
+/>

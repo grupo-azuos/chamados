@@ -3,7 +3,16 @@
   import { fn } from 'storybook/test';
 
   import ScheduleEventDialog from './azuos-schedule-event-dialog.svelte';
+  import ScheduleEventTasksSection from '../azuos-schedule-event-tasks-section/azuos-schedule-event-tasks-section.svelte';
   import { type SoftwareScheduleFormModel } from '$lib/hooks/use-software-schedule-form/use-software-schedule-form.svelte';
+
+  const linkedTasks = [
+    { id: 51, title: 'Validar homologação do portal', status: 'open' as const, linkId: 12 },
+  ];
+  const availableTasks = [
+    ...linkedTasks,
+    { id: 52, title: 'Preparar notas da versão 2.3', status: 'open' as const, linkId: null },
+  ];
 
   const mockModel: SoftwareScheduleFormModel = {
     data: {
@@ -111,3 +120,23 @@
   name="Error"
   args={{ open: true, model: invalidModel, projects: [], onClose: fn() }}
 />
+
+<Story name="WithLinkedSystemTasks">
+  {#snippet template()}
+    <ScheduleEventDialog
+      open={true}
+      model={longDescriptionModel}
+      projects={[]}
+      onClose={fn()}
+      onDelete={fn()}
+    >
+      {#snippet tasksSection()}
+        <ScheduleEventTasksSection
+          data={{ linked: linkedTasks, available: availableTasks, selectedIds: ['51'] }}
+          state={{ isLoading: false, isMutating: false, error: null }}
+          actions={{ onSelectionChange: fn(), onUnlink: fn() }}
+        />
+      {/snippet}
+    </ScheduleEventDialog>
+  {/snippet}
+</Story>

@@ -77,6 +77,11 @@ describe('task map', () => {
     expect(taskIdOfIsland('task:1')).toBeNull();
     expect(linkHref({ kind: 'inventory_item', targetId: 1 })).toBe('/maintenance/inventory');
     expect(linkHref({ kind: 'part', targetId: 1 })).toBe('/infra/parts');
+    expect(linkHref({ kind: 'schedule_event', targetId: 7 }, '/system')).toBe('/system/schedule');
+    expect(linkHref({ kind: 'project', targetId: 3 }, '/system')).toBe('/system/projects/3');
+    expect(linkHref({ kind: 'project_deliverable', targetId: 9 }, '/system')).toBe(
+      '/system/projects',
+    );
   });
 
   // feliz

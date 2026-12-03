@@ -90,6 +90,32 @@ export const softwareScheduleQuerySchema = z.object({
 
 export type SoftwareScheduleQuery = z.infer<typeof softwareScheduleQuerySchema>;
 
+/** Resumo de item do cronograma para busca e vínculo em Tarefas de Sistema. */
+export const softwareScheduleOptionSchema = z.object({
+  id: z.number().int(),
+  projectId: z.number().int().nullable(),
+  projectName: z.string().nullable(),
+  kind: scheduleKindSchema,
+  title: z.string(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/),
+});
+
+export type SoftwareScheduleOption = z.infer<typeof softwareScheduleOptionSchema>;
+
+export const softwareScheduleOptionPageSchema = z.object({
+  items: z.array(softwareScheduleOptionSchema),
+  hasMore: z.boolean(),
+});
+
+export type SoftwareScheduleOptionPage = z.infer<typeof softwareScheduleOptionPageSchema>;
+
+export const softwareScheduleSearchQuerySchema = z.object({
+  search: z.string().trim().max(120).optional(),
+});
+
+export type SoftwareScheduleSearchQuery = z.infer<typeof softwareScheduleSearchQuerySchema>;
+
 export const softwareScheduleFormSchema = z
   .object({
     kind: scheduleKindSchema,

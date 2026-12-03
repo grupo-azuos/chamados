@@ -9,6 +9,8 @@ import { computerDepartmentLabel } from '$lib/utils/computer-place.util';
 import { readError } from '$lib/api/http-client';
 import { inventoryItemsApi } from '$lib/api/inventory-items.api';
 import { partsApi } from '$lib/api/parts.api';
+import { softwareProjectsApi } from '$lib/api/software-projects.api';
+import { softwareScheduleApi } from '$lib/api/software-schedule.api';
 import { tasksApi } from '$lib/api/tasks.api';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { TASKS_QUERY_KEY } from '$lib/hooks/use-task-list/use-task-list.svelte';
@@ -30,6 +32,7 @@ export type TaskFormField =
 export type TaskFormStep = { id?: number; label: string };
 export type TaskFormLink = { kind: TaskLinkKind; targetId: number; label: string };
 export type TaskLinkOption = { id: number; label: string; hostname?: string; department?: string | null; responsibleName?: string | null; isOnline?: boolean };
+export type TaskLinkSearchResult = { options: TaskLinkOption[]; hasMore: boolean };
 
 export type TaskFormModel = {
   data: {
@@ -48,46 +51,116 @@ export type TaskFormModel = {
     onRemoveStep: (index: number) => void;
     onAddLink: (link: TaskFormLink) => void;
     onRemoveLink: (index: number) => void;
-    searchLinkOptions: (kind: TaskLinkKind, term: string) => Promise<TaskLinkOption[]>;
+    searchLinkOptions: (kind: TaskLinkKind, term: string) => Promise<TaskLinkSearchResult>;
     onSubmit: () => void;
   };
 };
 
 const LINK_SEARCH_SIZE = 20;
 
-/** As opções de cada tipo de vínculo, pela busca da API daquele cadastro. */
-export async function searchLinkOptions(
+function formatIsoDayBr(iso: string): string {
+  const parts = iso.split('-');
+  if (parts.length !== 3) return iso;
+
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+async function searchSystemLinkOptions(
+  kind: 'schedule_event' | 'project' | 'project_deliverable',
+  search: string | undefined,
+): Promise<TaskLinkSearchResult> {
+  if (kind === 'schedule_event') {
+    const page = await softwareScheduleApi.options({ search });
+    return {
+      options: page.items.map((item) => {
+        const suffix = item.projectName ? ` (${item.projectName})` : '';
+        return { id: item.id, label: `${formatIsoDayBr(item.date)} · ${item.title}${suffix}` };
+      }),
+      hasMore: page.hasMore,
+    };
+  }
+  if (kind === 'project') {
+    const page = await softwareProjectsApi.list({
+      search,
+      page: 1,
+      pageSize: LINK_SEARCH_SIZE,
+      archived: 'hide',
+    });
+    return {
+      options: page.items.map((project) => ({ id: project.id, label: project.name })),
+      hasMore: page.total > page.items.length,
+    };
+  }
+
+  const page = await softwareProjectsApi.searchDeliverables({ search });
+  return {
+    options: page.items.map((item) => {
+      const due = item.dueDate ? ` · ${formatIsoDayBr(item.dueDate)}` : '';
+      return { id: item.id, label: `${item.projectName} · ${item.title}${due}` };
+    }),
+    hasMore: page.hasMore,
+  };
+}
+
+/** As opções de cada tipo de vínculo com sinal explícito de corte quando existem mais itens. */
+export async function searchLinkOptionsPage(
   kind: TaskLinkKind,
   term: string,
   /** A área da tarefa: o chamado vinculado é da mesma área. */
   area: RoleContext = 'infra',
-): Promise<TaskLinkOption[]> {
+): Promise<TaskLinkSearchResult> {
   const search = term.trim() || undefined;
   const query = { search, page: 1, pageSize: LINK_SEARCH_SIZE };
   if (kind === 'ticket') {
     const page = await ticketsApi.list({ ...query, area });
-    return page.items.map((ticket) => ({
-      id: ticket.id,
-      label: `${formatTicketProtocol(ticket.id)} · ${ticket.requesterName}`,
-    }));
+    return {
+      options: page.items.map((ticket) => ({
+        id: ticket.id,
+        label: `${formatTicketProtocol(ticket.id)} · ${ticket.requesterName}`,
+      })),
+      hasMore: page.total > page.items.length,
+    };
+  }
+  if (kind === 'schedule_event' || kind === 'project' || kind === 'project_deliverable') {
+    return searchSystemLinkOptions(kind, search);
   }
   if (kind === 'computer') {
     const page = await computersApi.list(query);
-    return page.items.map((computer) => ({
-      id: computer.id,
-      label: computer.displayName ?? computer.name,
-      hostname: computer.name,
-      department: computerDepartmentLabel(computer),
-      responsibleName: computer.responsibleName,
-      isOnline: computer.isOnline,
-    }));
+    return {
+      options: page.items.map((computer) => ({
+        id: computer.id,
+        label: computer.displayName ?? computer.name,
+        hostname: computer.name,
+        department: computerDepartmentLabel(computer),
+        responsibleName: computer.responsibleName,
+        isOnline: computer.isOnline,
+      })),
+      hasMore: page.total > page.items.length,
+    };
   }
   if (kind === 'part') {
     const page = await partsApi.list(query);
-    return page.items.map((part) => ({ id: part.id, label: part.name }));
+    return {
+      options: page.items.map((part) => ({ id: part.id, label: part.name })),
+      hasMore: page.total > page.items.length,
+    };
   }
   const page = await inventoryItemsApi.list(query);
-  return page.items.map((item) => ({ id: item.id, label: item.name }));
+  return {
+    options: page.items.map((item) => ({ id: item.id, label: item.name })),
+    hasMore: page.total > page.items.length,
+  };
+}
+
+/** Compatibilidade: devolve só a lista de opções de vínculo. */
+export async function searchLinkOptions(
+  kind: TaskLinkKind,
+  term: string,
+  area: RoleContext = 'infra',
+): Promise<TaskLinkOption[]> {
+  const result = await searchLinkOptionsPage(kind, term, area);
+
+  return result.options;
 }
 
 function fieldsOf(task: Task | null, viewerId: string): Record<TaskFormField, string> {
@@ -259,7 +332,7 @@ export function useTaskFormModel(options: {
       onRemoveLink: (index) => {
         links = links.filter((_, at) => at !== index);
       },
-      searchLinkOptions: (kind, term) => searchLinkOptions(kind, term, options.area),
+      searchLinkOptions: (kind, term) => searchLinkOptionsPage(kind, term, options.area),
       onSubmit: () => {
         touched = true;
         if (Object.keys(errorsOf(input)).length) return;

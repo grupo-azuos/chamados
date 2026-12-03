@@ -1,4 +1,4 @@
-import { NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { softwareProjectListQuerySchema } from '@template/shared/schemas/software-project.schema';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -162,6 +162,19 @@ function makeService(
   const deliverables = {
     listByProject: vi.fn().mockResolvedValue([deliverableRow()]),
     listForMap: vi.fn().mockResolvedValue([deliverableRow()]),
+    searchActive: vi.fn().mockResolvedValue({
+      items: [
+        {
+          id: 10,
+          projectId: 1,
+          projectName: 'Azuos Ticket',
+          title: 'Entrega inicial',
+          status: 'in_progress',
+          dueDate: '2026-12-12',
+        },
+      ],
+      hasMore: false,
+    }),
     findById: vi.fn().mockResolvedValue(deliverableRow()),
     nextPosition: vi.fn().mockResolvedValue(1),
     insert: vi.fn().mockResolvedValue(deliverableRow()),
@@ -816,6 +829,44 @@ describe('SoftwareProjectsService', () => {
       await expect(service.updateDeliverable(admin, 1, 999, { status: 'done' })).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    // feliz
+    it('searches active deliverables across projects returning explicit truncation metadata', async () => {
+      const searchActive = vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: 10,
+            projectId: 1,
+            projectName: 'Azuos Ticket',
+            title: 'Painel de prazos',
+            status: 'review',
+            dueDate: '2026-12-12',
+          },
+        ],
+        hasMore: true,
+      });
+      const { service } = makeService({}, {}, {}, undefined, { searchActive });
+
+      const result = await service.searchDeliverables(user, { search: 'prazos', projectId: 1 });
+
+      expect(searchActive).toHaveBeenCalledWith({ search: 'prazos', projectId: 1 });
+      expect(result).toEqual({
+        items: [expect.objectContaining({ id: 10, projectName: 'Azuos Ticket' })],
+        hasMore: true,
+      });
+    });
+
+    // triste
+    it('refuses unauthorized roles before querying deliverable search options', async () => {
+      const searchActive = vi.fn();
+      const { service } = makeService({}, {}, {}, undefined, { searchActive });
+      const unauthorized = { ...user, role: 'guest' as unknown as RequestUser['role'] };
+
+      await expect(service.searchDeliverables(unauthorized, { search: 'x' })).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(searchActive).not.toHaveBeenCalled();
     });
   });
 });

@@ -637,7 +637,25 @@ function connectPullRequestsToIssues(
   }
 }
 
-/** Liga itens relacionados dentro do projeto (chamado ↔ tarefa, issue ↔ chamado, PR ↔ issue). */
+/** Liga uma tarefa ao chamado, às entregas e aos itens de cronograma vinculados no projeto. */
+function connectTaskLinks(
+  projectId: number,
+  task: ProjectMapTask,
+  byKey: ReadonlyMap<string, ProjectMapWorkItem>,
+): void {
+  const taskKey = `p:${projectId}:task:${task.id}`;
+  if (task.ticketId) {
+    connectPair(byKey, taskKey, `p:${projectId}:ticket:${task.ticketId}`);
+  }
+  for (const deliverableId of task.deliverableIds ?? []) {
+    connectPair(byKey, taskKey, `p:${projectId}:deliverable:${deliverableId}`);
+  }
+  for (const scheduleEventId of task.scheduleEventIds ?? []) {
+    connectPair(byKey, taskKey, `p:${projectId}:schedule:${scheduleEventId}`);
+  }
+}
+
+/** Liga itens relacionados dentro do projeto (chamado ↔ tarefa ↔ entrega/cronograma, issue ↔ chamado, PR ↔ issue). */
 function wireRelationships(entry: ProjectMapEntry, items: readonly ProjectMapWorkItem[]): void {
   const byKey = new Map(items.map((item) => [item.key, item]));
   const issueKeyByNumber = issueKeyMapOf(entry);
@@ -648,12 +666,7 @@ function wireRelationships(entry: ProjectMapEntry, items: readonly ProjectMapWor
   }
 
   for (const task of entry.tasks) {
-    if (!task.ticketId) continue;
-    connectPair(
-      byKey,
-      `p:${entry.project.id}:task:${task.id}`,
-      `p:${entry.project.id}:ticket:${task.ticketId}`,
-    );
+    connectTaskLinks(entry.project.id, task, byKey);
   }
 
   connectPullRequestsToIssues(entry, byKey, issueKeyByNumber);
