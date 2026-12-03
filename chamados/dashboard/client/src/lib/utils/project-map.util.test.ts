@@ -105,6 +105,46 @@ describe('buildProjectMapView', () => {
     expect(noKinds.clusters[0]!.items).toEqual([]);
     expect(noKinds.clusters[0]!.percentage).toBe(0);
   });
+
+  // feliz
+  it('connects manual tasks directly linked to deliverables and schedule events in the project map', () => {
+    const base = projectMapEntryFixture(1, 'Paralegal');
+    const deliverableId = base.deliverables![0]!.id;
+    const scheduleId = base.schedule![0]!.id;
+    const entry = {
+      ...base,
+      tasks: [
+        ...base.tasks,
+        {
+          id: 99,
+          title: 'Preparar entrega da sprint',
+          status: 'open' as const,
+          ticketId: null,
+          startDate: '2026-12-01',
+          dueDate: '2026-12-03',
+          ownerId: 'u-ana',
+          ownerName: 'Ana Exemplo',
+          stageLabel: null,
+          deliverableIds: [deliverableId],
+          scheduleEventIds: [scheduleId],
+        },
+      ],
+    };
+
+    const view = buildProjectMapView([entry], {
+      kinds: PROJECT_MAP_KINDS,
+      status: 'all',
+      todayIso: TODAY,
+    });
+    const items = view.clusters[0]!.items;
+    const task = items.find((item) => item.taskId === 99)!;
+    const deliverable = items.find((item) => item.key === `p:1:deliverable:${deliverableId}`)!;
+    const schedule = items.find((item) => item.key === `p:1:schedule:${scheduleId}`)!;
+
+    expect(task.relatedKeys).toEqual(expect.arrayContaining([deliverable.key, schedule.key]));
+    expect(deliverable.relatedKeys).toContain(task.key);
+    expect(schedule.relatedKeys).toContain(task.key);
+  });
 });
 
 describe('formatDeadlineLabel', () => {

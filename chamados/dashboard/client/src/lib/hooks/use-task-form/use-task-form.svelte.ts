@@ -9,6 +9,8 @@ import { computerDepartmentLabel } from '$lib/utils/computer-place.util';
 import { readError } from '$lib/api/http-client';
 import { inventoryItemsApi } from '$lib/api/inventory-items.api';
 import { partsApi } from '$lib/api/parts.api';
+import { softwareProjectsApi } from '$lib/api/software-projects.api';
+import { softwareScheduleApi } from '$lib/api/software-schedule.api';
 import { tasksApi } from '$lib/api/tasks.api';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { TASKS_QUERY_KEY } from '$lib/hooks/use-task-list/use-task-list.svelte';
@@ -55,6 +57,41 @@ export type TaskFormModel = {
 
 const LINK_SEARCH_SIZE = 20;
 
+function formatIsoDayBr(iso: string): string {
+  const parts = iso.split('-');
+  if (parts.length !== 3) return iso;
+
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+async function searchSystemLinkOptions(
+  kind: 'schedule_event' | 'project' | 'project_deliverable',
+  search: string | undefined,
+): Promise<TaskLinkOption[]> {
+  if (kind === 'schedule_event') {
+    const items = await softwareScheduleApi.options({ search });
+    return items.map((item) => {
+      const suffix = item.projectName ? ` (${item.projectName})` : '';
+      return { id: item.id, label: `${formatIsoDayBr(item.date)} · ${item.title}${suffix}` };
+    });
+  }
+  if (kind === 'project') {
+    const page = await softwareProjectsApi.list({
+      search,
+      page: 1,
+      pageSize: LINK_SEARCH_SIZE,
+      archived: 'hide',
+    });
+    return page.items.map((project) => ({ id: project.id, label: project.name }));
+  }
+
+  const items = await softwareProjectsApi.searchDeliverables({ search });
+  return items.map((item) => {
+    const due = item.dueDate ? ` · ${formatIsoDayBr(item.dueDate)}` : '';
+    return { id: item.id, label: `${item.projectName} · ${item.title}${due}` };
+  });
+}
+
 /** As opções de cada tipo de vínculo, pela busca da API daquele cadastro. */
 export async function searchLinkOptions(
   kind: TaskLinkKind,
@@ -70,6 +107,9 @@ export async function searchLinkOptions(
       id: ticket.id,
       label: `${formatTicketProtocol(ticket.id)} · ${ticket.requesterName}`,
     }));
+  }
+  if (kind === 'schedule_event' || kind === 'project' || kind === 'project_deliverable') {
+    return searchSystemLinkOptions(kind, search);
   }
   if (kind === 'computer') {
     const page = await computersApi.list(query);
