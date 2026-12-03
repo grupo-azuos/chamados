@@ -119,14 +119,19 @@ describe('infra/traceability route person picker', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ver em lista' }));
     expect(screen.getByRole('table', { name: 'Lista de rastreabilidade' })).toBeInTheDocument();
+    /* Abre recolhida por padrão: clicar no botão da máquina revela seus vínculos. */
+    expect(screen.queryByRole('link', { name: 'Chamado: CH-0009' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Expandir vínculos de PC-FISCAL-01' }));
+    expect(screen.getByRole('link', { name: 'Peça: Monitor 24"' })).toBeInTheDocument();
 
-    /* Filtro de categoria vale igualmente na Lista. */
+    /* Filtro de categoria auto-expande as máquinas-ponte e exibe apenas o vínculo correspondente. */
     await user.click(screen.getByRole('button', { name: /Chamados 1/i }));
     expect(screen.getByRole('link', { name: 'Chamado: CH-0009' })).toHaveAttribute(
       'href',
       '?focus=department&id=3&ticket=9',
     );
     expect(screen.queryByRole('link', { name: 'Peça: Monitor 24"' })).not.toBeInTheDocument();
+    expect(screen.queryByText('PC-FISCAL-02')).not.toBeInTheDocument();
 
     /* Alterna para Cards mantendo o filtro de Chamados ativo e navega ao clicar no card. */
     await user.click(screen.getByRole('button', { name: 'Ver em cards' }));

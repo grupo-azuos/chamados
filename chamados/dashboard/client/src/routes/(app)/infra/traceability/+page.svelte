@@ -51,8 +51,12 @@
       onNavigate: traceability.actions.onNavigate,
     }}
   >
-    {#snippet tableView({ items, summaryText, onOpen })}
-      <TraceabilityTable data={{ items, summaryText }} actions={{ onOpen }} />
+    {#snippet tableView({ rows, totalCount, summaryText, resetKey, isAutoExpanded, onOpen })}
+      <TraceabilityTable
+        data={{ rows, totalCount, summaryText, resetKey }}
+        state={{ isAutoExpanded }}
+        actions={{ onOpen }}
+      />
     {/snippet}
     {#snippet cardsView({ items, summaryText, onOpen })}
       <TraceabilityCards data={{ items, summaryText }} actions={{ onOpen }} />
