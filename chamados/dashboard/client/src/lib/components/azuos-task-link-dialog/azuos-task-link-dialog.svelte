@@ -20,6 +20,8 @@
       kind: TaskLinkKind;
       term: string;
       options: { id: number; label: string; hostname?: string; department?: string | null; responsibleName?: string | null; isOnline?: boolean }[];
+      /** Avisa quando a busca cortou resultados no limite para a pessoa refinar o termo. */
+      hasMoreOptions?: boolean;
       selectedIds: number[];
       /** Os tipos do módulo (em Sistema: chamado, cronograma, projeto e entrega). @default todos */
       kinds?: readonly TaskLinkKind[];
@@ -134,6 +136,12 @@
           {/each}
         {/if}
       </fieldset>
+
+      {#if data.hasMoreOptions && !dialogState.isSearching}
+        <p role="status" class="text-muted-foreground text-xs">
+          Mostrando os primeiros resultados. Refine a busca para encontrar outros itens.
+        </p>
+      {/if}
 
       {#if dialogState.error}
         <ErrorState data={{ message: dialogState.error }} ui={{ variant: 'inline' }} />

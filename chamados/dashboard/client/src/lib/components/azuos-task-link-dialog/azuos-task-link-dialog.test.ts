@@ -10,6 +10,7 @@ function setup(
     kind?: TaskLinkKind;
     selectedIds?: number[];
     options?: { id: number; label: string }[];
+    hasMoreOptions?: boolean;
     isSearching?: boolean;
     kinds?: readonly TaskLinkKind[];
   } = {},
@@ -30,6 +31,7 @@ function setup(
           { id: 2, label: 'Computador 02' },
           { id: 3, label: 'Computador 03' },
         ],
+        hasMoreOptions: over.hasMoreOptions,
         selectedIds: over.selectedIds ?? [],
         kinds: over.kinds,
       },
@@ -64,11 +66,12 @@ describe('AzuosTaskLinkDialog', () => {
   });
 
   // feliz
-  it('in Sistema, offers ticket, schedule event, project and project deliverable without Infra items', async () => {
+  it('in the system module, offers ticket, schedule event, project and deliverable with truncation notice', async () => {
     const actions = setup({
       kind: 'ticket',
       kinds: ['ticket', 'schedule_event', 'project', 'project_deliverable'],
       options: [{ id: 7, label: '10/12/2026 · Janela de deploy' }],
+      hasMoreOptions: true,
     });
 
     expect(screen.getByRole('button', { name: 'Chamado' })).toBeInTheDocument();
@@ -77,6 +80,9 @@ describe('AzuosTaskLinkDialog', () => {
     expect(screen.getByRole('button', { name: 'Entrega do projeto' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Computador' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Peça' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Mostrando os primeiros resultados. Refine a busca para encontrar outros itens.',
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Cronograma' }));
     expect(actions.onKindChange).toHaveBeenCalledWith('schedule_event');

@@ -122,7 +122,7 @@ describe('AzuosTaskMap', () => {
   });
 
   // triste
-  it('with only one link kind, hides the "Mostrar" selector', () => {
+  it('hides the link kind filter selector when only one kind is available', () => {
     setup({ kinds: ['ticket'], positions: { '1': { x: 0, y: 0 } } });
 
     /* Um tipo só: não há o que escolher, e o select some. */
@@ -130,7 +130,7 @@ describe('AzuosTaskMap', () => {
   });
 
   // feliz
-  it('in Sistema, offers schedule, projects and deliverables inside "Mostrar no mapa"', async () => {
+  it('offers schedule, projects and deliverables inside the map kind selector for the system module', async () => {
     setup({
       kinds: ['ticket', 'schedule_event', 'project', 'project_deliverable'],
       positions: { '1': { x: 0, y: 0 } },

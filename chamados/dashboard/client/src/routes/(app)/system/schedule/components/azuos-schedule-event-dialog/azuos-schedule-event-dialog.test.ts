@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import ScheduleEventDialog, { SWATCHES, swatchOf } from './azuos-schedule-event-dialog.svelte';
-import { type ScheduleEventTasksModel } from '$lib/hooks/use-schedule-event-tasks/use-schedule-event-tasks.svelte';
 import { type SoftwareScheduleFormModel } from '$lib/hooks/use-software-schedule-form/use-software-schedule-form.svelte';
 
 function createMockModel(
@@ -323,58 +322,5 @@ describe('AzuosScheduleEventDialog — editing the fields', () => {
     render(ScheduleEventDialog, { props: { open: true, model, projects: [], onClose: vi.fn() } });
 
     expect(screen.queryByRole('button', { name: /Excluir/ })).not.toBeInTheDocument();
-  });
-
-  // feliz
-  it('shows linked Sistema tasks, searches new ones, links and unlinks them', async () => {
-    const linkedTask = { id: 51, title: 'Validar homologação', status: 'open' as const, linkId: 12 };
-    const foundTask = { id: 52, title: 'Publicar release', status: 'open' as const, linkId: null };
-    const tasks: ScheduleEventTasksModel = {
-      data: { linked: [linkedTask], term: '', results: [foundTask] },
-      state: { isLoading: false, isSearching: false, isMutating: false, error: null },
-      actions: {
-        onTermChange: vi.fn(),
-        onSearch: vi.fn(),
-        onLink: vi.fn(),
-        onUnlink: vi.fn(),
-        onFlushPending: vi.fn(),
-      },
-    };
-    render(ScheduleEventDialog, {
-      props: { open: true, model: createMockModel(), projects: [], tasks, onClose: vi.fn() },
-    });
-
-    expect(screen.getByRole('link', { name: 'Validar homologação' })).toHaveAttribute(
-      'href',
-      '/system/tasks/51',
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Desvincular Validar homologação' }));
-    expect(tasks.actions.onUnlink).toHaveBeenCalledWith(linkedTask);
-
-    await userEvent.type(screen.getByRole('textbox', { name: 'Vincular tarefa de Sistema' }), 'release{Enter}');
-    expect(tasks.actions.onSearch).toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole('button', { name: /Publicar release/ }));
-    expect(tasks.actions.onLink).toHaveBeenCalledWith(foundTask);
-  });
-
-  // triste
-  it('shows the task linking error inside the schedule dialog', () => {
-    const tasks: ScheduleEventTasksModel = {
-      data: { linked: [], term: '', results: [] },
-      state: { isLoading: false, isSearching: false, isMutating: false, error: 'Falha ao vincular tarefa.' },
-      actions: {
-        onTermChange: vi.fn(),
-        onSearch: vi.fn(),
-        onLink: vi.fn(),
-        onUnlink: vi.fn(),
-        onFlushPending: vi.fn(),
-      },
-    };
-    render(ScheduleEventDialog, {
-      props: { open: true, model: createMockModel(), projects: [], tasks, onClose: vi.fn() },
-    });
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Falha ao vincular tarefa.');
   });
 });

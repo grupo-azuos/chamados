@@ -1,7 +1,7 @@
 import {
   type CreateSoftwareScheduleEventInput,
   type SoftwareScheduleEvent,
-  type SoftwareScheduleOption,
+  type SoftwareScheduleOptionPage,
   type SoftwareScheduleQuery,
   type SoftwareScheduleSearchQuery,
   type UpdateSoftwareScheduleEventInput,
@@ -20,7 +20,7 @@ export const softwareScheduleApi = {
     }),
 
   options: (query: Partial<SoftwareScheduleSearchQuery> = {}) =>
-    apiRequest<SoftwareScheduleOption[]>('/software-schedule/options', {
+    apiRequest<SoftwareScheduleOptionPage>('/software-schedule/options', {
       query: {
         search: query.search,
       },
