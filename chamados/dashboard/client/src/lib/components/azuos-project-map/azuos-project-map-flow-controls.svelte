@@ -29,7 +29,7 @@
       isAllLanesCollapsed: boolean;
       isAllTreeExpanded: boolean;
       isCrossLinksVisible: boolean;
-      isFullCanvas?: boolean;
+      isFullscreen?: boolean;
     };
     actions: {
       onToggleCritical: () => void;
@@ -43,7 +43,7 @@
 
 <MapControls
   data={{ summaryText: data.summaryText, fitKey: data.fitKey }}
-  state={{ isFullCanvas: controlState.isFullCanvas }}
+  state={{ isFullscreen: controlState.isFullscreen }}
   actions={{ onToggleFullscreen: actions.onToggleFullscreen }}
 >
   {#if data.mode === 'timeline'}

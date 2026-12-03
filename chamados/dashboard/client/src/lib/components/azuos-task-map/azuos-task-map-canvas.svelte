@@ -37,7 +37,7 @@
     actions,
   }: {
     data: { map: TaskMap; summaryText?: string };
-    state: { isExpanded: boolean; isFullCanvas?: boolean };
+    state: { isFullscreen: boolean };
     actions: {
       onIslandMove: (taskId: string, position: { x: number; y: number }) => void;
       onToggleFullscreen?: () => void;
@@ -59,7 +59,7 @@
   /* Reenquadra apenas quando muda o conjunto de tarefas ou o modo de tela cheia (arrastar uma
      ilha mantém o zoom e o enquadramento atuais de quem está mexendo). */
   const fitKey = $derived(
-    `${canvasState.isExpanded ? 'exp' : 'in'}:${canvasState.isFullCanvas ? 'full' : 'bar'}:${data.map.nodes
+    `${canvasState.isFullscreen ? 'full' : 'in'}:${data.map.nodes
       .filter((node) => node.type === 'task')
       .map((node) => node.id)
       .join(',')}`,
@@ -91,7 +91,7 @@
 <div
   role="region"
   aria-label="Mapa dos vínculos das tarefas"
-  class={cn('rounded-surface bg-card shadow-card overflow-hidden', canvasState.isExpanded ? 'h-full' : 'h-160')}
+  class={cn('rounded-surface bg-card shadow-card overflow-hidden', canvasState.isFullscreen ? 'h-full' : 'h-160')}
   style="--xy-background-color: transparent; --xy-edge-stroke: var(--muted-foreground); --xy-minimap-background-color: var(--card);"
 >
   <SvelteFlowProvider>
@@ -123,7 +123,7 @@
       />
       <MapControls
         data={{ summaryText: data.summaryText, fitKey }}
-        state={{ isFullCanvas: Boolean(canvasState?.isFullCanvas) }}
+        state={{ isFullscreen: canvasState.isFullscreen }}
         actions={{ onToggleFullscreen: actions.onToggleFullscreen }}
       />
     </SvelteFlow>
