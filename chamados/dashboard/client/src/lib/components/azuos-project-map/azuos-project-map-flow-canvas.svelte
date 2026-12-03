@@ -25,9 +25,9 @@
     };
     state?: {
       canEdit?: boolean;
-      isExpanded?: boolean;
-      isFullCanvas?: boolean;
+      isFullscreen?: boolean;
       isUpdatingStatus?: boolean;
+      isUpdatingDeadline?: boolean;
     };
     actions?: {
       onToggleFullscreen?: () => void;
@@ -38,6 +38,7 @@
         deliverableId: number,
         status: ProjectDeliverableStatus,
       ) => void;
+      onTaskDueDateChange?: (taskId: number, dueDate: string | null) => void;
     };
   };
 </script>
@@ -231,7 +232,7 @@
     ui={{ icon: Network }}
   />
 {:else}
-  <div class={cn('flex flex-col gap-3 lg:flex-row', canvasState?.isExpanded ? 'h-full' : 'h-160')}>
+  <div class={cn('flex flex-col gap-3 lg:flex-row', canvasState?.isFullscreen ? 'h-full' : 'h-160')}>
     <div
       role="region"
       aria-label={modeAriaLabel}
@@ -267,7 +268,7 @@
               isAllLanesCollapsed: allLanesCollapsed,
               isAllTreeExpanded: allTreeExpanded,
               isCrossLinksVisible: showCrossLinks,
-              isFullCanvas: Boolean(canvasState?.isFullCanvas),
+              isFullscreen: Boolean(canvasState?.isFullscreen),
             }}
             actions={{
               onToggleCritical: () => (criticalOnly = !criticalOnly),
@@ -289,6 +290,7 @@
           canEdit: canvasState?.canEdit,
           isIsolated: isolatedKey === selectedItem.key,
           isUpdatingStatus: canvasState?.isUpdatingStatus,
+          isUpdatingDeadline: canvasState?.isUpdatingDeadline,
         }}
         actions={{
           onClose: handleCloseInspector,
@@ -299,6 +301,7 @@
           onToggleIsolate: handleToggleIsolate,
           onEditDeliverable: actions?.onEditDeliverable,
           onDeliverableStatusChange: actions?.onDeliverableStatusChange,
+          onTaskDueDateChange: actions?.onTaskDueDateChange,
         }}
       />
     {/if}

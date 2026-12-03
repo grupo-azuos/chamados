@@ -20,8 +20,8 @@
       fitPadding?: number;
     };
     state?: {
-      /** Verdadeiro quando o mapa está em tela cheia sem a barra superior de filtros. */
-      isFullCanvas?: boolean;
+      /** Verdadeiro quando o mapa está aberto em tela cheia. */
+      isFullscreen?: boolean;
     };
     actions?: {
       onToggleFullscreen?: () => void;
@@ -73,11 +73,11 @@
 
   {#if actions?.onToggleFullscreen}
     <ActionButton
-      data={{ label: controlState?.isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
+      data={{ label: controlState?.isFullscreen ? 'Sair da tela cheia' : 'Tela cheia' }}
       ui={{
         variant: 'ghost',
         size: 'sm',
-        icon: controlState?.isFullCanvas ? Minimize2 : Maximize2,
+        icon: controlState?.isFullscreen ? Minimize2 : Maximize2,
       }}
       actions={{ onClick: actions.onToggleFullscreen }}
     />

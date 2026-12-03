@@ -18,8 +18,10 @@ import { persistedFilterStore } from '$lib/hooks/use-persisted-filters/use-persi
 import {
   openRecordOf,
   searchOf,
+  TRACEABILITY_VIEW_MODES,
   type TraceabilityOpenKind,
   type TraceabilityOpenRecord,
+  type TraceabilityViewMode,
   withoutOpenRecord,
 } from '$lib/utils/traceability-map.util';
 import {
@@ -36,12 +38,17 @@ import {
  * direto no mapa e no diálogo, o voltar do navegador fecha o diálogo (ou volta ao mapa de antes), e a
  * última escolha fica salva para quem entra sem nada no endereço.
  */
-export type TraceabilityPrefs = { focus: TraceabilityFocus; id: string };
+export type TraceabilityPrefs = {
+  focus: TraceabilityFocus;
+  id: string;
+  view?: TraceabilityViewMode;
+};
 
 export type TraceabilityModel = {
   data: {
     focus: TraceabilityFocus;
     id: string;
+    viewMode: TraceabilityViewMode;
     /** O nome do ponto de partida escolhido ("Computador 04"); nulo antes da escolha. */
     choiceLabel: string | null;
     graph: TraceabilityGraph | null;
@@ -64,6 +71,8 @@ export type TraceabilityModel = {
   };
   actions: {
     onFocusChange: (focus: TraceabilityFocus) => void;
+    onViewModeChange: (mode: TraceabilityViewMode) => void;
+    onNavigate: (href: string) => void;
     onOpenPicker: () => void;
     onClosePicker: () => void;
     onSearch: (value: string) => void;
@@ -76,7 +85,7 @@ export type TraceabilityModel = {
   };
 };
 
-const DEFAULTS: TraceabilityPrefs = { focus: 'computer', id: '' };
+const DEFAULTS: TraceabilityPrefs = { focus: 'computer', id: '', view: 'map' };
 const NAVIGATE = { noScroll: true, keepFocus: true } as const;
 
 /** O salvo vira uma escolha bem formada — ou o padrão, campo a campo. */
@@ -86,8 +95,15 @@ export function parseTraceabilityPrefs(raw: unknown): TraceabilityPrefs | null {
   const focus = TRACEABILITY_FOCUSES.includes(value.focus as TraceabilityFocus)
     ? (value.focus as TraceabilityFocus)
     : 'computer';
+  const view = TRACEABILITY_VIEW_MODES.includes(value.view as TraceabilityViewMode)
+    ? (value.view as TraceabilityViewMode)
+    : undefined;
 
-  return { focus, id: typeof value.id === 'string' ? value.id : '' };
+  return {
+    focus,
+    id: typeof value.id === 'string' ? value.id : '',
+    ...(view ? { view } : {}),
+  };
 }
 
 /** O registro aberto, como chave ("ticket:52", "disposal:part:9"); nulo sem nenhum. */
@@ -131,12 +147,19 @@ export function useTraceabilityModel(): TraceabilityModel {
     choice.set(current);
     const saved = prefs.current;
     if (current.id && (current.id !== saved.id || current.focus !== saved.focus))
-      prefsStore.update(() => current);
+      prefsStore.update((prev) => ({ ...prev, focus: current.focus, id: current.id }));
   });
   /* Entrou sem nada no endereço: ele ganha a última escolha, para o link copiado levar a ela. */
   $effect(() => {
     if (!choiceOf(params) && prefs.current.id) {
-      go(searchOf({ ...Object.fromEntries(params), ...prefs.current }), true);
+      go(
+        searchOf({
+          ...Object.fromEntries(params),
+          focus: prefs.current.focus,
+          id: prefs.current.id,
+        }),
+        true,
+      );
     }
   });
   $effect(() => {
@@ -198,6 +221,9 @@ export function useTraceabilityModel(): TraceabilityModel {
       get id() {
         return current.id;
       },
+      get viewMode() {
+        return prefs.current.view ?? 'map';
+      },
       get choiceLabel() {
         return current.id ? (allPicks.find((pick) => pick.id === current.id)?.title ?? null) : null;
       },
@@ -243,6 +269,12 @@ export function useTraceabilityModel(): TraceabilityModel {
         if (focus === current.focus) return;
         go(searchOf({ focus }));
         picker = { isOpen: true, search: '', department: '' };
+      },
+      onViewModeChange: (view) => {
+        prefsStore.update((prev) => ({ ...prev, view }));
+      },
+      onNavigate: (href) => {
+        void goto(href, NAVIGATE);
       },
       onOpenPicker: () => (picker = { ...picker, isOpen: true }),
       onClosePicker: () => (picker = { ...picker, isOpen: false }),

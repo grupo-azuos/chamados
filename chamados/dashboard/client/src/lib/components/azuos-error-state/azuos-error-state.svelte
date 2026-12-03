@@ -38,8 +38,8 @@
 <div
   role="alert"
   class={cn(
-    'rounded-box bg-card shadow-card text-destructive flex gap-3',
-    isInline ? 'items-center px-3 py-2' : 'items-start p-4',
+    'rounded-box text-destructive flex gap-3',
+    isInline ? 'bg-destructive-soft items-center px-3 py-2' : 'bg-card shadow-card items-start p-4',
     ui?.className
   )}
 >
@@ -64,7 +64,10 @@
       type="button"
       onclick={actions.onRetry}
       disabled={isRetrying}
-      class="control-sm rounded-button bg-destructive-soft text-destructive hover:bg-destructive-soft inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold disabled:opacity-60"
+      class={cn(
+        'control-sm rounded-button text-destructive inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold disabled:opacity-60',
+        isInline ? 'bg-card hover:bg-hover-veil' : 'bg-destructive-soft hover:bg-destructive-soft',
+      )}
     >
       <RotateCw class={cn('size-3.5', isRetrying && 'animate-spin')} aria-hidden="true" />
       Tentar de novo

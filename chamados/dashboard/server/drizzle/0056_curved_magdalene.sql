@@ -1,0 +1,2 @@
+ALTER TABLE "tasks"."task_links" DROP CONSTRAINT "task_links_kind_valid";--> statement-breakpoint
+ALTER TABLE "tasks"."task_links" ADD CONSTRAINT "task_links_kind_valid" CHECK ("tasks"."task_links"."kind" in ('ticket', 'computer', 'part', 'inventory_item', 'schedule_event', 'project', 'project_deliverable'));

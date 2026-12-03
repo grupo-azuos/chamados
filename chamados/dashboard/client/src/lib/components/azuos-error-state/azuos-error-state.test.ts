@@ -54,4 +54,18 @@ describe('AzuosErrorState', () => {
 
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeDisabled();
   });
+
+  // feliz
+  it('uses a flat soft surface in inline mode so dialogs do not clip a card shadow', () => {
+    render(ErrorState, {
+      props: {
+        data: { message: 'Falha ao carregar lista.' },
+        ui: { variant: 'inline' },
+      },
+    });
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveClass('bg-destructive-soft');
+    expect(alert.className).not.toMatch(/shadow-card|bg-card/);
+  });
 });

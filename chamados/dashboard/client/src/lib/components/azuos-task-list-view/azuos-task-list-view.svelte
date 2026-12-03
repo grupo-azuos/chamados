@@ -181,6 +181,7 @@
     onMove: actions.onMove,
     onRemove: actions.onAskRemove,
     onRestore: actions.onRestore,
+    onSetDueDate: actions.onSetDueDate,
   });
 
   const summaryCards = $derived([
@@ -287,6 +288,7 @@
           onOpen: actions.onOpen,
           onMove: actions.onMove,
           onStage: actions.onStage,
+          onSetDueDate: actions.onSetDueDate,
           onRefuse: actions.onRefuse,
           onNewStage: actions.onNewStage,
           onEditStage: actions.onEditStage,

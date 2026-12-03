@@ -7,10 +7,11 @@ import { readError } from '$lib/api/http-client';
 import { type TaskLinkKind } from '@template/shared/domain/task-flow.util';
 
 import { tasksApi } from '$lib/api/tasks.api';
-import { searchLinkOptions } from '$lib/hooks/use-task-form/use-task-form.svelte';
+import { searchLinkOptionsPage } from '$lib/hooks/use-task-form/use-task-form.svelte';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
+import { SOFTWARE_PROJECTS_QUERY_KEY } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
 import { TASKS_QUERY_KEY, TEAM_OPTIONS_QUERY_KEY } from '$lib/hooks/use-task-list/use-task-list.svelte';
 import { type TaskTimelineEntry, taskTimelineOf } from '$lib/utils/task-history.util';
 
@@ -41,6 +42,7 @@ export type TaskDetailModel = {
       kind: TaskLinkKind;
       term: string;
       options: { id: number; label: string }[];
+      hasMoreOptions: boolean;
       selected: { kind: TaskLinkKind; targetId: number }[];
       isSearching: boolean;
     };
@@ -60,6 +62,8 @@ export type TaskDetailModel = {
   actions: {
     onFinish: () => void;
     onReopen: () => void;
+    /** Define ou limpa o prazo (só data) direto na ficha da tarefa. */
+    onSetDueDate: (dueDate: string | null) => void;
     onToggleStep: (stepId: number, done: boolean) => void;
     onEditSteps: () => void;
     onStepsChange: (steps: StepDraft[]) => void;
@@ -184,8 +188,12 @@ export function useTaskDetailModel(id: number): TaskDetailModel {
     ),
   );
 
-  /* A tarefa mudou: a página, a linha do tempo e as listas (quadro, mapa) leem de novo. */
-  const refresh = () => queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+  /* A tarefa mudou: a página, a linha do tempo, as listas e o Mapa de Projetos leem de novo. */
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: SOFTWARE_PROJECTS_QUERY_KEY }),
+    ]);
   const onDone = {
     onSuccess: () => {
       actionError = null;
@@ -199,6 +207,12 @@ export function useTaskDetailModel(id: number): TaskDetailModel {
   const status = mirrorStore(
     createMutation({
       mutationFn: (next: 'done' | 'reopened') => tasksApi.setStatus(id, { status: next }),
+      ...onDone,
+    }),
+  );
+  const setDueDate = mirrorStore(
+    createMutation({
+      mutationFn: (dueDate: string | null) => tasksApi.update(id, { dueDate, dueTime: null }),
       ...onDone,
     }),
   );
@@ -230,6 +244,7 @@ export function useTaskDetailModel(id: number): TaskDetailModel {
     kind: 'ticket',
     term: '',
     options: [],
+    hasMoreOptions: false,
     selected: [],
     isSearching: false,
   });
@@ -251,10 +266,19 @@ export function useTaskDetailModel(id: number): TaskDetailModel {
     const ticket = ++searchTicket;
     linkPicker = { ...linkPicker, kind, term, isSearching: true };
     try {
-      const options = await searchLinkOptions(kind, term, task.current.data?.area ?? 'infra');
-      if (ticket === searchTicket) linkPicker = { ...linkPicker, options, isSearching: false };
+      const result = await searchLinkOptionsPage(kind, term, task.current.data?.area ?? 'infra');
+      if (ticket === searchTicket) {
+        linkPicker = {
+          ...linkPicker,
+          options: result.options,
+          hasMoreOptions: result.hasMore,
+          isSearching: false,
+        };
+      }
     } catch (error) {
-      if (ticket === searchTicket) linkPicker = { ...linkPicker, options: [], isSearching: false };
+      if (ticket === searchTicket) {
+        linkPicker = { ...linkPicker, options: [], hasMoreOptions: false, isSearching: false };
+      }
       actionError = readError(error);
     }
   }
@@ -276,6 +300,7 @@ export function useTaskDetailModel(id: number): TaskDetailModel {
 
   const isBusy = $derived(
     status.current.isPending ||
+      setDueDate.current.isPending ||
       step.current.isPending ||
       saveSteps.current.isPending ||
       unlink.current.isPending ||
@@ -339,6 +364,7 @@ export function useTaskDetailModel(id: number): TaskDetailModel {
     actions: {
       onFinish: () => status.current.mutate('done'),
       onReopen: () => status.current.mutate('reopened'),
+      onSetDueDate: (dueDate) => setDueDate.current.mutate(dueDate),
       onToggleStep: (stepId, done) => step.current.mutate({ stepId, done }),
       onEditSteps: () => {
         stepsDraft = (task.current.data?.steps ?? []).map((item) => ({

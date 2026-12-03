@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -54,6 +54,7 @@ function setup(
     onAddDeliverable: vi.fn(),
     onEditDeliverable: vi.fn(),
     onDeliverableStatusChange: vi.fn(),
+    onTaskDueDateChange: vi.fn(),
   };
   render(ProjectMap, {
     props: {
@@ -226,7 +227,7 @@ describe('AzuosProjectMap', () => {
   });
 
   // feliz
-  it('opens fullscreen mode from the view and toggles 100% canvas focus without losing controls', async () => {
+  it('opens fullscreen mode in one click and closes it directly from Sair da tela cheia', async () => {
     setup({ mapMode: 'gantt' });
 
     const ganttRegion = screen.getByRole('region', { name: 'Roadmap Gantt dos projetos' });
@@ -234,14 +235,12 @@ describe('AzuosProjectMap', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Mapa dos projetos' });
     expect(within(dialog).getByRole('textbox', { name: 'Buscar' })).toBeInTheDocument();
-
-    /* Dentro da tela expandida, Tela cheia oculta os filtros para focar 100% no mapa. */
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Tela cheia' }));
-    expect(within(dialog).queryByRole('textbox', { name: 'Buscar' })).not.toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Sair da tela cheia' })).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Sair da tela cheia' }));
-    expect(within(dialog).getByRole('textbox', { name: 'Buscar' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Mapa dos projetos' })).not.toBeInTheDocument();
+    });
   });
 
   // feliz
@@ -275,6 +274,18 @@ describe('AzuosProjectMap', () => {
   it('shows empty state when there are no projects and error state when loading fails', () => {
     setup({ entries: [] });
     expect(screen.getByText('Nenhum projeto no mapa')).toBeInTheDocument();
+  });
+
+  // feliz
+  it('updates a task deadline directly from Project Map clusters using quick options', async () => {
+    const actions = setup();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Definir prazo da tarefa Ajustar filtro do mapa' }),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Sem prazo' }));
+
+    expect(actions.onTaskDueDateChange).toHaveBeenCalledWith(1000, null);
   });
 
   // triste

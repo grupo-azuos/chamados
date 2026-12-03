@@ -58,6 +58,9 @@ export const TASK_MAP_KINDS: readonly TaskLinkKind[] = [
   'computer',
   'part',
   'inventory_item',
+  'schedule_event',
+  'project',
+  'project_deliverable',
 ];
 
 export const TASK_MAP_KIND_TOGGLES: { kind: TaskLinkKind; label: string }[] = [
@@ -65,6 +68,9 @@ export const TASK_MAP_KIND_TOGGLES: { kind: TaskLinkKind; label: string }[] = [
   { kind: 'computer', label: 'Computadores' },
   { kind: 'part', label: 'Peças' },
   { kind: 'inventory_item', label: 'Inventário' },
+  { kind: 'schedule_event', label: 'Cronograma' },
+  { kind: 'project', label: 'Projetos' },
+  { kind: 'project_deliverable', label: 'Entregas' },
 ];
 
 const PAD = 20;
@@ -138,6 +144,9 @@ export function linkHref(link: Pick<TaskLink, 'kind' | 'targetId'>, base = '/inf
   if (link.kind === 'ticket') return `${base}/tickets/${link.targetId}`;
   if (link.kind === 'computer') return `/infra/computers/${link.targetId}`;
   if (link.kind === 'part') return '/infra/parts';
+  if (link.kind === 'schedule_event') return '/system/schedule';
+  if (link.kind === 'project') return `/system/projects/${link.targetId}`;
+  if (link.kind === 'project_deliverable') return '/system/projects';
 
   return '/maintenance/inventory';
 }

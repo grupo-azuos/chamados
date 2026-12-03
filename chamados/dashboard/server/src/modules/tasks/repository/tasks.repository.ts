@@ -21,7 +21,9 @@ import { runMaybe, runQuery } from '../../../lib/db/db-error.util';
 import { DB } from '../../../lib/db/db.token';
 import { type Database, type DatabaseExecutor } from '../../../lib/db/db.type';
 import { computers } from '../../../lib/db/schema/computers.schema';
+import { softwareProjectDeliverables } from '../../../lib/db/schema/software-project-deliverables.schema';
 import { softwareProjects } from '../../../lib/db/schema/software-projects.schema';
+import { softwareScheduleEvents } from '../../../lib/db/schema/software-schedule-events.schema';
 import {
   history,
   type HistoryInsert,
@@ -384,6 +386,9 @@ export class TasksRepository {
       computer: computers,
       part: parts,
       inventory_item: inventoryItems,
+      schedule_event: softwareScheduleEvents,
+      project: softwareProjects,
+      project_deliverable: softwareProjectDeliverables,
     }[kind];
     const rows = await runQuery(
       this.db
@@ -641,6 +646,43 @@ export class TasksRepository {
             .from(inventoryItems)
             .where(inArray(inventoryItems.id, idsOf('inventory_item'))),
           'nome dos itens vinculados',
+        ),
+      ),
+      load('schedule_event', () =>
+        runQuery(
+          this.db
+            .select({
+              id: softwareScheduleEvents.id,
+              label: sql<string>`${softwareScheduleEvents.title} || ' · ' || to_char(${softwareScheduleEvents.date}::date, 'DD/MM/YYYY')`,
+            })
+            .from(softwareScheduleEvents)
+            .where(inArray(softwareScheduleEvents.id, idsOf('schedule_event'))),
+          'nome dos itens do cronograma vinculados',
+        ),
+      ),
+      load('project', () =>
+        runQuery(
+          this.db
+            .select({ id: softwareProjects.id, label: softwareProjects.name })
+            .from(softwareProjects)
+            .where(inArray(softwareProjects.id, idsOf('project'))),
+          'nome dos projetos vinculados',
+        ),
+      ),
+      load('project_deliverable', () =>
+        runQuery(
+          this.db
+            .select({
+              id: softwareProjectDeliverables.id,
+              label: sql<string>`${softwareProjects.name} || ' · ' || ${softwareProjectDeliverables.title}`,
+            })
+            .from(softwareProjectDeliverables)
+            .innerJoin(
+              softwareProjects,
+              eq(softwareProjects.id, softwareProjectDeliverables.projectId),
+            )
+            .where(inArray(softwareProjectDeliverables.id, idsOf('project_deliverable'))),
+          'nome das entregas de projeto vinculadas',
         ),
       ),
     ]);

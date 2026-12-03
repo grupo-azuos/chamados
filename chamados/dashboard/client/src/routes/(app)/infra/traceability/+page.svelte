@@ -11,6 +11,8 @@
   import PartLedgerByIdSlot from '../parts/part-ledger-by-id-slot.svelte';
   import TicketDetailScreen from '../tickets/[id]/ticket-detail-screen.svelte';
   import DisposalDetailByKeySlot from '../disposal/disposal-detail-by-key-slot.svelte';
+  import TraceabilityClusters from './components/azuos-traceability-clusters/azuos-traceability-clusters.svelte';
+  import TraceabilityTable from './components/azuos-traceability-table/azuos-traceability-table.svelte';
   import InventoryItemByIdSlot from './inventory-item-by-id-slot.svelte';
 
   /**
@@ -42,8 +44,24 @@
   <TraceabilityMap
     data={traceability.data}
     state={traceability.state}
-    actions={{ onFocusChange: traceability.actions.onFocusChange, onOpenPicker: traceability.actions.onOpenPicker }}
-  />
+    actions={{
+      onFocusChange: traceability.actions.onFocusChange,
+      onOpenPicker: traceability.actions.onOpenPicker,
+      onViewModeChange: traceability.actions.onViewModeChange,
+      onNavigate: traceability.actions.onNavigate,
+    }}
+  >
+    {#snippet tableView({ rows, totalCount, summaryText, resetKey, isAutoExpanded, onOpen })}
+      <TraceabilityTable
+        data={{ rows, totalCount, summaryText, resetKey }}
+        state={{ isAutoExpanded }}
+        actions={{ onOpen }}
+      />
+    {/snippet}
+    {#snippet clustersView({ rows, totalCount, summaryText, resetKey, onOpen })}
+      <TraceabilityClusters data={{ rows, totalCount, summaryText, resetKey }} actions={{ onOpen }} />
+    {/snippet}
+  </TraceabilityMap>
 </div>
 
 {#if traceability.data.picker.isOpen}
@@ -88,7 +106,7 @@
   {/key}
 {:else if open}
   <ExpandableScreen
-    data={{ title: OPEN_TITLES[open.kind], description: 'Esc ou o voltar do navegador devolvem o mapa.' }}
+    data={{ title: OPEN_TITLES[open.kind], description: 'Esc ou o voltar do navegador devolvem a rastreabilidade.' }}
     state={{ isOpen: true }}
     actions={{ onClose: traceability.actions.onCloseRecord }}
   >

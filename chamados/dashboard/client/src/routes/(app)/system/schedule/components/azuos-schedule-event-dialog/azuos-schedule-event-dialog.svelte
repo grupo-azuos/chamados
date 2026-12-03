@@ -64,6 +64,7 @@
   import Check from '@lucide/svelte/icons/check';
   import CircleCheckBig from '@lucide/svelte/icons/circle-check-big';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import type { Snippet } from 'svelte';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import {
@@ -89,6 +90,7 @@
     deleteError = null,
     isDeleting = false,
     onClose,
+    tasksSection,
   }: {
     open: boolean;
     model: SoftwareScheduleFormModel;
@@ -97,6 +99,7 @@
     deleteError?: string | null;
     isDeleting?: boolean;
     onClose: () => void;
+    tasksSection?: Snippet;
   } = $props();
 
   const isEdit = $derived(model.data.mode === 'edit');
@@ -353,6 +356,8 @@
           onBlur: () => model.actions.onBlur('note'),
         }}
       />
+
+      {@render tasksSection?.()}
 
       <DialogFooter class="mt-1 flex items-center justify-between border-t border-border pt-3">
         <div>

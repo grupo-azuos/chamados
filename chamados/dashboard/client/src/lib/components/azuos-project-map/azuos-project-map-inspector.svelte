@@ -21,6 +21,7 @@
       canEdit?: boolean;
       isIsolated?: boolean;
       isUpdatingStatus?: boolean;
+      isUpdatingDeadline?: boolean;
     };
     actions: {
       onClose: () => void;
@@ -32,6 +33,7 @@
         deliverableId: number,
         status: ProjectDeliverableStatus,
       ) => void;
+      onTaskDueDateChange?: (taskId: number, dueDate: string | null) => void;
     };
   };
 </script>
@@ -54,6 +56,7 @@
   import X from '@lucide/svelte/icons/x';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
+  import DeadlinePicker from '$lib/components/azuos-deadline-picker/azuos-deadline-picker.svelte';
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import { cardToneClasses } from '$lib/utils/card-tone.util';
@@ -116,6 +119,14 @@
   );
   const canEditDeliverable = $derived(
     Boolean(item.deliverable && inspectorState?.canEdit && actions.onEditDeliverable),
+  );
+  const canEditTaskDeadline = $derived(
+    Boolean(
+      item.kind === 'task' &&
+        item.taskId !== null &&
+        inspectorState?.canEdit &&
+        actions.onTaskDueDateChange,
+    ),
   );
 
   const relatedItems = $derived.by(() => {
@@ -276,7 +287,22 @@
       <div class="flex items-center justify-between gap-3 py-2.5">
         <dt class="text-muted-foreground shrink-0">Prazo</dt>
         <dd class="flex items-center justify-end gap-1.5">
-          {#if item.deadlineLabel}
+          {#if canEditTaskDeadline && item.taskId !== null}
+            <DeadlinePicker
+              data={{
+                value: item.dueDate,
+                min: item.startDate,
+                label: item.deadlineLabel,
+                emptyLabel: 'Definir prazo',
+                ariaLabel: `Definir prazo da tarefa ${item.title}`,
+              }}
+              ui={{ tone: item.deadlineTone, size: 'sm' }}
+              state={{ isSaving: inspectorState?.isUpdatingDeadline }}
+              actions={{
+                onChange: (value) => actions.onTaskDueDateChange?.(item.taskId!, value),
+              }}
+            />
+          {:else if item.deadlineLabel}
             <StatusBadge
               data={{ label: item.deadlineLabel }}
               ui={{ tone: item.deadlineTone, size: 'sm' }}
