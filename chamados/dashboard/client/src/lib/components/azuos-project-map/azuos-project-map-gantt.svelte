@@ -21,9 +21,9 @@
     };
     state?: {
       canEdit?: boolean;
-      isExpanded?: boolean;
-      isFullCanvas?: boolean;
+      isFullscreen?: boolean;
       isUpdatingStatus?: boolean;
+      isUpdatingDeadline?: boolean;
     };
     actions?: {
       onToggleFullscreen?: () => void;
@@ -34,6 +34,7 @@
         deliverableId: number,
         status: ProjectDeliverableStatus,
       ) => void;
+      onTaskDueDateChange?: (taskId: number, dueDate: string | null) => void;
     };
   };
 </script>
@@ -99,7 +100,7 @@
   }
 </script>
 
-<div class={cn('flex flex-col gap-3 lg:flex-row', ganttState?.isExpanded && 'h-full')}>
+<div class={cn('flex flex-col gap-3 lg:flex-row', ganttState?.isFullscreen && 'h-full')}>
   <div
     role="region"
     aria-label="Roadmap Gantt dos projetos"
@@ -151,11 +152,11 @@
 
         {#if actions?.onToggleFullscreen}
           <ActionButton
-            data={{ label: ganttState?.isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
+            data={{ label: ganttState?.isFullscreen ? 'Sair da tela cheia' : 'Tela cheia' }}
             ui={{
               variant: 'ghost',
               size: 'sm',
-              icon: ganttState?.isFullCanvas ? Minimize2 : Maximize2,
+              icon: ganttState?.isFullscreen ? Minimize2 : Maximize2,
             }}
             actions={{ onClick: actions.onToggleFullscreen }}
           />
@@ -421,12 +422,14 @@
       state={{
         canEdit: ganttState?.canEdit,
         isUpdatingStatus: ganttState?.isUpdatingStatus,
+        isUpdatingDeadline: ganttState?.isUpdatingDeadline,
       }}
       actions={{
         onClose: () => (selectedKey = null),
         onSelectItem: (key) => (selectedKey = key),
         onEditDeliverable: actions?.onEditDeliverable,
         onDeliverableStatusChange: actions?.onDeliverableStatusChange,
+        onTaskDueDateChange: actions?.onTaskDueDateChange,
       }}
     />
   {/if}

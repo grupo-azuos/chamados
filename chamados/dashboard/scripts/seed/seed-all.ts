@@ -8,6 +8,7 @@ import { seedNetwork } from './network/seed-network';
 import { seedParts } from './parts/seed-parts';
 import { openSeedDatabase, report, resetDatabase } from './seed.util';
 import { seedSoftwareProjects } from './software-projects/seed-software-projects';
+import { seedTasks } from './tasks/seed-tasks';
 import { seedTickets } from './tickets/seed-tickets';
 import { seedTransfers } from './transfers/seed-transfers';
 
@@ -34,6 +35,8 @@ async function main(): Promise<void> {
     report('sistemas e projetos', await seedSoftwareProjects(db));
     /* Depois dos computadores e projetos: o chamado APONTA para eles. */
     report('chamados', await seedTickets(db));
+    /* Depois dos projetos, entregas, cronograma e chamados: as tarefas de Sistema apontam para eles. */
+    report('tarefas de Sistema e vínculos', await seedTasks(db));
     /* Depois dos computadores: a manutenção aponta para a máquina. */
     report('manutenções', await seedMaintenances(db));
     /* Depois dos computadores também: a movimentação aponta para a máquina que recebeu. */

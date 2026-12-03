@@ -19,7 +19,12 @@
 </script>
 
 <script lang="ts">
-  const actions = { onFocusChange: fn(), onOpenPicker: fn() };
+  const actions = {
+    onFocusChange: fn(),
+    onOpenPicker: fn(),
+    onViewModeChange: fn(),
+    onNavigate: fn(),
+  };
   const options = { choiceLabel: 'Fiscal', params: 'focus=department&id=3' };
   const graph = traceabilityGraphFixture();
 

@@ -10,6 +10,15 @@ describe('traceability prefs and address', () => {
       focus: 'person',
       id: 'u-1',
     });
+    expect(parseTraceabilityPrefs({ focus: 'person', id: 'u-1', view: 'cards' })).toEqual({
+      focus: 'person',
+      id: 'u-1',
+      view: 'cards',
+    });
+    expect(parseTraceabilityPrefs({ focus: 'person', id: 'u-1', view: 'unknown' })).toEqual({
+      focus: 'person',
+      id: 'u-1',
+    });
     expect(choiceOf(new URLSearchParams('focus=computer&id=4&ticket=52'))).toEqual({
       focus: 'computer',
       id: '4',

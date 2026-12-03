@@ -1,8 +1,8 @@
 <!--
   @component
-  ESCOLHER O PONTO DE PARTIDA da Rastreabilidade — a busca de "Máquinas do chamado": o "Buscar"
-  grande, o departamento ao lado e os cards (nome, linha de apoio, responsável · departamento, e
-  online ou offline na máquina; a foto na pessoa). Um toque no card escolhe e fecha.
+  ESCOLHER O PONTO DE PARTIDA da Rastreabilidade — para computador, a busca de "Máquinas do
+  chamado"; para departamento e pessoa, grade de botões planos (`bg-muted`, sem `shadow-card`
+  dentro do diálogo para não cortar sombra na rolagem). Um toque escolhe e fecha.
 
   - `data`: `focus` (computador, departamento ou pessoa), `picks` (já filtradas), `selectedId`,
     `search`, `department` e `departments`.
@@ -49,6 +49,7 @@
 </script>
 
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
   import SearchX from '@lucide/svelte/icons/search-x';
 
   import { Skeleton } from '$lib/components/azuos-skeleton/azuos-skeleton';
@@ -65,9 +66,10 @@
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import DialogContent from '$lib/components/azuos-responsive-dialog-content/azuos-responsive-dialog-content.svelte';
+  import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
-  import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
   import ComputersDialog from '$lib/components/azuos-ticket-computers-dialog/azuos-ticket-computers-dialog.svelte';
+  import { cn } from '$lib/utils/cn';
 
   let { data, ui, state: pickerState, actions }: AzuosTraceabilityPickerProps = $props();
 
@@ -123,41 +125,67 @@
     {:else if data.picks.length === 0 && !ui?.noneLabel}
       <EmptyState data={{ title: text.empty, description: 'Confira a busca.' }} ui={{ icon: SearchX }} />
     {:else}
-      <ul class="-mx-1 grid max-h-[55vh] grid-cols-1 gap-3 overflow-y-auto p-1 sm:grid-cols-2 lg:grid-cols-3" aria-label={text.title}>
-        <!-- Cada escolha é o card de conteúdo da casa: o card inteiro escolhe, e o escolhido fica
-             no fundo de "selecionado" (nunca borda nem pastilha pintada à mão). -->
+      <ul class="-mx-1 grid max-h-[55vh] grid-cols-1 gap-2.5 overflow-y-auto p-1 sm:grid-cols-2 lg:grid-cols-3" aria-label={text.title}>
+        <!-- Dentro do diálogo, cada escolha é um botão plano (`bg-muted`) sem `shadow-card`:
+             evita card dentro de card da mesma cor e impede corte da sombra na rolagem. -->
         {#if ui?.noneLabel}
+          {@const isSelected = data.selectedId === ''}
           <li class="flex">
-            <ContentCard
-              data={{ label: ui.noneLabel, title: ui.noneLabel }}
-              ui={{ className: 'w-full', slot: 'traceability-pick' }}
-              state={{ isSelected: data.selectedId === '' }}
-              actions={{ onOpen: () => actions.onPick('') }}
-            />
+            <button
+              type="button"
+              data-slot="traceability-pick"
+              data-selected={isSelected ? 'true' : undefined}
+              aria-label={ui.noneLabel}
+              aria-pressed={isSelected}
+              onclick={() => actions.onPick('')}
+              class={cn(
+                'rounded-box bg-muted relative isolate flex min-h-16 w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-box hover:before:bg-hover-veil focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none',
+                isSelected && 'bg-accent',
+              )}
+            >
+              <span class="text-foreground truncate text-sm font-semibold">{ui.noneLabel}</span>
+              {#if isSelected}
+                <Check class="text-foreground size-4 shrink-0" aria-label="Selecionado" />
+              {/if}
+            </button>
           </li>
         {/if}
         {#each data.picks as pick (pick.id)}
+          {@const isSelected = pick.id === data.selectedId}
+          {@const meta = [pick.subtitle, pick.detail].filter(Boolean).join(' · ')}
+          {@const label = pick.subtitle ? `${pick.title} — ${pick.subtitle}` : pick.title}
           <li class="flex">
-            <ContentCard
-              data={{
-                label: pick.subtitle ? `${pick.title} — ${pick.subtitle}` : pick.title,
-                title: pick.title,
-                meta: [pick.subtitle, pick.detail].filter(Boolean).join(' · ') || null,
-                tags:
-                  pick.isOnline === undefined
-                    ? []
-                    : [{ label: pick.isOnline ? 'Online' : 'Offline', tone: pick.isOnline ? 'success' : null }],
-              }}
-              ui={{ className: 'w-full', slot: 'traceability-pick' }}
-              state={{ isSelected: pick.id === data.selectedId }}
-              actions={{ onOpen: () => actions.onPick(pick.id) }}
+            <button
+              type="button"
+              data-slot="traceability-pick"
+              data-selected={isSelected ? 'true' : undefined}
+              aria-label={label}
+              aria-pressed={isSelected}
+              onclick={() => actions.onPick(pick.id)}
+              class={cn(
+                'rounded-box bg-muted relative isolate flex min-h-16 w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left transition-colors before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-box hover:before:bg-hover-veil focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none',
+                isSelected && 'bg-accent',
+              )}
             >
-              {#snippet leading()}
-                {#if pick.person}
-                  <PersonAvatar name={pick.person.name} avatarUrl={pick.person.photo} personId={pick.person.id} ui={{ size: 'md' }} />
+              {#if pick.person}
+                <PersonAvatar name={pick.person.name} avatarUrl={pick.person.photo} personId={pick.person.id} ui={{ size: 'md' }} />
+              {/if}
+              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span class="text-foreground truncate text-sm font-semibold">{pick.title}</span>
+                {#if meta}
+                  <span class="text-muted-foreground truncate text-xs">{meta}</span>
                 {/if}
-              {/snippet}
-            </ContentCard>
+              </span>
+              {#if pick.isOnline !== undefined}
+                <StatusBadge
+                  data={{ label: pick.isOnline ? 'Online' : 'Offline' }}
+                  ui={{ tone: pick.isOnline ? 'success' : 'neutral', size: 'sm' }}
+                />
+              {/if}
+              {#if isSelected}
+                <Check class="text-foreground size-4 shrink-0" aria-label="Selecionado" />
+              {/if}
+            </button>
           </li>
         {/each}
       </ul>

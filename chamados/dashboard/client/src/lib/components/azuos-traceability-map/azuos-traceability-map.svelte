@@ -23,19 +23,39 @@
   import Package from '@lucide/svelte/icons/package';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import type { LucideIcon } from '@lucide/svelte';
+  import type { Snippet } from 'svelte';
   import {
     type TraceabilityFocus,
     type TraceabilityGraph,
   } from '@template/shared/schemas/traceability.schema';
 
   import { type AzuosCardTone } from '$lib/utils/card-tone.util';
-  import { type TraceabilityFilterKey } from '$lib/utils/traceability-map.util';
+  import {
+    type TraceabilityFilterKey,
+    type TraceabilityListItem,
+    type TraceabilityTreeRow,
+    type TraceabilityViewMode,
+  } from '$lib/utils/traceability-map.util';
+
+  export type TraceabilityClusterViewRenderProps = {
+    rows: TraceabilityTreeRow[];
+    totalCount: number;
+    summaryText: string;
+    resetKey: string;
+    onOpen: (item: TraceabilityListItem) => void;
+  };
+
+  export type TraceabilityTableViewRenderProps = TraceabilityClusterViewRenderProps & {
+    isAutoExpanded: boolean;
+  };
 
   export type AzuosTraceabilityMapProps = {
     data: {
       focus: TraceabilityFocus;
       /** O ponto de partida escolhido; vazio antes da escolha. */
       id: string;
+      /** Modo de visualização ativo (`table` Lista, `cards` Clusters ou `map` Mapa). */
+      viewMode?: TraceabilityViewMode;
       /** O nome do ponto de partida escolhido; nulo antes da escolha. */
       choiceLabel?: string | null;
       graph: TraceabilityGraph | null;
@@ -47,7 +67,15 @@
       onFocusChange: (focus: TraceabilityFocus) => void;
       /** Abre a busca do ponto de partida. */
       onOpenPicker: () => void;
+      /** Alterna entre Lista (`table`), Clusters (`cards`) e Mapa (`map`). */
+      onViewModeChange?: (mode: TraceabilityViewMode) => void;
+      /** Abre o destino de um item da lista/clusters (diálogo de detalhe ou troca de foco). */
+      onNavigate?: (href: string) => void;
     };
+    /** Conteúdo do modo Lista (tabela colapsável), composto pela rota da feature. */
+    tableView?: Snippet<[TraceabilityTableViewRenderProps]>;
+    /** Conteúdo do modo Clusters (um cluster por linkagem), composto pela rota da feature. */
+    clustersView?: Snippet<[TraceabilityClusterViewRenderProps]>;
   };
 
   export const TRACEABILITY_FOCUS_OPTIONS: { value: TraceabilityFocus; label: string }[] = [
@@ -96,32 +124,63 @@
   import IndicatorChips from '$lib/components/azuos-indicator-chips/azuos-indicator-chips.svelte';
   import LoadingState from '$lib/components/azuos-loading-state/azuos-loading-state.svelte';
   import SegmentedControl from '$lib/components/azuos-segmented-control/azuos-segmented-control.svelte';
+  import ViewModeToggle, {
+    type AzuosViewMode,
+    type AzuosViewModeItem,
+  } from '$lib/components/azuos-view-mode-toggle/azuos-view-mode-toggle.svelte';
+  import { useMediaQuery, XL_BREAKPOINT } from '$lib/hooks/use-media-query/use-media-query.svelte';
   import {
+    buildTraceabilityItems,
     buildTraceabilityMap,
+    buildTraceabilityTree,
     filterTraceabilityGraph,
     traceabilityCategoryCounts,
+    traceabilityItemsSummaryText,
     traceabilitySummaryText,
   } from '$lib/utils/traceability-map.util';
   import MapCanvas from './azuos-traceability-map-canvas.svelte';
 
-  let { data, state: mapState, actions }: AzuosTraceabilityMapProps = $props();
+  let { data, state: mapState, actions, tableView, clustersView }: AzuosTraceabilityMapProps = $props();
 
-  let isExpanded = $state(false);
-  let isFullCanvas = $state(false);
+  const viewModeItems = $derived<AzuosViewModeItem[]>([
+    ...(tableView ? [{ mode: 'table', label: 'Ver em lista' }] : []),
+    ...(clustersView ? [{ mode: 'cards', label: 'Ver em clusters' }] : []),
+    { mode: 'map', label: 'Ver em mapa' },
+  ]);
+
+  const narrow = useMediaQuery(XL_BREAKPOINT);
+  let isFullscreen = $state(false);
   let selectedFilters = $state<TraceabilityFilterKey[]>([]);
+  let localViewMode = $state<TraceabilityViewMode>('map');
 
-  function toggleFullscreen(expanded: boolean) {
-    if (!expanded) {
-      isExpanded = true;
-      isFullCanvas = false;
-      return;
-    }
-    isFullCanvas = !isFullCanvas;
+  const viewMode = $derived<TraceabilityViewMode>(data.viewMode ?? localViewMode);
+  /* Abaixo de xl a tabela vira clusters automaticamente, igual às demais telas do sistema. */
+  const effectiveViewMode = $derived.by<TraceabilityViewMode>(() => {
+    if (viewMode === 'table' && narrow.current && clustersView) return 'cards';
+    if (viewMode === 'table' && !tableView) return 'map';
+    if (viewMode === 'cards' && !clustersView) return 'map';
+
+    return viewMode;
+  });
+
+  function handleViewModeChange(mode: AzuosViewMode) {
+    const next = mode as TraceabilityViewMode;
+    localViewMode = next;
+    if (next !== 'map') isFullscreen = false;
+    actions.onViewModeChange?.(next);
   }
 
-  function closeExpanded() {
-    isExpanded = false;
-    isFullCanvas = false;
+  function handleOpenItem(item: TraceabilityListItem) {
+    if (!item.href) return;
+    actions.onNavigate?.(item.href);
+  }
+
+  function toggleFullscreen() {
+    isFullscreen = !isFullscreen;
+  }
+
+  function closeFullscreen() {
+    isFullscreen = false;
   }
 
   const choiceKey = $derived(`${data.focus}:${data.id}`);
@@ -141,12 +200,30 @@
     data.graph ? filterTraceabilityGraph(data.graph, selectedFilters) : null,
   );
 
+  const searchParams = $derived(new URLSearchParams(data.params ?? ''));
+
   const summaryText = $derived(filteredGraph ? traceabilitySummaryText(filteredGraph) : '');
 
   const map = $derived(
-    filteredGraph
-      ? buildTraceabilityMap(filteredGraph, new URLSearchParams(data.params ?? ''))
-      : null,
+    filteredGraph ? buildTraceabilityMap(filteredGraph, searchParams) : null,
+  );
+
+  const listItems = $derived(
+    data.graph ? buildTraceabilityItems(data.graph, searchParams, selectedFilters) : [],
+  );
+
+  const treeRows = $derived(
+    data.graph ? buildTraceabilityTree(data.graph, searchParams, selectedFilters) : [],
+  );
+
+  const listSummaryText = $derived(traceabilityItemsSummaryText(listItems));
+
+  const tableResetKey = $derived(`${choiceKey}:${selectedFilters.join(',')}`);
+
+  const isViewEmpty = $derived(
+    effectiveViewMode === 'map'
+      ? !map || map.nodes.length === 0
+      : treeRows.length === 0,
   );
 
   function toggleFilter(key: string) {
@@ -170,14 +247,23 @@
         ui={{ variant: 'secondary', icon: Search }}
         actions={{ onClick: actions.onOpenPicker }}
       />
-      <ul aria-label="Legenda" class="text-muted-foreground flex flex-wrap items-center gap-4 text-xs">
-        <li class="flex items-center gap-1.5">
-          <svg aria-hidden="true" width="24" height="4"><line x1="0" y1="2" x2="24" y2="2" stroke="var(--primary)" stroke-width="2" stroke-dasharray="6 4" /></svg>Em aberto
-        </li>
-        <li class="flex items-center gap-1.5">
-          <svg aria-hidden="true" width="24" height="4" class="opacity-60"><line x1="0" y1="2" x2="24" y2="2" stroke="var(--muted-foreground)" stroke-width="2" stroke-dasharray="2 4" /></svg>De antes
-        </li>
-      </ul>
+      {#if effectiveViewMode === 'map'}
+        <ul aria-label="Legenda" class="text-muted-foreground flex flex-wrap items-center gap-4 text-xs">
+          <li class="flex items-center gap-1.5">
+            <svg aria-hidden="true" width="24" height="4"><line x1="0" y1="2" x2="24" y2="2" stroke="var(--primary)" stroke-width="2" stroke-dasharray="6 4" /></svg>Em aberto
+          </li>
+          <li class="flex items-center gap-1.5">
+            <svg aria-hidden="true" width="24" height="4" class="opacity-60"><line x1="0" y1="2" x2="24" y2="2" stroke="var(--muted-foreground)" stroke-width="2" stroke-dasharray="2 4" /></svg>De antes
+          </li>
+        </ul>
+      {/if}
+      {#if viewModeItems.length > 1}
+        <ViewModeToggle
+          data={{ modes: viewModeItems, value: viewMode }}
+          ui={{ ariaLabel: 'Modo de visualização da rastreabilidade', className: 'ml-auto' }}
+          actions={{ onChange: handleViewModeChange }}
+        />
+      {/if}
     </div>
     {#if filterChips.length > 0 && !mapState?.isLoading && !mapState?.error}
       <IndicatorChips
@@ -187,36 +273,51 @@
     {/if}
     {#if data.graph?.hasMoreTickets && !mapState?.isLoading && !mapState?.error}
       <p role="status" class="text-muted-foreground text-xs">
-        Mostrando os chamados mais recentes (abertos primeiro). Há outros chamados antigos fora do mapa.
+        Mostrando os chamados mais recentes (abertos primeiro). Há outros chamados antigos fora desta visão.
       </p>
     {/if}
   </div>
 {/snippet}
 
-{#snippet body(expanded: boolean)}
+{#snippet body(fullscreen: boolean)}
   {#if mapState?.error}
     <ErrorState data={{ message: mapState.error }} ui={{ variant: 'inline' }} />
   {:else if !data.id}
     <EmptyState data={{ title: 'Escolha o ponto de partida', description: PICK_HINTS[data.focus] }} ui={{ icon: Network }} />
   {:else if mapState?.isLoading}
-    <LoadingState data={{ label: 'Carregando o mapa…' }} />
-  {:else if !map || map.nodes.length === 0}
-    {#if selectedFilters.length > 0}
-      <EmptyState
-        data={{ title: 'Nenhum item deste tipo', description: 'Limpe os filtros acima para ver todos os itens vinculados.' }}
-        ui={{ icon: Network }}
-      />
-    {:else}
-      <EmptyState
-        data={{ title: 'Nada ligado a esta escolha', description: 'Nenhuma máquina, chamado, item de estoque, descarte ou tarefa vinculado ainda.' }}
-        ui={{ icon: Network }}
-      />
-    {/if}
-  {:else}
+    <LoadingState data={{ label: 'Carregando a rastreabilidade…' }} />
+  {:else if isViewEmpty && selectedFilters.length > 0}
+    <EmptyState
+      data={{ title: 'Nenhum item deste tipo', description: 'Limpe os filtros acima para ver todos os itens vinculados.' }}
+      ui={{ icon: Network }}
+    />
+  {:else if isViewEmpty}
+    <EmptyState
+      data={{ title: 'Nada ligado a esta escolha', description: 'Nenhuma máquina, chamado, item de estoque, descarte ou tarefa vinculado ainda.' }}
+      ui={{ icon: Network }}
+    />
+  {:else if effectiveViewMode === 'table' && tableView}
+    {@render tableView({
+      rows: treeRows,
+      totalCount: listItems.length,
+      summaryText: listSummaryText,
+      resetKey: tableResetKey,
+      isAutoExpanded: selectedFilters.length > 0,
+      onOpen: handleOpenItem,
+    })}
+  {:else if effectiveViewMode === 'cards' && clustersView}
+    {@render clustersView({
+      rows: treeRows,
+      totalCount: listItems.length,
+      summaryText: listSummaryText,
+      resetKey: tableResetKey,
+      onOpen: handleOpenItem,
+    })}
+  {:else if map}
     <MapCanvas
       data={{ map, summaryText }}
-      state={{ isExpanded: expanded, isFullCanvas: expanded && isFullCanvas }}
-      actions={{ onToggleFullscreen: () => toggleFullscreen(expanded) }}
+      state={{ isFullscreen: fullscreen }}
+      actions={{ onToggleFullscreen: toggleFullscreen }}
     />
   {/if}
 {/snippet}
@@ -226,13 +327,11 @@
   {@render body(false)}
   <ExpandableScreen
     data={{ title: 'Rastreabilidade', description: 'Cada caixa leva ao que ela é. Esc fecha.' }}
-    state={{ isOpen: isExpanded }}
-    actions={{ onClose: closeExpanded }}
+    state={{ isOpen: isFullscreen }}
+    actions={{ onClose: closeFullscreen }}
   >
     <div class="flex h-full flex-col gap-3 p-6">
-      {#if !isFullCanvas}
-        {@render toolbar()}
-      {/if}
+      {@render toolbar()}
       <div class="min-h-0 flex-1">{@render body(true)}</div>
     </div>
   </ExpandableScreen>

@@ -42,4 +42,25 @@ describe('AzuosTaskTable', () => {
     expect(screen.getByText('Sem prazo')).toBeInTheDocument();
     expect(screen.queryByText(/vínculo/)).not.toBeInTheDocument();
   });
+
+  // feliz
+  it('sets a task deadline from the table without opening the row', async () => {
+    const task = taskFixture({ id: 7, dueDate: null, startDate: '2026-11-20' });
+    const actions = {
+      onOpen: vi.fn(),
+      onMove: vi.fn(),
+      onRemove: vi.fn(),
+      onRestore: vi.fn(),
+      onSetDueDate: vi.fn(),
+    };
+    render(TaskTable, { props: { data: { tasks: [task], now: TEST_NOW }, actions } });
+
+    await userEvent.click(
+      screen.getByRole('button', { name: `Definir prazo da tarefa ${task.title}` }),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Hoje' }));
+
+    expect(actions.onSetDueDate).toHaveBeenCalledWith(task, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+    expect(actions.onOpen).not.toHaveBeenCalled();
+  });
 });

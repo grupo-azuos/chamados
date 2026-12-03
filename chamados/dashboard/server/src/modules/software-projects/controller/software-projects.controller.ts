@@ -28,7 +28,9 @@ import {
   CreateSoftwareProjectStatusDto,
   ProjectMapDto,
   ProjectMapQueryDto,
+  SoftwareDeliverableSearchQueryDto,
   SoftwareProjectDeliverableDto,
+  SoftwareProjectDeliverableOptionPageDto,
   SoftwareProjectDto,
   SoftwareProjectListQueryDto,
   SoftwareProjectListResponseDto,
@@ -87,6 +89,16 @@ export class SoftwareProjectsController {
   @ApiCreatedResponse({ type: SoftwareProjectStatusOptionDto })
   async registerStatus(@CurrentUser() user: RequestUser, @Body() body: CreateSoftwareProjectStatusDto): Promise<SoftwareProjectStatusOptionDto> {
     return this.service.registerStatus(user, body.name);
+  }
+
+  @Get('deliverables')
+  @ApiOperation({ summary: 'Busca entregas em uso em todos os sistemas para vincular em tarefas' })
+  @ApiOkResponse({ type: SoftwareProjectDeliverableOptionPageDto })
+  async searchDeliverables(
+    @CurrentUser() user: RequestUser,
+    @Query() query: SoftwareDeliverableSearchQueryDto,
+  ): Promise<SoftwareProjectDeliverableOptionPageDto> {
+    return this.service.searchDeliverables(user, query);
   }
 
   @Get(':id/deliverables')

@@ -2,11 +2,14 @@ import { type TraceabilityGraph } from '@template/shared/schemas/traceability.sc
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildTraceabilityItems,
   buildTraceabilityMap,
+  buildTraceabilityTree,
   filterTraceabilityGraph,
   openRecordOf,
   traceabilityCategoryCounts,
   traceabilityHref,
+  traceabilityItemsSummaryText,
   traceabilitySummaryText,
   withoutOpenRecord,
 } from './traceability-map.util';
@@ -273,5 +276,171 @@ describe('traceability map', () => {
   // feliz
   it('formats singular and plural category counts for the bottom summary pill', () => {
     expect(traceabilitySummaryText(GRAPH)).toBe('2 máquinas · 1 chamado · 1 item de estoque');
+  });
+
+  // feliz
+  it('projects linked nodes into sorted list/card items, filtering strictly by selected categories while preserving connections', () => {
+    const params = new URLSearchParams('focus=department&id=3');
+    const allItems = buildTraceabilityItems(GRAPH, params);
+
+    /* O próprio foco (department:3) não entra como linha; ficam máquinas, pessoas, chamado e peça. */
+    expect(allItems.map((item) => item.id)).toEqual([
+      'computer:1',
+      'computer:2',
+      'person:ana',
+      'person:bia',
+      'ticket:9',
+      'part:4',
+    ]);
+    expect(allItems.find((item) => item.id === 'ticket:9')).toMatchObject({
+      kindLabel: 'Chamado',
+      connectedTo: ['PC-FISCAL-01'],
+      isPending: true,
+      href: '?focus=department&id=3&ticket=9',
+    });
+    expect(allItems.find((item) => item.id === 'person:ana')).toMatchObject({
+      personId: 'ana',
+      connectedTo: ['PC-FISCAL-01'],
+      href: '?focus=person&id=ana',
+    });
+    expect(traceabilityItemsSummaryText(allItems)).toBe(
+      '2 máquinas · 1 chamado · 1 item de estoque · 2 pessoas',
+    );
+
+    const onlyTickets = buildTraceabilityItems(GRAPH, params, ['ticket']);
+    expect(onlyTickets.map((item) => item.id)).toEqual(['ticket:9']);
+    expect(onlyTickets[0]!.connectedTo).toEqual(['PC-FISCAL-01']);
+    expect(traceabilityItemsSummaryText(onlyTickets)).toBe('1 chamado');
+  });
+
+  // triste
+  it('returns an empty list when only the focus node exists or no item matches the active filters', () => {
+    expect(
+      buildTraceabilityItems({
+        focusId: 'department:3',
+        nodes: [node('department:3', 'department', 'Fiscal')],
+        edges: [],
+      }),
+    ).toEqual([]);
+    expect(buildTraceabilityItems(GRAPH, new URLSearchParams(), ['disposal'])).toEqual([]);
+    expect(traceabilityItemsSummaryText([])).toBe('');
+  });
+
+  // feliz
+  it('builds a collapsible tree for department focus with computers, nested relations and direct groups', () => {
+    const withDirect: TraceabilityGraph = {
+      ...GRAPH,
+      nodes: [
+        ...GRAPH.nodes,
+        node('ticket:15', 'ticket', 'CH-0015', { sublabel: 'Impressora travada', isPending: true }),
+      ],
+      edges: [
+        ...GRAPH.edges,
+        edge('department:3', 'ticket:15', { label: 'chamado', isPending: true }),
+      ],
+    };
+
+    const rows = buildTraceabilityTree(withDirect, new URLSearchParams('focus=department&id=3'));
+    expect(rows.map((row) => row.id)).toEqual(['computer:1', 'computer:2', 'group:direct:ticket']);
+    expect(rows[0]).toMatchObject({
+      rowKind: 'item',
+      label: 'PC-FISCAL-01',
+      isPending: true,
+    });
+    expect(rows[0]!.children.map((child) => child.item.id)).toEqual([
+      'person:ana',
+      'person:bia',
+      'ticket:9',
+      'part:4',
+    ]);
+    expect(rows[1]!.children).toEqual([]);
+    expect(rows[2]).toMatchObject({
+      rowKind: 'group',
+      label: 'Chamados diretos',
+      sublabel: 'Sem computador vinculado',
+      isPending: true,
+    });
+    expect(rows[2]!.children.map((child) => child.item.id)).toEqual(['ticket:15']);
+  });
+
+  // feliz
+  it('preserves bridge computers with only matching children when category filters are active in the tree', () => {
+    const rows = buildTraceabilityTree(GRAPH, new URLSearchParams('focus=department&id=3'), [
+      'ticket',
+    ]);
+
+    expect(rows.map((row) => row.id)).toEqual(['computer:1']);
+    expect(rows[0]!.children.map((child) => child.item.id)).toEqual(['ticket:9']);
+  });
+
+  // feliz
+  it('groups linked records by category when the traceability focus is a computer', () => {
+    const computerGraph: TraceabilityGraph = {
+      focusId: 'computer:1',
+      nodes: [
+        node('computer:1', 'computer', 'PC-FISCAL-01'),
+        node('department:3', 'department', 'Fiscal'),
+        node('person:ana', 'person', 'Ana Souza'),
+        node('ticket:9', 'ticket', 'CH-0009', { isPending: true }),
+        node('part:4', 'part', 'Monitor 24"'),
+      ],
+      edges: [
+        edge('department:3', 'computer:1', { label: 'departamento' }),
+        edge('person:ana', 'computer:1', { label: 'responsável' }),
+        edge('computer:1', 'ticket:9', { label: 'chamado', isPending: true }),
+        edge('computer:1', 'part:4', { label: '2 un.' }),
+      ],
+    };
+
+    const rows = buildTraceabilityTree(computerGraph, new URLSearchParams('focus=computer&id=1'));
+    expect(rows.map((row) => ({ id: row.id, label: row.label }))).toEqual([
+      { id: 'group:anchors', label: 'Departamento e responsáveis' },
+      { id: 'group:direct:ticket', label: 'Chamados' },
+      { id: 'group:direct:stock', label: 'Estoque' },
+    ]);
+    expect(rows[0]!.children.map((child) => child.relationLabel)).toEqual([
+      'departamento',
+      'responsável',
+    ]);
+    expect(rows[2]!.children[0]).toMatchObject({ relationLabel: '2 un.' });
+  });
+
+  // feliz
+  it('duplicates a shared item under each linked computer with distinct keys and marks past machines on person focus', () => {
+    const personGraph: TraceabilityGraph = {
+      focusId: 'person:ana',
+      nodes: [
+        node('person:ana', 'person', 'Ana Souza'),
+        node('computer:1', 'computer', 'PC-01'),
+        node('computer:2', 'computer', 'PC-02'),
+        node('part:4', 'part', 'Monitor 24"'),
+      ],
+      edges: [
+        edge('person:ana', 'computer:1', { label: 'responsável' }),
+        edge('person:ana', 'computer:2', { label: 'teve', isPast: true }),
+        edge('computer:1', 'part:4', { label: '1 un.' }),
+        edge('computer:2', 'part:4', { label: '1 un.' }),
+      ],
+    };
+
+    const rows = buildTraceabilityTree(personGraph, new URLSearchParams('focus=person&id=ana'));
+    expect(rows.map((row) => ({ id: row.id, isPast: row.isPast }))).toEqual([
+      { id: 'computer:1', isPast: false },
+      { id: 'computer:2', isPast: true },
+    ]);
+    expect(rows[0]!.children[0]!.key).toBe('computer:1->part:4');
+    expect(rows[1]!.children[0]!.key).toBe('computer:2->part:4');
+  });
+
+  // triste
+  it('returns an empty tree when the graph has only the focus node or no item matches filters', () => {
+    expect(
+      buildTraceabilityTree({
+        focusId: 'department:3',
+        nodes: [node('department:3', 'department', 'Fiscal')],
+        edges: [],
+      }),
+    ).toEqual([]);
+    expect(buildTraceabilityTree(GRAPH, new URLSearchParams(), ['disposal'])).toEqual([]);
   });
 });

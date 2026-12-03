@@ -107,6 +107,10 @@ describe('AzuosTraceabilityPicker', () => {
     expect(screen.getByText('Ana Souza')).toBeInTheDocument();
     expect(screen.getByText('Bia Lima')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Responsáveis por PC' })).not.toBeInTheDocument();
+    /* Dentro do diálogo cada opção é plana (sem shadow-card nem bg-card) para não cortar sombra na rolagem. */
+    for (const pick of document.querySelectorAll('[data-slot="traceability-pick"]')) {
+      expect(pick.className).not.toMatch(/shadow-card|bg-card/);
+    }
     await userEvent.click(screen.getByRole('button', { name: 'Bia Lima' }));
     expect(actions.onPick).toHaveBeenCalledWith('u-2');
   });

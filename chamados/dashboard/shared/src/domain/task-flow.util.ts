@@ -39,15 +39,40 @@ export const TASK_ORIGIN_LABELS: Record<TaskOrigin, string> = {
 };
 
 /** A que a tarefa pode se vincular. Vários de cada, e de tipos misturados. */
-export const TASK_LINK_KINDS = ['ticket', 'computer', 'part', 'inventory_item'] as const;
+export const TASK_LINK_KINDS = [
+  'ticket',
+  'computer',
+  'part',
+  'inventory_item',
+  'schedule_event',
+  'project',
+  'project_deliverable',
+] as const;
 export type TaskLinkKind = (typeof TASK_LINK_KINDS)[number];
 
+const INFRA_TASK_LINK_KINDS: readonly TaskLinkKind[] = [
+  'ticket',
+  'computer',
+  'part',
+  'inventory_item',
+];
+
+const SYSTEM_TASK_LINK_KINDS: readonly TaskLinkKind[] = [
+  'ticket',
+  'schedule_event',
+  'project',
+  'project_deliverable',
+];
+
 /**
- * O que cada MÓDULO tem para vincular. Computador, peça e item do inventário são da
- * Infraestrutura; em Sistema não existem — a tarefa de Sistema só se liga a chamados.
+ * O que cada MÓDULO tem para vincular. Infraestrutura liga a chamados, computadores, peças e itens
+ * do inventário; Sistema liga a chamados, itens do cronograma, projetos e entregas de projetos.
  */
 export function taskLinkKindsOf(area: string): readonly TaskLinkKind[] {
-  return area === 'infra' ? TASK_LINK_KINDS : ['ticket'];
+  if (area === 'infra') return INFRA_TASK_LINK_KINDS;
+  if (area === 'sistema') return SYSTEM_TASK_LINK_KINDS;
+
+  return ['ticket'];
 }
 
 export function isTaskLinkKindOf(area: string, kind: TaskLinkKind): boolean {
@@ -59,6 +84,9 @@ export const TASK_LINK_KIND_LABELS: Record<TaskLinkKind, string> = {
   computer: 'Computador',
   part: 'Peça',
   inventory_item: 'Item do inventário',
+  schedule_event: 'Cronograma',
+  project: 'Projeto',
+  project_deliverable: 'Entrega do projeto',
 };
 
 /** As etapas que a tarefa de manutenção já traz — o roteiro de uma preventiva. */

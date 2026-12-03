@@ -1,4 +1,5 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { type TaskLinkKind } from '@template/shared/domain/task-flow.util';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -31,7 +32,7 @@ function setup(
   over: {
     peopleIds?: string[];
     positions?: Record<string, { x: number; y: number }>;
-    kinds?: readonly ('ticket' | 'computer' | 'part' | 'inventory_item')[];
+    kinds?: readonly TaskLinkKind[];
   } = {},
 ) {
   const actions = { onPeopleChange: vi.fn(), onIslandMove: vi.fn(), onResetLayout: vi.fn() };
@@ -99,7 +100,7 @@ describe('AzuosTaskMap', () => {
   });
 
   // feliz
-  it('exposes the standardized map controls (zoom, fit, summary and two-step fullscreen)', async () => {
+  it('exposes the standardized map controls (zoom, fit, summary and one-click fullscreen)', async () => {
     setup();
 
     const region = screen.getByRole('region', { name: 'Mapa dos vínculos das tarefas' });
@@ -112,20 +113,32 @@ describe('AzuosTaskMap', () => {
     await userEvent.click(within(region).getByRole('button', { name: 'Tela cheia' }));
     const dialog = await screen.findByRole('dialog', { name: 'Mapa dos vínculos' });
     expect(within(dialog).getByRole('button', { name: 'Arrumar de novo' })).toBeInTheDocument();
-
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Tela cheia' }));
-    expect(within(dialog).queryByRole('button', { name: 'Arrumar de novo' })).not.toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Sair da tela cheia' })).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Sair da tela cheia' }));
-    expect(within(dialog).getByRole('button', { name: 'Arrumar de novo' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Mapa dos vínculos' })).not.toBeInTheDocument();
+    });
   });
 
   // triste
-  it('in Sistema, with only tickets, there is no "Mostrar" to choose', () => {
+  it('hides the link kind filter selector when only one kind is available', () => {
     setup({ kinds: ['ticket'], positions: { '1': { x: 0, y: 0 } } });
 
     /* Um tipo só: não há o que escolher, e o select some. */
     expect(screen.queryByRole('button', { name: /^Mostrar no mapa:/ })).not.toBeInTheDocument();
+  });
+
+  // feliz
+  it('offers schedule, projects and deliverables inside the map kind selector for the system module', async () => {
+    setup({
+      kinds: ['ticket', 'schedule_event', 'project', 'project_deliverable'],
+      positions: { '1': { x: 0, y: 0 } },
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: /^Mostrar no mapa:/ }));
+    expect(await screen.findByRole('checkbox', { name: 'Cronograma' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Projetos' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Entregas' })).toBeInTheDocument();
   });
 });
