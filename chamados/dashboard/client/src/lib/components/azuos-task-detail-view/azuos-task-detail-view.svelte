@@ -47,6 +47,8 @@
     actions: {
       onFinish: () => void;
       onReopen: () => void;
+      /** Define ou limpa o prazo (só data) direto na ficha da tarefa. */
+      onSetDueDate?: (dueDate: string | null) => void;
       onToggleStep: (stepId: number, done: boolean) => void;
       onEditSteps: () => void;
       onStepsChange: (steps: StepDraft[]) => void;
@@ -92,6 +94,7 @@
   import ActionButton, { actionButton } from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import BackButton from '$lib/components/azuos-back-button/azuos-back-button.svelte';
   import CheckboxField from '$lib/components/azuos-checkbox-field/azuos-checkbox-field.svelte';
+  import DeadlinePicker from '$lib/components/azuos-deadline-picker/azuos-deadline-picker.svelte';
   import EmptyState from '$lib/components/azuos-empty-state/azuos-empty-state.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import LoadingState from '$lib/components/azuos-loading-state/azuos-loading-state.svelte';
@@ -183,7 +186,7 @@
             {#if due}<StatusBadge data={{ label: due.label }} ui={{ tone: DUE_TONE[due.tone] }} />{/if}
             {#if task.archive}<StatusBadge data={{ label: 'Arquivada' }} ui={{ tone: 'neutral' }} />{/if}
           </div>
-          <dl class="grid gap-3 text-sm sm:grid-cols-3">
+          <dl class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div class="flex flex-col gap-1">
               <dt class="text-muted-foreground">Responsável</dt>
               <dd class="text-foreground flex items-center gap-2">
@@ -201,6 +204,27 @@
               </dd>
             </div>
             {@render fact('Início', formatDay(task.startDate))}
+            <div class="flex flex-col gap-1">
+              <dt class="text-muted-foreground">Prazo</dt>
+              <dd class="text-foreground">
+                {#if actions.onSetDueDate && !task.archive}
+                  <DeadlinePicker
+                    data={{
+                      value: task.dueDate,
+                      min: task.startDate,
+                      label: due?.label ?? null,
+                      emptyLabel: 'Definir prazo',
+                      ariaLabel: 'Definir prazo da tarefa',
+                    }}
+                    ui={{ tone: due ? DUE_TONE[due.tone] : 'neutral', size: 'md' }}
+                    state={{ isSaving: viewState.isBusy }}
+                    actions={{ onChange: (value) => actions.onSetDueDate?.(value) }}
+                  />
+                {:else}
+                  {due?.label ?? 'Sem prazo'}
+                {/if}
+              </dd>
+            </div>
             {@render fact('Criada por', task.createdBy?.name ?? 'Sistema')}
           </dl>
           {#if task.people.length > 0}

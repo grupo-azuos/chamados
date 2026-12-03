@@ -60,6 +60,7 @@
     state?: {
       isLoading?: boolean;
       isUpdatingStatus?: boolean;
+      isUpdatingDeadline?: boolean;
       error?: string | null;
       canEdit?: boolean;
     };
@@ -79,6 +80,7 @@
         deliverableId: number,
         status: ProjectDeliverableStatus,
       ) => void;
+      onTaskDueDateChange?: (taskId: number, dueDate: string | null) => void;
     };
   };
 </script>
@@ -411,10 +413,14 @@
         deadlineGroups: view.deadlineGroups,
       }}
       ui={{ isCentral: ui?.isCentral }}
-      state={{ canEdit: mapState?.canEdit }}
+      state={{
+        canEdit: mapState?.canEdit,
+        isUpdatingDeadline: mapState?.isUpdatingDeadline,
+      }}
       actions={{
         onAddDeliverable: actions.onAddDeliverable,
         onEditDeliverable: actions.onEditDeliverable,
+        onTaskDueDateChange: actions.onTaskDueDateChange,
       }}
     />
   {:else if data.mapMode === 'gantt'}
@@ -426,12 +432,14 @@
         isExpanded: expanded,
         isFullCanvas: expanded && isFullCanvas,
         isUpdatingStatus: mapState?.isUpdatingStatus,
+        isUpdatingDeadline: mapState?.isUpdatingDeadline,
       }}
       actions={{
         onToggleFullscreen: () => toggleFullscreen(expanded),
         onAddDeliverable: actions.onAddDeliverable,
         onEditDeliverable: actions.onEditDeliverable,
         onDeliverableStatusChange: actions.onDeliverableStatusChange,
+        onTaskDueDateChange: actions.onTaskDueDateChange,
       }}
     />
   {:else}
@@ -443,12 +451,14 @@
         isExpanded: expanded,
         isFullCanvas: expanded && isFullCanvas,
         isUpdatingStatus: mapState?.isUpdatingStatus,
+        isUpdatingDeadline: mapState?.isUpdatingDeadline,
       }}
       actions={{
         onToggleFullscreen: () => toggleFullscreen(expanded),
         onAddDeliverable: actions.onAddDeliverable,
         onEditDeliverable: actions.onEditDeliverable,
         onDeliverableStatusChange: actions.onDeliverableStatusChange,
+        onTaskDueDateChange: actions.onTaskDueDateChange,
       }}
     />
   {/if}

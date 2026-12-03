@@ -101,6 +101,7 @@
           onDeliverableStatusChange: canEdit
             ? projectMap.actions.onDeliverableStatusChange
             : undefined,
+          onTaskDueDateChange: canEdit ? projectMap.actions.onTaskDueDateChange : undefined,
         }}
       />
     {/snippet}

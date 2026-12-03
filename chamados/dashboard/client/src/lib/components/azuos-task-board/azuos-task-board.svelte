@@ -27,6 +27,7 @@
       onOpen: (task: Task) => void;
       onMove: (task: Task, status: 'done' | 'reopened') => void;
       onStage: (task: Task, stageId: number | null) => void;
+      onSetDueDate?: (task: Task, dueDate: string | null) => void;
       onRefuse: (message: string) => void;
       onNewStage?: () => void;
       onEditStage?: (stage: TaskStage) => void;
@@ -50,6 +51,7 @@
   import Plus from '@lucide/svelte/icons/plus';
 
   import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
+  import DeadlinePicker from '$lib/components/azuos-deadline-picker/azuos-deadline-picker.svelte';
   import DraggableCard from '$lib/components/azuos-kanban-draggable-card/azuos-kanban-draggable-card.svelte';
   import StageColumn from '$lib/components/azuos-kanban-column/azuos-kanban-column.svelte';
   import KanbanScroller from '$lib/components/azuos-kanban-scroller/azuos-kanban-scroller.svelte';
@@ -158,6 +160,22 @@
         data={{ percentage: taskPercentage(task), done: task.progress.done, total: task.progress.total }}
         ui={{ showCount: true, itemLabel: 'etapas', emptyLabel: 'Sem etapas' }}
       />
+      {#if actions.onSetDueDate && !task.archive}
+        <div class="relative z-20 mt-2 flex justify-start">
+          <DeadlinePicker
+            data={{
+              value: task.dueDate,
+              min: task.startDate,
+              label: due?.label ?? null,
+              emptyLabel: 'Definir prazo',
+              ariaLabel: `Definir prazo da tarefa ${task.title}`,
+            }}
+            ui={{ tone: due?.tone ?? 'neutral', size: 'sm' }}
+            state={{ isSaving: Boolean(boardState?.isMoving) }}
+            actions={{ onChange: (value) => actions.onSetDueDate?.(task, value) }}
+          />
+        </div>
+      {/if}
     {/snippet}
   </ContentCard>
 {/snippet}

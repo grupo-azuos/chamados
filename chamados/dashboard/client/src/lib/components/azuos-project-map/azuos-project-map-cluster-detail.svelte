@@ -18,11 +18,12 @@
       deadlineGroup: ProjectMapDeadlineGroup | null;
     };
     ui?: { isCentral?: boolean };
-    state?: { canEdit?: boolean };
+    state?: { canEdit?: boolean; isUpdatingDeadline?: boolean };
     actions: {
       onClose: () => void;
       onAddDeliverable?: (projectId: number, projectName: string) => void;
       onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
+      onTaskDueDateChange?: (taskId: number, dueDate: string | null) => void;
     };
   };
 </script>
@@ -266,10 +267,13 @@
                     isHighlighted: hoveredKey === item.key,
                     isRelated: relatedSet.has(item.key),
                     canEditDeliverable: detailState?.canEdit,
+                    canEditTaskDeadline: detailState?.canEdit,
+                    isUpdatingDeadline: detailState?.isUpdatingDeadline,
                   }}
                   actions={{
                     onHover: (key) => (hoveredKey = key),
                     onEditDeliverable: actions.onEditDeliverable,
+                    onTaskDueDateChange: actions.onTaskDueDateChange,
                   }}
                 />
               </li>
