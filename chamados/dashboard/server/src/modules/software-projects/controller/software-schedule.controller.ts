@@ -27,7 +27,9 @@ import { type RequestUser } from '../../../lib/auth/request-user.type';
 import {
   CreateSoftwareScheduleEventDto,
   SoftwareScheduleEventDto,
+  SoftwareScheduleOptionDto,
   SoftwareScheduleQueryDto,
+  SoftwareScheduleSearchQueryDto,
   UpdateSoftwareScheduleEventDto,
 } from '../dto/software-project.dto';
 import { SoftwareScheduleService } from '../service/software-schedule.service';
@@ -48,6 +50,16 @@ export class SoftwareScheduleController {
     @Query() query: SoftwareScheduleQueryDto,
   ): Promise<SoftwareScheduleEventDto[]> {
     return this.service.list(user, query);
+  }
+
+  @Get('options')
+  @ApiOperation({ summary: 'Busca itens ativos do cronograma para vincular em tarefas de Sistema' })
+  @ApiOkResponse({ type: SoftwareScheduleOptionDto, isArray: true })
+  async searchOptions(
+    @CurrentUser() user: RequestUser,
+    @Query() query: SoftwareScheduleSearchQueryDto,
+  ): Promise<SoftwareScheduleOptionDto[]> {
+    return this.service.searchOptions(user, query.search);
   }
 
   @Get(':id')

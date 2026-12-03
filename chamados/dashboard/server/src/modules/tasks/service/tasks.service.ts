@@ -497,7 +497,7 @@ export class TasksService {
     const foreign = links.find((link) => !isTaskLinkKindOf(area, link.kind));
     if (foreign) {
       throw new UnprocessableEntityException(
-        `${TASK_LINK_KIND_LABELS[foreign.kind]} não é deste módulo: em Sistema, a tarefa só se vincula a chamados.`,
+        `${TASK_LINK_KIND_LABELS[foreign.kind]} não pertence ao módulo desta tarefa.`,
       );
     }
     for (const kind of new Set(links.map((link) => link.kind))) {

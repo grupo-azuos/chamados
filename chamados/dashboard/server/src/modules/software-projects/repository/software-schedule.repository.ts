@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { type SoftwareScheduleQuery } from '@template/shared/schemas/software-schedule.schema';
-import { and, asc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, isNull, lte, or } from 'drizzle-orm';
 
 import { archivedCondition, archiveValues } from '../../../lib/db/archive.util';
 import { runMaybe, runOne, runQuery } from '../../../lib/db/db-error.util';
@@ -56,6 +56,37 @@ export class SoftwareScheduleRepository {
         )
         .orderBy(asc(softwareScheduleEvents.date), asc(softwareScheduleEvents.startTime)),
       'listar compromissos do cronograma',
+    );
+  }
+
+  /** Busca itens ativos do cronograma (qualquer data) para vincular a tarefas de Sistema. */
+  async searchActive(search?: string, limit = 30) {
+    const term = search?.trim();
+    const searchFilter = term
+      ? or(
+          ilike(softwareScheduleEvents.title, `%${term}%`),
+          ilike(softwareScheduleEvents.note, `%${term}%`),
+          ilike(softwareProjects.name, `%${term}%`),
+        )
+      : undefined;
+
+    return runQuery(
+      this.db
+        .select({
+          id: softwareScheduleEvents.id,
+          projectId: softwareScheduleEvents.projectId,
+          projectName: softwareProjects.name,
+          kind: softwareScheduleEvents.kind,
+          title: softwareScheduleEvents.title,
+          date: softwareScheduleEvents.date,
+          startTime: softwareScheduleEvents.startTime,
+        })
+        .from(softwareScheduleEvents)
+        .leftJoin(softwareProjects, eq(softwareProjects.id, softwareScheduleEvents.projectId))
+        .where(and(isNull(softwareScheduleEvents.archivedAt), searchFilter))
+        .orderBy(desc(softwareScheduleEvents.date), asc(softwareScheduleEvents.startTime))
+        .limit(limit),
+      'buscar itens do cronograma para vínculo',
     );
   }
 

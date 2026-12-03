@@ -13,8 +13,10 @@ import { parseGitHubRepo, softwareProjectStatusLabel } from '@template/shared/do
 import {
   type CreateSoftwareProjectDeliverableInput,
   type CreateSoftwareProjectInput,
+  type SoftwareDeliverableSearchQuery,
   type SoftwareProject,
   type SoftwareProjectDeliverable,
+  type SoftwareProjectDeliverableOption,
   type SoftwareProjectListQuery,
   type SoftwareProjectStatusOption,
   type UpdateSoftwareProjectDeliverableInput,
@@ -267,6 +269,16 @@ export class SoftwareProjectsService {
     if (!attendant) throw new UnprocessableEntityException(DELIVERABLE_OWNER_NOT_FOUND);
 
     return { id: attendant.id, name: attendant.name };
+  }
+
+  async searchDeliverables(
+    user: RequestUser,
+    query: SoftwareDeliverableSearchQuery,
+  ): Promise<SoftwareProjectDeliverableOption[]> {
+    assertCanRead(user.role, 'as entregas dos sistemas');
+    if (!this.deliverables) return [];
+
+    return this.deliverables.searchActive(query);
   }
 
   async listDeliverables(

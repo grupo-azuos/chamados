@@ -2,6 +2,8 @@ import {
   createSoftwareProjectDeliverableSchema,
   createSoftwareProjectSchema,
   createSoftwareProjectStatusSchema,
+  softwareDeliverableSearchQuerySchema,
+  softwareProjectDeliverableOptionSchema,
   softwareProjectDeliverableSchema,
   softwareProjectListQuerySchema,
   softwareProjectSchema,
@@ -16,7 +18,9 @@ import {
 import {
   createSoftwareScheduleEventSchema,
   softwareScheduleEventSchema,
+  softwareScheduleOptionSchema,
   softwareScheduleQuerySchema,
+  softwareScheduleSearchQuerySchema,
   updateSoftwareScheduleEventSchema,
 } from '@template/shared/schemas/software-schedule.schema';
 import { softwareDashboardSchema } from '@template/shared/schemas/software-dashboard.schema';
@@ -36,6 +40,12 @@ export class CreateSoftwareProjectStatusDto extends createZodDto(createSoftwareP
 export class SoftwareProjectStatusOptionDto extends createZodDto(softwareProjectStatusOptionSchema) {}
 export class SoftwareProjectListQueryDto extends createZodDto(softwareProjectListQuerySchema) {}
 export class SoftwareProjectDeliverableDto extends createZodDto(softwareProjectDeliverableSchema) {}
+export class SoftwareProjectDeliverableOptionDto extends createZodDto(
+  softwareProjectDeliverableOptionSchema,
+) {}
+export class SoftwareDeliverableSearchQueryDto extends createZodDto(
+  softwareDeliverableSearchQuerySchema,
+) {}
 export class CreateSoftwareProjectDeliverableDto extends createZodDto(
   createSoftwareProjectDeliverableSchema,
 ) {}
@@ -72,6 +82,10 @@ export class UpdateSoftwareScheduleEventDto extends createZodDto(
   updateSoftwareScheduleEventSchema,
 ) {}
 export class SoftwareScheduleQueryDto extends createZodDto(softwareScheduleQuerySchema) {}
+export class SoftwareScheduleOptionDto extends createZodDto(softwareScheduleOptionSchema) {}
+export class SoftwareScheduleSearchQueryDto extends createZodDto(
+  softwareScheduleSearchQuerySchema,
+) {}
 
 export class SoftwareDashboardDto extends createZodDto(softwareDashboardSchema) {}
 export class ProjectMapQueryDto extends createZodDto(projectMapQuerySchema) {}

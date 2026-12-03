@@ -163,4 +163,73 @@ describe('project map mapper', () => {
       tags: [],
     });
   });
+
+  // feliz
+  it('includes manual Sistema tasks linked directly to project, deliverable or schedule event', () => {
+    const [entry] = toProjectMap({
+      projects: [project],
+      deliverables: [
+        {
+          id: 10,
+          projectId: 1,
+          title: 'Sprint de vínculos',
+          description: null,
+          status: 'in_progress',
+          dueDate: '2026-12-10',
+          ownerId: null,
+          ownerName: null,
+          position: 0,
+          createdAt: new Date('2026-12-01T10:00:00Z'),
+          createdBy: 'ana@empresa.com',
+          updatedAt: null,
+          updatedBy: null,
+          archivedAt: null,
+          archivedBy: null,
+        },
+      ],
+      events: [],
+      tickets: [],
+      tasks: [
+        {
+          id: 55,
+          title: 'Preparar deploy da sprint',
+          status: 'open',
+          ticketId: null,
+          linkedProjectIds: [1],
+          deliverableIds: [10, 999],
+          scheduleEventIds: [7],
+        },
+      ],
+      schedule: [
+        {
+          id: 7,
+          projectId: 1,
+          kind: 'appointment',
+          title: 'Janela de deploy',
+          category: 'deploy',
+          color: 'blue',
+          date: '2026-12-10',
+          startTime: '17:00',
+          endTime: '18:00',
+          note: null,
+          createdAt: new Date('2026-12-01T08:00:00Z'),
+          createdBy: 'ana@empresa.com',
+          createdById: 'u-ana',
+          createdByName: 'Ana Exemplo',
+          updatedAt: null,
+          updatedBy: null,
+          archivedAt: null,
+          archivedBy: null,
+        },
+      ],
+    });
+
+    expect(entry?.tasks).toEqual([
+      expect.objectContaining({
+        id: 55,
+        deliverableIds: [10],
+        scheduleEventIds: [7],
+      }),
+    ]);
+  });
 });
