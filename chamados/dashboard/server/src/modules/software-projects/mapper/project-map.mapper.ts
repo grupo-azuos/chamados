@@ -40,6 +40,9 @@ export type ProjectMapTaskRow = {
   ownerId?: string | null;
   stageLabel?: string | null;
   progress?: { done: number; total: number };
+  linkedProjectIds?: number[];
+  deliverableIds?: number[];
+  scheduleEventIds?: number[];
 };
 
 export type ProjectMapFacts = {
@@ -104,11 +107,28 @@ function toTicket(ticket: ProjectMapTicketRow): ProjectMapTicket {
   };
 }
 
+function matchedIds(ids: readonly number[] | undefined, allowed: ReadonlySet<number>): number[] {
+  return (ids ?? []).filter((id) => allowed.has(id));
+}
+
+function resolveOwnerName(
+  ownerId: string | null | undefined,
+  ownerNames: ReadonlyMap<string, string> | undefined,
+): string | null {
+  if (!ownerId) return null;
+
+  return ownerNames?.get(ownerId) ?? null;
+}
+
 function toTask(
   task: ProjectMapTaskRow,
-  ownerNames?: ReadonlyMap<string, string>,
+  ownerNames: ReadonlyMap<string, string> | undefined,
+  deliverableIds: ReadonlySet<number>,
+  scheduleIds: ReadonlySet<number>,
 ): ProjectMapTask {
-  return {
+  const matchedDeliverables = matchedIds(task.deliverableIds, deliverableIds);
+  const matchedSchedule = matchedIds(task.scheduleEventIds, scheduleIds);
+  const base: ProjectMapTask = {
     id: task.id,
     title: task.title,
     status: task.status,
@@ -116,10 +136,28 @@ function toTask(
     startDate: task.startDate ?? null,
     dueDate: task.dueDate ?? null,
     ownerId: task.ownerId ?? null,
-    ownerName: task.ownerId ? (ownerNames?.get(task.ownerId) ?? null) : null,
+    ownerName: resolveOwnerName(task.ownerId, ownerNames),
     stageLabel: task.stageLabel ?? null,
     progress: task.progress,
   };
+  if (matchedDeliverables.length > 0) base.deliverableIds = matchedDeliverables;
+  if (matchedSchedule.length > 0) base.scheduleEventIds = matchedSchedule;
+
+  return base;
+}
+
+function taskBelongsToProject(
+  task: ProjectMapTaskRow,
+  projectId: number,
+  ticketIds: ReadonlySet<number>,
+  deliverableIds: ReadonlySet<number>,
+  scheduleIds: ReadonlySet<number>,
+): boolean {
+  if (task.ticketId !== null && ticketIds.has(task.ticketId)) return true;
+  if (task.linkedProjectIds?.includes(projectId)) return true;
+  if (task.deliverableIds?.some((id) => deliverableIds.has(id))) return true;
+
+  return Boolean(task.scheduleEventIds?.some((id) => scheduleIds.has(id)));
 }
 
 function toDeliverable(row: SoftwareProjectDeliverableRow): ProjectMapDeliverable {
@@ -158,6 +196,13 @@ export function toProjectMap(facts: ProjectMapFacts): ProjectMap['entries'] {
     const projectTickets = facts.tickets.filter((ticket) => ticket.projectId === project.id);
     const ticketIds = new Set(projectTickets.map((ticket) => ticket.id));
 
+    const projectDeliverables = (facts.deliverables ?? []).filter(
+      (item) => item.projectId === project.id,
+    );
+    const projectSchedule = (facts.schedule ?? []).filter((item) => item.projectId === project.id);
+    const deliverableIds = new Set(projectDeliverables.map((item) => item.id));
+    const scheduleIds = new Set(projectSchedule.map((item) => item.id));
+
     return {
       project: {
         id: project.id,
@@ -170,18 +215,16 @@ export function toProjectMap(facts: ProjectMapFacts): ProjectMap['entries'] {
         targetDate: project.targetDate ?? null,
         currentFocus: project.currentFocus ?? null,
       },
-      deliverables: (facts.deliverables ?? [])
-        .filter((item) => item.projectId === project.id)
-        .map(toDeliverable),
+      deliverables: projectDeliverables.map(toDeliverable),
       events: shown,
       hiddenEvents: hidden,
       tickets: projectTickets.map(toTicket),
       tasks: facts.tasks
-        .filter((task) => task.ticketId !== null && ticketIds.has(task.ticketId))
-        .map((task) => toTask(task, facts.ownerNames)),
-      schedule: (facts.schedule ?? [])
-        .filter((item) => item.projectId === project.id)
-        .map(toSchedule),
+        .filter((task) =>
+          taskBelongsToProject(task, project.id, ticketIds, deliverableIds, scheduleIds),
+        )
+        .map((task) => toTask(task, facts.ownerNames, deliverableIds, scheduleIds)),
+      schedule: projectSchedule.map(toSchedule),
       commits: [],
       branches: [],
       tags: [],

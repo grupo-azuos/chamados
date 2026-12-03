@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gte, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 
 import { archiveValues } from '../../../lib/db/archive.util';
 import { runMaybe, runOne, runQuery } from '../../../lib/db/db-error.util';
@@ -10,6 +10,7 @@ import {
   type SoftwareProjectDeliverableInsert,
   type SoftwareProjectDeliverableRow,
 } from '../../../lib/db/schema/software-project-deliverables.schema';
+import { softwareProjects } from '../../../lib/db/schema/software-projects.schema';
 import { type ProjectMapFilter } from './software-projects.repository';
 
 function mapFilters(filter: ProjectMapFilter): SQL[] {
@@ -68,6 +69,51 @@ export class SoftwareProjectDeliverablesRepository {
         ),
       'listar as entregas dos sistemas no mapa',
     );
+  }
+
+  /** Busca entregas em uso de sistemas ativos para vincular a tarefas de Sistema. */
+  async searchActive(query: { search?: string; projectId?: number }, limit = 30) {
+    const term = query.search?.trim();
+    const searchFilter = term
+      ? or(
+          ilike(softwareProjectDeliverables.title, `%${term}%`),
+          ilike(softwareProjects.name, `%${term}%`),
+        )
+      : undefined;
+
+    const rows = await runQuery(
+      this.db
+        .select({
+          id: softwareProjectDeliverables.id,
+          projectId: softwareProjectDeliverables.projectId,
+          projectName: softwareProjects.name,
+          title: softwareProjectDeliverables.title,
+          status: softwareProjectDeliverables.status,
+          dueDate: softwareProjectDeliverables.dueDate,
+        })
+        .from(softwareProjectDeliverables)
+        .innerJoin(softwareProjects, eq(softwareProjects.id, softwareProjectDeliverables.projectId))
+        .where(
+          and(
+            isNull(softwareProjectDeliverables.archivedAt),
+            isNull(softwareProjects.archivedAt),
+            query.projectId ? eq(softwareProjectDeliverables.projectId, query.projectId) : undefined,
+            searchFilter,
+          ),
+        )
+        .orderBy(
+          asc(softwareProjects.name),
+          sql`${softwareProjectDeliverables.dueDate} asc nulls last`,
+          asc(softwareProjectDeliverables.position),
+        )
+        .limit(limit + 1),
+      'buscar entregas de projetos para vínculo',
+    );
+
+    return {
+      items: rows.slice(0, limit),
+      hasMore: rows.length > limit,
+    };
   }
 
   async findById(

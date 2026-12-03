@@ -10,6 +10,7 @@ import {
 import { readError } from '$lib/api/http-client';
 import { softwareScheduleApi } from '$lib/api/software-schedule.api';
 import { toFieldState } from '$lib/hooks/use-form-projection/use-form-projection.svelte';
+import { SOFTWARE_PROJECTS_QUERY_KEY } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
 import { SOFTWARE_SCHEDULE_QUERY_KEY } from '$lib/hooks/use-software-schedule/use-software-schedule.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { type FormFieldState } from '$lib/types/form-field.type';
@@ -115,12 +116,15 @@ export function useSoftwareScheduleFormModel({
   event,
   defaultDate,
   defaultStartTime,
+  afterSave,
   onSaved,
 }: {
   event: SoftwareScheduleEvent | null;
   defaultDate?: string;
   /** O horário em que a pessoa clicou na grade, quando foi por lá que ela abriu. */
   defaultStartTime?: string;
+  /** Trabalho extra logo após criar/salvar o item (ex.: vincular tarefas escolhidas na criação). */
+  afterSave?: (saved: SoftwareScheduleEvent) => Promise<void>;
   onSaved: () => void;
 }): SoftwareScheduleFormModel {
   const queryClient = useQueryClient();
@@ -128,9 +132,14 @@ export function useSoftwareScheduleFormModel({
 
   const mutation = mirrorStore(
     createMutation({
-      mutationFn: (values: SoftwareScheduleForm) => saveScheduleEvent(event, values),
+      mutationFn: async (values: SoftwareScheduleForm) => {
+        const saved = await saveScheduleEvent(event, values);
+        if (afterSave) await afterSave(saved);
+        return saved;
+      },
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: SOFTWARE_SCHEDULE_QUERY_KEY });
+        void queryClient.invalidateQueries({ queryKey: SOFTWARE_PROJECTS_QUERY_KEY });
         onSaved();
       },
     }),

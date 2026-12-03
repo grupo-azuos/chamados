@@ -99,6 +99,7 @@
     kind: detail.data.linkPicker.kind,
     term: detail.data.linkPicker.term,
     options: detail.data.linkPicker.options,
+    hasMoreOptions: detail.data.linkPicker.hasMoreOptions,
     selectedIds: detail.data.linkPicker.selected
       .filter((item) => item.kind === detail.data.linkPicker.kind)
       .map((item) => item.targetId),

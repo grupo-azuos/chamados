@@ -1,3 +1,4 @@
+import { type TaskLinkKind } from '@template/shared/domain/task-flow.util';
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,10 +7,12 @@ import TaskLinkDialog from './azuos-task-link-dialog.svelte';
 
 function setup(
   over: {
+    kind?: TaskLinkKind;
     selectedIds?: number[];
     options?: { id: number; label: string }[];
+    hasMoreOptions?: boolean;
     isSearching?: boolean;
-    kinds?: readonly ('ticket' | 'computer' | 'part' | 'inventory_item')[];
+    kinds?: readonly TaskLinkKind[];
   } = {},
 ) {
   const actions = {
@@ -22,12 +25,13 @@ function setup(
   render(TaskLinkDialog, {
     props: {
       data: {
-        kind: 'computer',
+        kind: over.kind ?? 'computer',
         term: '',
         options: over.options ?? [
           { id: 2, label: 'Computador 02' },
           { id: 3, label: 'Computador 03' },
         ],
+        hasMoreOptions: over.hasMoreOptions,
         selectedIds: over.selectedIds ?? [],
         kinds: over.kinds,
       },
@@ -61,12 +65,26 @@ describe('AzuosTaskLinkDialog', () => {
     expect(screen.getByText('Nenhuma máquina encontrada')).toBeInTheDocument();
   });
 
-  // triste
-  it('in Sistema, offers only tickets: there is no computer, part or inventory there', () => {
-    setup({ kinds: ['ticket'] });
+  // feliz
+  it('in the system module, offers ticket, schedule event, project and deliverable with truncation notice', async () => {
+    const actions = setup({
+      kind: 'ticket',
+      kinds: ['ticket', 'schedule_event', 'project', 'project_deliverable'],
+      options: [{ id: 7, label: '10/12/2026 · Janela de deploy' }],
+      hasMoreOptions: true,
+    });
 
     expect(screen.getByRole('button', { name: 'Chamado' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cronograma' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Projeto' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Entrega do projeto' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Computador' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Peça' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Mostrando os primeiros resultados. Refine a busca para encontrar outros itens.',
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cronograma' }));
+    expect(actions.onKindChange).toHaveBeenCalledWith('schedule_event');
   });
 });

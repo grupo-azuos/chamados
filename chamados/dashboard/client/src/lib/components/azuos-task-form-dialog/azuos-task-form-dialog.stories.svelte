@@ -69,3 +69,59 @@
   name="Salvando"
   args={{ data: { mode: 'create', fields, people, peopleIds: [], steps: [], links: [] }, state: { isOpen: true, isSubmitting: true }, actions }}
 />
+<Story
+  name="SystemModuleLinks"
+  args={{
+    data: {
+      mode: 'edit',
+      fields,
+      people,
+      peopleIds: [],
+      steps: [],
+      kinds: ['ticket', 'schedule_event', 'project', 'project_deliverable'],
+      links: [
+        { kind: 'schedule_event', targetId: 1, label: '10/12/2026 · Janela de deploy (Paralegal)' },
+        { kind: 'project', targetId: 2, label: 'paralegal' },
+        { kind: 'project_deliverable', targetId: 3, label: 'paralegal · Painel de prazos · 12/12/2026' },
+      ],
+    },
+    state: { isOpen: true },
+    actions: {
+      ...actions,
+      searchLinkOptions: async () => ({
+        options: [{ id: 14, label: '10/12/2026 · Janela de deploy (Paralegal)' }],
+        hasMore: true,
+      }),
+    },
+  }}
+/>
+<Story
+  name="LongTitleSingleLink"
+  args={{
+    data: {
+      mode: 'create',
+      fields: {
+        ...fields,
+        title: {
+          value:
+            'Revisão completa de entregas, cronograma e permissões antes do fechamento mensal do portal',
+          error: null,
+        },
+      },
+      people,
+      peopleIds: [],
+      steps: [],
+      kinds: ['ticket', 'schedule_event', 'project', 'project_deliverable'],
+      links: [
+        {
+          kind: 'project_deliverable',
+          targetId: 9,
+          label:
+            'controle-folha-pagamento · Exportação mensal detalhada com validação de competências · 18/12/2026',
+        },
+      ],
+    },
+    state: { isOpen: true },
+    actions,
+  }}
+/>

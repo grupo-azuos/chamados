@@ -46,7 +46,12 @@
       onRemoveStep: (index: number) => void;
       onAddLink: (link: TaskDialogLink) => void;
       onRemoveLink: (index: number) => void;
-      searchLinkOptions: (kind: TaskLinkKind, term: string) => Promise<{ id: number; label: string }[]>;
+      searchLinkOptions: (
+        kind: TaskLinkKind,
+        term: string,
+      ) => Promise<
+        { id: number; label: string }[] | { options: { id: number; label: string }[]; hasMore: boolean }
+      >;
       onSubmit: () => void;
       onClose: () => void;
     };
@@ -83,10 +88,17 @@
   let { data, state: dialogState, actions }: AzuosTaskFormDialogProps = $props();
 
   const isEdit = $derived(data.mode === 'edit');
+  const availableKinds = $derived(data.kinds ?? TASK_LINK_KINDS);
+  const dialogDescription = $derived(
+    availableKinds.includes('schedule_event')
+      ? 'Vincule a chamados, itens do cronograma, projetos e entregas.'
+      : 'Vincule a quantos chamados, computadores, peças e itens precisar.',
+  );
   let newStep = $state('');
   let linkKind = $state<TaskLinkKind>('ticket');
   let linkTerm = $state('');
   let linkOptions = $state<TaskLinkOption[]>([]);
+  let hasMoreLinkOptions = $state(false);
   let isSearching = $state(false);
   let searchVersion = 0;
   let isComputerPickerOpen = $state(false);
@@ -116,10 +128,20 @@
     const version = ++searchVersion;
     isSearching = true;
     try {
-      const options = await actions.searchLinkOptions(linkKind, linkTerm);
-      if (version === searchVersion) linkOptions = options;
+      const response = await actions.searchLinkOptions(linkKind, linkTerm);
+      if (version !== searchVersion) return;
+      if (Array.isArray(response)) {
+        linkOptions = response;
+        hasMoreLinkOptions = false;
+        return;
+      }
+      linkOptions = response.options;
+      hasMoreLinkOptions = response.hasMore;
     } catch {
-      if (version === searchVersion) linkOptions = [];
+      if (version === searchVersion) {
+        linkOptions = [];
+        hasMoreLinkOptions = false;
+      }
     } finally {
       if (version === searchVersion) isSearching = false;
     }
@@ -147,7 +169,7 @@
           {isEdit ? 'Editar tarefa' : 'Nova tarefa'}
         </DialogTitle>
         <DialogDescription class="text-muted-foreground text-xs">
-          Vincule a quantos chamados, computadores, peças e itens precisar.
+          {dialogDescription}
         </DialogDescription>
       </DialogHeader>
 
@@ -287,18 +309,24 @@
               </li>
             {/each}
           </ul>
+          {#if hasMoreLinkOptions}
+            <p role="status" class="text-muted-foreground text-xs">
+              Mostrando os primeiros resultados. Refine a busca para encontrar outros itens.
+            </p>
+          {/if}
         {/if}
         <div class="grid items-end gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
           <OptionPicker
             data={{
               value: linkKind,
-              options: (data.kinds ?? TASK_LINK_KINDS).map((kind) => ({ value: kind, label: TASK_LINK_KIND_LABELS[kind] })),
+              options: availableKinds.map((kind) => ({ value: kind, label: TASK_LINK_KIND_LABELS[kind] })),
             }}
             ui={{ ariaLabel: 'Tipo de vínculo', mode: 'combobox', fullWidth: true }}
             actions={{
               onChange: (value: string) => {
                 linkKind = value as TaskLinkKind;
                 linkOptions = [];
+                hasMoreLinkOptions = false;
               },
             }}
           />
@@ -316,7 +344,7 @@
             }}
           >
             <TextField
-              data={{ label: 'Buscar o item para vincular', name: 'linkTerm', value: linkTerm, placeholder: 'Nome, protocolo ou código' }}
+              data={{ label: 'Buscar o item para vincular', name: 'linkTerm', value: linkTerm, placeholder: 'Nome, protocolo, sistema ou data' }}
               actions={{ onChange: (value: string) => (linkTerm = value) }}
             />
           </div>
@@ -343,6 +371,11 @@
               </li>
             {/each}
           </ul>
+          {#if hasMoreLinkOptions}
+            <p role="status" class="text-muted-foreground text-xs">
+              Mostrando os primeiros resultados. Refine a busca para encontrar outros itens.
+            </p>
+          {/if}
         {/if}
       </fieldset>
 

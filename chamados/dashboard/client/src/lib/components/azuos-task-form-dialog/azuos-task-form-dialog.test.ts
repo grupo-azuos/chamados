@@ -1,3 +1,4 @@
+import { type TaskLinkKind } from '@template/shared/domain/task-flow.util';
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,7 +7,7 @@ import TaskFormDialog from './azuos-task-form-dialog.svelte';
 
 const empty = { value: '', error: null };
 
-function setup(over: { titleError?: string } = {}) {
+function setup(over: { titleError?: string; kinds?: readonly TaskLinkKind[] } = {}) {
   const actions = {
     onChange: vi.fn(),
     onPeopleChange: vi.fn(),
@@ -35,6 +36,7 @@ function setup(over: { titleError?: string } = {}) {
         peopleIds: [],
         steps: [],
         links: [],
+        kinds: over.kinds,
       },
       state: { isOpen: true },
       actions,
@@ -96,5 +98,36 @@ describe('AzuosTaskFormDialog', () => {
       'dueDate',
       expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     );
+  });
+
+  // feliz
+  it('lets system module tasks link schedule events, projects and deliverables and signals truncated results', async () => {
+    const actions = setup({
+      kinds: ['ticket', 'schedule_event', 'project', 'project_deliverable'],
+    });
+    actions.searchLinkOptions.mockResolvedValue({
+      options: [{ id: 14, label: '10/12/2026 · Janela de deploy (Paralegal)' }],
+      hasMore: true,
+    });
+
+    expect(
+      screen.getByText('Vincule a chamados, itens do cronograma, projetos e entregas.'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Tipo de vínculo' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cronograma' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: '10/12/2026 · Janela de deploy (Paralegal)' }),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Mostrando os primeiros resultados. Refine a busca para encontrar outros itens.',
+    );
+
+    expect(actions.onAddLink).toHaveBeenCalledWith({
+      kind: 'schedule_event',
+      targetId: 14,
+      label: '10/12/2026 · Janela de deploy (Paralegal)',
+    });
   });
 });

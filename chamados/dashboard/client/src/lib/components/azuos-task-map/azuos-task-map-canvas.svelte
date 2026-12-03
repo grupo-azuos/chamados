@@ -51,6 +51,9 @@
     computer: 'blue',
     part: 'copper',
     inventory_item: 'green',
+    schedule_event: 'yellow',
+    project: 'plum',
+    project_deliverable: 'steel',
   };
 
   let nodes = $state.raw<Node[]>([]);

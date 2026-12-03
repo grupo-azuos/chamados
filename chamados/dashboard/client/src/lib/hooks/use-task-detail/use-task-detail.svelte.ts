@@ -7,7 +7,7 @@ import { readError } from '$lib/api/http-client';
 import { type TaskLinkKind } from '@template/shared/domain/task-flow.util';
 
 import { tasksApi } from '$lib/api/tasks.api';
-import { searchLinkOptions } from '$lib/hooks/use-task-form/use-task-form.svelte';
+import { searchLinkOptionsPage } from '$lib/hooks/use-task-form/use-task-form.svelte';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
@@ -42,6 +42,7 @@ export type TaskDetailModel = {
       kind: TaskLinkKind;
       term: string;
       options: { id: number; label: string }[];
+      hasMoreOptions: boolean;
       selected: { kind: TaskLinkKind; targetId: number }[];
       isSearching: boolean;
     };
@@ -243,6 +244,7 @@ export function useTaskDetailModel(id: number): TaskDetailModel {
     kind: 'ticket',
     term: '',
     options: [],
+    hasMoreOptions: false,
     selected: [],
     isSearching: false,
   });
@@ -264,10 +266,19 @@ export function useTaskDetailModel(id: number): TaskDetailModel {
     const ticket = ++searchTicket;
     linkPicker = { ...linkPicker, kind, term, isSearching: true };
     try {
-      const options = await searchLinkOptions(kind, term, task.current.data?.area ?? 'infra');
-      if (ticket === searchTicket) linkPicker = { ...linkPicker, options, isSearching: false };
+      const result = await searchLinkOptionsPage(kind, term, task.current.data?.area ?? 'infra');
+      if (ticket === searchTicket) {
+        linkPicker = {
+          ...linkPicker,
+          options: result.options,
+          hasMoreOptions: result.hasMore,
+          isSearching: false,
+        };
+      }
     } catch (error) {
-      if (ticket === searchTicket) linkPicker = { ...linkPicker, options: [], isSearching: false };
+      if (ticket === searchTicket) {
+        linkPicker = { ...linkPicker, options: [], hasMoreOptions: false, isSearching: false };
+      }
       actionError = readError(error);
     }
   }
