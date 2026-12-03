@@ -83,6 +83,12 @@
   let { data, state: dialogState, actions }: AzuosTaskFormDialogProps = $props();
 
   const isEdit = $derived(data.mode === 'edit');
+  const availableKinds = $derived(data.kinds ?? TASK_LINK_KINDS);
+  const dialogDescription = $derived(
+    availableKinds.includes('schedule_event')
+      ? 'Vincule a chamados, itens do cronograma, projetos e entregas.'
+      : 'Vincule a quantos chamados, computadores, peças e itens precisar.',
+  );
   let newStep = $state('');
   let linkKind = $state<TaskLinkKind>('ticket');
   let linkTerm = $state('');
@@ -147,7 +153,7 @@
           {isEdit ? 'Editar tarefa' : 'Nova tarefa'}
         </DialogTitle>
         <DialogDescription class="text-muted-foreground text-xs">
-          Vincule a quantos chamados, computadores, peças e itens precisar.
+          {dialogDescription}
         </DialogDescription>
       </DialogHeader>
 
@@ -292,7 +298,7 @@
           <OptionPicker
             data={{
               value: linkKind,
-              options: (data.kinds ?? TASK_LINK_KINDS).map((kind) => ({ value: kind, label: TASK_LINK_KIND_LABELS[kind] })),
+              options: availableKinds.map((kind) => ({ value: kind, label: TASK_LINK_KIND_LABELS[kind] })),
             }}
             ui={{ ariaLabel: 'Tipo de vínculo', mode: 'combobox', fullWidth: true }}
             actions={{
@@ -316,7 +322,7 @@
             }}
           >
             <TextField
-              data={{ label: 'Buscar o item para vincular', name: 'linkTerm', value: linkTerm, placeholder: 'Nome, protocolo ou código' }}
+              data={{ label: 'Buscar o item para vincular', name: 'linkTerm', value: linkTerm, placeholder: 'Nome, protocolo, sistema ou data' }}
               actions={{ onChange: (value: string) => (linkTerm = value) }}
             />
           </div>

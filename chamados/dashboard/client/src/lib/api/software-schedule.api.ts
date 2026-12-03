@@ -1,7 +1,9 @@
 import {
   type CreateSoftwareScheduleEventInput,
   type SoftwareScheduleEvent,
+  type SoftwareScheduleOption,
   type SoftwareScheduleQuery,
+  type SoftwareScheduleSearchQuery,
   type UpdateSoftwareScheduleEventInput,
 } from '@template/shared/schemas/software-schedule.schema';
 
@@ -14,6 +16,13 @@ export const softwareScheduleApi = {
         startDate: query.startDate,
         endDate: query.endDate,
         archived: query.archived,
+      },
+    }),
+
+  options: (query: Partial<SoftwareScheduleSearchQuery> = {}) =>
+    apiRequest<SoftwareScheduleOption[]>('/software-schedule/options', {
+      query: {
+        search: query.search,
       },
     }),
 

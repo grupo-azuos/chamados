@@ -3,7 +3,28 @@
   import { fn } from 'storybook/test';
 
   import ScheduleEventDialog from './azuos-schedule-event-dialog.svelte';
+  import { type ScheduleEventTasksModel } from '$lib/hooks/use-schedule-event-tasks/use-schedule-event-tasks.svelte';
   import { type SoftwareScheduleFormModel } from '$lib/hooks/use-software-schedule-form/use-software-schedule-form.svelte';
+
+  const mockTasksModel: ScheduleEventTasksModel = {
+    data: {
+      linked: [
+        { id: 51, title: 'Validar homologação do portal', status: 'open', linkId: 12 },
+      ],
+      term: 'deploy',
+      results: [
+        { id: 52, title: 'Preparar notas da versão 2.3', status: 'open', linkId: null },
+      ],
+    },
+    state: { isLoading: false, isSearching: false, isMutating: false, error: null },
+    actions: {
+      onTermChange: fn(),
+      onSearch: fn(),
+      onLink: fn(),
+      onUnlink: fn(),
+      onFlushPending: fn(),
+    },
+  };
 
   const mockModel: SoftwareScheduleFormModel = {
     data: {
@@ -110,4 +131,9 @@
 <Story
   name="Error"
   args={{ open: true, model: invalidModel, projects: [], onClose: fn() }}
+/>
+
+<Story
+  name="With linked system tasks"
+  args={{ open: true, model: longDescriptionModel, projects: [], tasks: mockTasksModel, onClose: fn(), onDelete: fn() }}
 />

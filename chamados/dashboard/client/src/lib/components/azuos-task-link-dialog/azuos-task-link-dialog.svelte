@@ -9,7 +9,11 @@
   - `actions`: `onKindChange`, `onSearch`, `onToggle`, `onConfirm`, `onClose`.
 -->
 <script lang="ts" module>
-  import { TASK_LINK_KIND_LABELS, type TaskLinkKind } from '@template/shared/domain/task-flow.util';
+  import {
+    TASK_LINK_KIND_LABELS,
+    TASK_LINK_KINDS,
+    type TaskLinkKind,
+  } from '@template/shared/domain/task-flow.util';
 
   export type AzuosTaskLinkDialogProps = {
     data: {
@@ -17,7 +21,7 @@
       term: string;
       options: { id: number; label: string; hostname?: string; department?: string | null; responsibleName?: string | null; isOnline?: boolean }[];
       selectedIds: number[];
-      /** Os tipos do módulo (em Sistema, só chamado). @default todos */
+      /** Os tipos do módulo (em Sistema: chamado, cronograma, projeto e entrega). @default todos */
       kinds?: readonly TaskLinkKind[];
     };
     state: { isOpen: boolean; isSaving?: boolean; isSearching?: boolean; error?: string | null };
@@ -30,7 +34,7 @@
     };
   };
 
-  export const TASK_LINK_KIND_OPTIONS = (['ticket', 'computer', 'part', 'inventory_item'] as const).map((kind) => ({
+  export const TASK_LINK_KIND_OPTIONS = TASK_LINK_KINDS.map((kind) => ({
     value: kind,
     label: TASK_LINK_KIND_LABELS[kind],
   }));
@@ -108,7 +112,7 @@
         actions={{ onChange: (kind: string) => actions.onKindChange(kind as TaskLinkKind) }}
       />
       <TextField
-        data={{ label: 'Buscar', name: 'taskLinkSearch', value: data.term, placeholder: 'Nome, protocolo ou patrimônio' }}
+        data={{ label: 'Buscar', name: 'taskLinkSearch', value: data.term, placeholder: 'Nome, protocolo, sistema ou data' }}
         state={{ isDisabled: dialogState.isSaving, isAutoFocused: true }}
         actions={{ onChange: actions.onSearch }}
       />

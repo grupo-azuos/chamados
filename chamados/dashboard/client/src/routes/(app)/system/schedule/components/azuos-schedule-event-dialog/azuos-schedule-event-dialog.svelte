@@ -59,11 +59,14 @@
     SCHEDULE_EVENT_CATEGORY_LABELS,
     SCHEDULE_EVENT_KIND_LABELS,
   } from '@template/shared/domain/software-project.util';
+  import { TASK_STATUS_LABELS } from '@template/shared/domain/task-flow.util';
   import { type SoftwareProject } from '@template/shared/schemas/software-project.schema';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import Check from '@lucide/svelte/icons/check';
   import CircleCheckBig from '@lucide/svelte/icons/circle-check-big';
+  import Plus from '@lucide/svelte/icons/plus';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import X from '@lucide/svelte/icons/x';
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import {
@@ -75,16 +78,19 @@
   } from '$lib/components/azuos-dialog/azuos-dialog';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
+  import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import SubmitButton from '$lib/components/azuos-submit-button/azuos-submit-button.svelte';
   import TextAreaField from '$lib/components/azuos-text-area-field/azuos-text-area-field.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
   import DatePicker from '$lib/components/azuos-date-picker/azuos-date-picker.svelte';
+  import { type ScheduleEventTasksModel } from '$lib/hooks/use-schedule-event-tasks/use-schedule-event-tasks.svelte';
   import { type SoftwareScheduleFormModel } from '$lib/hooks/use-software-schedule-form/use-software-schedule-form.svelte';
 
   let {
     open = $bindable(false),
     model,
     projects = [],
+    tasks,
     onDelete,
     deleteError = null,
     isDeleting = false,
@@ -93,6 +99,7 @@
     open: boolean;
     model: SoftwareScheduleFormModel;
     projects?: SoftwareProject[];
+    tasks?: ScheduleEventTasksModel;
     onDelete?: () => void;
     deleteError?: string | null;
     isDeleting?: boolean;
@@ -353,6 +360,98 @@
           onBlur: () => model.actions.onBlur('note'),
         }}
       />
+
+      {#if tasks}
+        <fieldset class="flex flex-col gap-2.5">
+          <legend class="text-muted-foreground mb-1 text-sm font-medium">
+            Tarefas de Sistema vinculadas
+          </legend>
+
+          {#if tasks.state.error}
+            <ErrorState data={{ message: tasks.state.error }} ui={{ variant: 'inline' }} />
+          {/if}
+
+          {#if tasks.state.isLoading}
+            <p class="text-muted-foreground text-xs">Carregando tarefas vinculadas…</p>
+          {:else if tasks.data.linked.length > 0}
+            <ul class="flex flex-col gap-1.5" aria-label="Tarefas vinculadas">
+              {#each tasks.data.linked as task (task.id)}
+                <li class="rounded-control bg-muted flex items-center justify-between gap-2 px-3 py-1.5">
+                  <a
+                    href={`/system/tasks/${task.id}`}
+                    class="text-primary min-w-0 flex-1 truncate text-sm font-medium hover:underline"
+                  >
+                    {task.title}
+                  </a>
+                  <StatusBadge
+                    data={{ label: TASK_STATUS_LABELS[task.status] }}
+                    ui={{ tone: task.status === 'done' ? 'success' : 'info' }}
+                  />
+                  <ActionButton
+                    data={{ label: `Desvincular ${task.title}` }}
+                    ui={{ variant: 'ghost', icon: X, isIconOnly: true, size: 'sm' }}
+                    state={{ isDisabled: tasks.state.isMutating || model.state.isSubmitting }}
+                    actions={{ onClick: () => tasks.actions.onUnlink(task) }}
+                  />
+                </li>
+              {/each}
+            </ul>
+          {/if}
+
+          <div
+            class="flex items-end gap-2"
+            role="presentation"
+            onkeydown={(event) => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              tasks.actions.onSearch();
+            }}
+          >
+            <TextField
+              data={{
+                label: 'Vincular tarefa de Sistema',
+                name: 'scheduleTaskSearch',
+                value: tasks.data.term,
+                placeholder: 'Buscar tarefa por título…',
+              }}
+              ui={{ className: 'min-w-0 flex-1' }}
+              state={{ isDisabled: tasks.state.isMutating || model.state.isSubmitting }}
+              actions={{ onChange: tasks.actions.onTermChange }}
+            />
+            <ActionButton
+              data={{ label: 'Buscar', loadingLabel: 'Buscando…' }}
+              ui={{ variant: 'secondary', size: 'lg' }}
+              state={{ isLoading: tasks.state.isSearching, isDisabled: model.state.isSubmitting }}
+              actions={{ onClick: tasks.actions.onSearch }}
+            />
+          </div>
+
+          {#if tasks.data.results.length > 0}
+            <ul
+              class="rounded-box bg-muted flex max-h-40 flex-col gap-0.5 overflow-y-auto p-1"
+              aria-label="Tarefas encontradas"
+            >
+              {#each tasks.data.results as task (task.id)}
+                <li>
+                  <button
+                    type="button"
+                    disabled={tasks.state.isMutating || model.state.isSubmitting}
+                    class="hover:bg-hover-veil rounded-control text-foreground flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm disabled:opacity-60"
+                    onclick={() => tasks.actions.onLink(task)}
+                  >
+                    <Plus class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
+                    <span class="min-w-0 flex-1 truncate">{task.title}</span>
+                    <StatusBadge
+                      data={{ label: TASK_STATUS_LABELS[task.status] }}
+                      ui={{ tone: task.status === 'done' ? 'success' : 'info' }}
+                    />
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </fieldset>
+      {/if}
 
       <DialogFooter class="mt-1 flex items-center justify-between border-t border-border pt-3">
         <div>

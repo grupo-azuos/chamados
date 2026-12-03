@@ -2,8 +2,10 @@ import { drillParam } from '@template/shared/schemas/board-drill.schema';
 import {
   type CreateSoftwareProjectDeliverableInput,
   type CreateSoftwareProjectInput,
+  type SoftwareDeliverableSearchQuery,
   type SoftwareProject,
   type SoftwareProjectDeliverable,
+  type SoftwareProjectDeliverableOption,
   type SoftwareProjectListQuery,
   type SoftwareProjectStatusOption,
   type UpdateSoftwareProjectDeliverableInput,
@@ -84,6 +86,14 @@ export const softwareProjectsApi = {
 
   listDeliverables: (projectId: number) =>
     apiRequest<SoftwareProjectDeliverable[]>(`/software-projects/${projectId}/deliverables`),
+
+  searchDeliverables: (query: Partial<SoftwareDeliverableSearchQuery> = {}) =>
+    apiRequest<SoftwareProjectDeliverableOption[]>('/software-projects/deliverables', {
+      query: {
+        search: query.search,
+        projectId: query.projectId,
+      },
+    }),
 
   createDeliverable: (projectId: number, input: CreateSoftwareProjectDeliverableInput) =>
     apiRequest<SoftwareProjectDeliverable>(`/software-projects/${projectId}/deliverables`, {
