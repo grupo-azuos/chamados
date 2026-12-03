@@ -108,6 +108,10 @@ export const projectMapTaskSchema = z.object({
       total: z.number().int().min(0),
     })
     .optional(),
+  /** Entregas de projeto às quais esta tarefa está vinculada diretamente. */
+  deliverableIds: z.array(z.number().int()).optional(),
+  /** Itens do cronograma aos quais esta tarefa está vinculada diretamente. */
+  scheduleEventIds: z.array(z.number().int()).optional(),
 });
 
 export type ProjectMapTask = z.infer<typeof projectMapTaskSchema>;
