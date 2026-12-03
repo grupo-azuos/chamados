@@ -183,4 +183,40 @@ describe('AzuosTaskDetailView', () => {
 
     expect(screen.queryByLabelText('Anotação')).toBeNull();
   });
+
+  // feliz
+  it('updates the task deadline directly from the detail header card', async () => {
+    const onSetDueDate = vi.fn();
+    render(TaskDetailView, {
+      props: {
+        data: {
+          task: taskFixture({ origin: 'manual', dueDate: null, startDate: '2026-11-20' }),
+          timeline: [],
+          stepsDraft: null,
+          now: TEST_NOW,
+        },
+        state: STATE,
+        actions: {
+          onFinish: vi.fn(),
+          onReopen: vi.fn(),
+          onToggleStep: vi.fn(),
+          onEditSteps: vi.fn(),
+          onStepsChange: vi.fn(),
+          onSaveSteps: vi.fn(),
+          onCancelSteps: vi.fn(),
+          onEdit: vi.fn(),
+          onRemoveLink: vi.fn(),
+          onRemove: vi.fn(),
+          onRestore: vi.fn(),
+          onLink: vi.fn(),
+          onSetDueDate,
+        },
+      },
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Definir prazo da tarefa' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Em 7 dias' }));
+
+    expect(onSetDueDate).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+  });
 });

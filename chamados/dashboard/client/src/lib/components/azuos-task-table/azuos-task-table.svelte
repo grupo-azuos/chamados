@@ -26,6 +26,7 @@
   import { TASK_ORIGIN_LABELS, TASK_STATUS_TONES } from '@template/shared/domain/task-flow.util';
 
   import ActionMenu from '$lib/components/azuos-action-menu/azuos-action-menu.svelte';
+  import DeadlinePicker from '$lib/components/azuos-deadline-picker/azuos-deadline-picker.svelte';
   import ProgressBar from '$lib/components/azuos-progress-bar/azuos-progress-bar.svelte';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import {
@@ -97,7 +98,19 @@
           </span>
         </TableCell>
         <TableCell>
-          {#if due}
+          {#if actions.onSetDueDate && !task.archive}
+            <DeadlinePicker
+              data={{
+                value: task.dueDate,
+                min: task.startDate,
+                label: due?.label ?? null,
+                emptyLabel: 'Definir prazo',
+                ariaLabel: `Definir prazo da tarefa ${task.title}`,
+              }}
+              ui={{ tone: due?.tone ?? 'neutral', size: 'sm' }}
+              actions={{ onChange: (value) => actions.onSetDueDate?.(task, value) }}
+            />
+          {:else if due}
             <StatusBadge data={{ label: due.label }} ui={{ tone: due.tone, size: 'sm' }} />
           {:else}
             <span class="text-muted-foreground">Sem prazo</span>

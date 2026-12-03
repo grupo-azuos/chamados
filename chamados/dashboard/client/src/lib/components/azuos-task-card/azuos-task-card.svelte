@@ -20,6 +20,7 @@
       onMove: (task: Task, status: 'done' | 'reopened') => void;
       onRemove: (task: Task) => void;
       onRestore?: (task: Task) => void;
+      onSetDueDate?: (task: Task, dueDate: string | null) => void;
     };
   };
 
@@ -57,8 +58,9 @@
   } from '@template/shared/domain/task-flow.util';
 
   import ContentCard from '$lib/components/azuos-content-card/azuos-content-card.svelte';
+  import DeadlinePicker from '$lib/components/azuos-deadline-picker/azuos-deadline-picker.svelte';
   import { formatTicketProtocol } from '@template/shared/domain/ticket-protocol.util';
-  import { taskDueBadge } from '$lib/utils/task-due.util';
+  import { formatDay, taskDueBadge } from '$lib/utils/task-due.util';
   import { situationOf } from '$lib/utils/task-stage.util';
 
   let { data, actions }: AzuosTaskCardProps = $props();
@@ -96,4 +98,20 @@
   }}
   ui={{ icon, iconTone: TASK_STATUS_TONES[task.status], slot: 'task-card' }}
   actions={{ onOpen: () => actions.onOpen(task), onMenuSelect: (id) => runTaskMenu(id, task, actions) }}
-/>
+>
+  {#snippet footerActions()}
+    {#if actions.onSetDueDate && !task.archive}
+      <DeadlinePicker
+        data={{
+          value: task.dueDate,
+          min: task.startDate,
+          label: task.dueDate ? formatDay(task.dueDate) : null,
+          emptyLabel: 'Prazo',
+          ariaLabel: `Definir prazo da tarefa ${task.title}`,
+        }}
+        ui={{ tone: due?.tone ?? 'neutral', size: 'sm' }}
+        actions={{ onChange: (value) => actions.onSetDueDate?.(task, value) }}
+      />
+    {/if}
+  {/snippet}
+</ContentCard>

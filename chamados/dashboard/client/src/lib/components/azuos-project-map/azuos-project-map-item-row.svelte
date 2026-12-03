@@ -22,10 +22,13 @@
       isHighlighted?: boolean;
       isRelated?: boolean;
       canEditDeliverable?: boolean;
+      canEditTaskDeadline?: boolean;
+      isUpdatingDeadline?: boolean;
     };
     actions?: {
       onHover?: (key: string | null) => void;
       onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
+      onTaskDueDateChange?: (taskId: number, dueDate: string | null) => void;
     };
   };
 </script>
@@ -41,6 +44,7 @@
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import Pencil from '@lucide/svelte/icons/pencil';
 
+  import DeadlinePicker from '$lib/components/azuos-deadline-picker/azuos-deadline-picker.svelte';
   import PersonAvatar from '$lib/components/azuos-person-avatar/azuos-person-avatar.svelte';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
   import { cardToneClasses } from '$lib/utils/card-tone.util';
@@ -52,6 +56,14 @@
   const variant = $derived(ui?.variant ?? 'row');
   const isEditableDeliverable = $derived(
     Boolean(item.deliverable && rowState?.canEditDeliverable && actions?.onEditDeliverable),
+  );
+  const isEditableTaskDeadline = $derived(
+    Boolean(
+      item.kind === 'task' &&
+        item.taskId !== null &&
+        rowState?.canEditTaskDeadline &&
+        actions?.onTaskDueDateChange,
+    ),
   );
 
   const KIND_ICONS = {
@@ -82,7 +94,7 @@
   );
 </script>
 
-{#snippet inner()}
+{#snippet mainInfo(showStaticDeadline: boolean)}
   <div class={cn('min-w-0', variant === 'row' ? 'flex-1' : 'flex flex-col gap-1.5')}>
     <div class="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
       <Icon class="size-3.5 shrink-0" aria-hidden="true" />
@@ -99,7 +111,7 @@
           {item.projectName}
         </span>
       {/if}
-      {#if item.deadlineLabel}
+      {#if showStaticDeadline && item.deadlineLabel}
         <StatusBadge
           data={{ label: item.deadlineLabel }}
           ui={{ tone: item.deadlineTone, size: 'sm' }}
@@ -115,13 +127,32 @@
       <p class="text-muted-foreground truncate text-xs">{item.subtitle}</p>
     {/if}
   </div>
+{/snippet}
 
+{#snippet rightMeta()}
   <div
     class={cn(
       'flex shrink-0 items-center gap-2',
       variant === 'card' ? 'justify-between pt-0.5' : 'ml-auto',
     )}
   >
+    {#if isEditableTaskDeadline && item.taskId !== null}
+      <DeadlinePicker
+        data={{
+          value: item.dueDate,
+          min: item.startDate,
+          label: item.deadlineLabel,
+          emptyLabel: 'Prazo',
+          ariaLabel: `Definir prazo da tarefa ${item.title}`,
+        }}
+        ui={{ tone: item.deadlineTone, size: 'sm' }}
+        state={{ isSaving: rowState?.isUpdatingDeadline }}
+        actions={{
+          onChange: (value) => actions?.onTaskDueDateChange?.(item.taskId!, value),
+        }}
+      />
+    {/if}
+
     {#if item.person}
       <span class="flex min-w-0 items-center gap-1.5" title={item.person.name}>
         <PersonAvatar name={item.person.name} personId={item.person.id} ui={{ size: 'sm' }} />
@@ -147,6 +178,11 @@
   </div>
 {/snippet}
 
+{#snippet inner()}
+  {@render mainInfo(true)}
+  {@render rightMeta()}
+{/snippet}
+
 {#if isEditableDeliverable && item.deliverable}
   <button
     type="button"
@@ -160,6 +196,27 @@
   >
     {@render inner()}
   </button>
+{:else if isEditableTaskDeadline}
+  <div
+    class={containerClass}
+    role="presentation"
+    onmouseenter={() => actions?.onHover?.(item.key)}
+    onmouseleave={() => actions?.onHover?.(null)}
+  >
+    {#if item.href}
+      <a
+        href={item.href}
+        class="focus-visible:ring-ring/50 rounded-control min-w-0 flex-1 focus-visible:ring-3 focus-visible:outline-none"
+        onfocus={() => actions?.onHover?.(item.key)}
+        onblur={() => actions?.onHover?.(null)}
+      >
+        {@render mainInfo(false)}
+      </a>
+    {:else}
+      {@render mainInfo(false)}
+    {/if}
+    {@render rightMeta()}
+  </div>
 {:else if item.href}
   <a
     href={item.href}

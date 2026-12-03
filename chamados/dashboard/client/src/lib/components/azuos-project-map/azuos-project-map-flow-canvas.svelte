@@ -28,6 +28,7 @@
       isExpanded?: boolean;
       isFullCanvas?: boolean;
       isUpdatingStatus?: boolean;
+      isUpdatingDeadline?: boolean;
     };
     actions?: {
       onToggleFullscreen?: () => void;
@@ -38,6 +39,7 @@
         deliverableId: number,
         status: ProjectDeliverableStatus,
       ) => void;
+      onTaskDueDateChange?: (taskId: number, dueDate: string | null) => void;
     };
   };
 </script>
@@ -289,6 +291,7 @@
           canEdit: canvasState?.canEdit,
           isIsolated: isolatedKey === selectedItem.key,
           isUpdatingStatus: canvasState?.isUpdatingStatus,
+          isUpdatingDeadline: canvasState?.isUpdatingDeadline,
         }}
         actions={{
           onClose: handleCloseInspector,
@@ -299,6 +302,7 @@
           onToggleIsolate: handleToggleIsolate,
           onEditDeliverable: actions?.onEditDeliverable,
           onDeliverableStatusChange: actions?.onDeliverableStatusChange,
+          onTaskDueDateChange: actions?.onTaskDueDateChange,
         }}
       />
     {/if}
