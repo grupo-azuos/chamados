@@ -61,6 +61,7 @@
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import DatePicker from '$lib/components/azuos-date-picker/azuos-date-picker.svelte';
+  import DeadlinePicker from '$lib/components/azuos-deadline-picker/azuos-deadline-picker.svelte';
   import {
     Dialog,
     DialogDescription,
@@ -188,7 +189,7 @@
         </div>
       </div>
 
-      <div class="grid gap-4 sm:grid-cols-3">
+      <div class="grid gap-4 sm:grid-cols-2">
         <div class="flex flex-col gap-1.5">
           <span class="text-foreground text-sm font-medium">Início</span>
           <DatePicker
@@ -204,24 +205,24 @@
         </div>
         <div class="flex flex-col gap-1.5">
           <span class="text-foreground text-sm font-medium">Prazo (opcional)</span>
-          <DatePicker
-            name="dueDate"
-            ariaLabel="Prazo"
-            value={data.fields.dueDate.value || null}
-            disabled={dialogState.isSubmitting}
-            placeholder="Sem prazo"
-            onValueChange={(value) => actions.onChange('dueDate', value ?? '')}
+          <DeadlinePicker
+            data={{
+              name: 'dueDate',
+              ariaLabel: 'Prazo',
+              value: data.fields.dueDate.value || null,
+              min: data.fields.startDate.value || null,
+              emptyLabel: 'Sem prazo',
+            }}
+            ui={{ variant: 'field' }}
+            state={{
+              isDisabled: dialogState.isSubmitting,
+              error: data.fields.dueDate.error,
+            }}
+            actions={{
+              onChange: (value) => actions.onChange('dueDate', value ?? ''),
+            }}
           />
-          {#if data.fields.dueDate.error}
-            <span class="text-destructive text-xs">{data.fields.dueDate.error}</span>
-          {/if}
         </div>
-        <TextField
-          data={{ label: 'Hora do prazo', name: 'dueTime', value: data.fields.dueTime.value }}
-          ui={{ type: 'time' }}
-          state={{ error: data.fields.dueTime.error, isDisabled: dialogState.isSubmitting }}
-          actions={{ onChange: (value: string) => actions.onChange('dueTime', value) }}
-        />
       </div>
 
       <fieldset class="flex flex-col gap-2">

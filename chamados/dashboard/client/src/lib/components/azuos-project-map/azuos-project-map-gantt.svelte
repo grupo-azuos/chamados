@@ -24,6 +24,7 @@
       isExpanded?: boolean;
       isFullCanvas?: boolean;
       isUpdatingStatus?: boolean;
+      isUpdatingDeadline?: boolean;
     };
     actions?: {
       onToggleFullscreen?: () => void;
@@ -34,6 +35,7 @@
         deliverableId: number,
         status: ProjectDeliverableStatus,
       ) => void;
+      onTaskDueDateChange?: (taskId: number, dueDate: string | null) => void;
     };
   };
 </script>
@@ -421,12 +423,14 @@
       state={{
         canEdit: ganttState?.canEdit,
         isUpdatingStatus: ganttState?.isUpdatingStatus,
+        isUpdatingDeadline: ganttState?.isUpdatingDeadline,
       }}
       actions={{
         onClose: () => (selectedKey = null),
         onSelectItem: (key) => (selectedKey = key),
         onEditDeliverable: actions?.onEditDeliverable,
         onDeliverableStatusChange: actions?.onDeliverableStatusChange,
+        onTaskDueDateChange: actions?.onTaskDueDateChange,
       }}
     />
   {/if}

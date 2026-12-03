@@ -141,6 +141,8 @@ export type ProjectMapWorkItem = {
   href: string | null;
   isExternal: boolean;
   deliverable: ProjectMapDeliverable | null;
+  /** ID real da tarefa quando `kind === 'task'`, para ações diretas (ex.: prazo). */
+  taskId: number | null;
   /** Chaves de itens ligados diretamente (ex.: chamado ↔ tarefa ↔ issue ↔ PR). */
   relatedKeys: string[];
 };
@@ -370,6 +372,7 @@ function buildDeliverableItem(
     href: null,
     isExternal: false,
     deliverable,
+    taskId: null,
     relatedKeys: [],
   };
 }
@@ -426,6 +429,7 @@ function buildTaskItem(
     href: isCentral ? null : `/system/tasks/${task.id}`,
     isExternal: false,
     deliverable: null,
+    taskId: task.id,
     relatedKeys: [],
   };
 }
@@ -483,6 +487,7 @@ function buildTicketItem(
     href: isCentral ? null : `/system/tickets/${ticket.id}`,
     isExternal: false,
     deliverable: null,
+    taskId: null,
     relatedKeys: [],
   };
 }
@@ -549,6 +554,7 @@ function buildEventItem(entry: ProjectMapEntry, event: ProjectMapEvent): Project
     href: event.url ?? null,
     isExternal: Boolean(event.url),
     deliverable: null,
+    taskId: null,
     relatedKeys: [],
   };
 }
@@ -586,6 +592,7 @@ function buildScheduleItem(
     href: null,
     isExternal: false,
     deliverable: null,
+    taskId: null,
     relatedKeys: [],
   };
 }

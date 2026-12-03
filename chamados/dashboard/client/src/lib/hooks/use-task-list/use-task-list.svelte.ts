@@ -17,6 +17,7 @@ import {
   useDataView,
 } from '$lib/hooks/use-data-view/use-data-view.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
+import { SOFTWARE_PROJECTS_QUERY_KEY } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
 import {
   type GanttWindow,
   ganttWindowOf,
@@ -105,6 +106,8 @@ export type TaskListModel = {
     onMove: (task: Task, status: 'done' | 'reopened') => void;
     /** Põe a tarefa numa situação própria, ou (`null`) a devolve à coluna fixa. */
     onStage: (task: Task, stageId: number | null) => void;
+    /** Define ou limpa o prazo (só data) direto da lista, card ou quadro. */
+    onSetDueDate?: (task: Task, dueDate: string | null) => void;
     onToggleStep: (task: Task, stepId: number, done: boolean) => void;
     onRemoveLink: (task: Task, linkId: number) => void;
     onAskRemove: (task: Task) => void;
@@ -234,7 +237,11 @@ export function useTaskListModel(area: RoleContext): TaskListModel {
     ),
   );
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: SOFTWARE_PROJECTS_QUERY_KEY }),
+    ]);
   const onDone = {
     onSuccess: () => {
       actionError = null;
@@ -256,6 +263,13 @@ export function useTaskListModel(area: RoleContext): TaskListModel {
     createMutation({
       mutationFn: (input: { id: number; stageId: number | null }) =>
         tasksApi.setStage(input.id, input.stageId),
+      ...onDone,
+    }),
+  );
+  const setDueDate = mirrorStore(
+    createMutation({
+      mutationFn: (input: { id: number; dueDate: string | null }) =>
+        tasksApi.update(input.id, { dueDate: input.dueDate, dueTime: null }),
       ...onDone,
     }),
   );
@@ -385,6 +399,7 @@ export function useTaskListModel(area: RoleContext): TaskListModel {
         return (
           move.current.isPending ||
           stage.current.isPending ||
+          setDueDate.current.isPending ||
           toggleStep.current.isPending ||
           remove.current.isPending ||
           unlink.current.isPending
@@ -423,6 +438,7 @@ export function useTaskListModel(area: RoleContext): TaskListModel {
       },
       onMove: (task, status) => move.current.mutate({ id: task.id, status }),
       onStage: (task, stageId) => stage.current.mutate({ id: task.id, stageId }),
+      onSetDueDate: (task, dueDate) => setDueDate.current.mutate({ id: task.id, dueDate }),
       onToggleStep: (task, stepId, done) =>
         toggleStep.current.mutate({ id: task.id, stepId, done }),
       onRemoveLink: (task, linkId) => unlink.current.mutate({ id: task.id, linkId }),

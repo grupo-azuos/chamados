@@ -85,4 +85,16 @@ describe('AzuosTaskFormDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(actions.onAddLink).toHaveBeenCalledWith({ kind: 'computer', targetId: 3, label: 'Máquina da recepção' });
   });
+
+  // feliz
+  it('offers date-only quick deadline presets without a dueTime field', async () => {
+    const actions = setup();
+
+    expect(screen.queryByLabelText('Hora do prazo')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Amanhã' }));
+    expect(actions.onChange).toHaveBeenCalledWith(
+      'dueDate',
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    );
+  });
 });

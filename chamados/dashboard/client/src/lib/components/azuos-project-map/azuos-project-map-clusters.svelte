@@ -25,10 +25,11 @@
       deadlineGroups: ProjectMapDeadlineGroup[];
     };
     ui?: { isCentral?: boolean };
-    state?: { canEdit?: boolean };
+    state?: { canEdit?: boolean; isUpdatingDeadline?: boolean };
     actions?: {
       onAddDeliverable?: (projectId: number, projectName: string) => void;
       onEditDeliverable?: (projectId: number, deliverable: ProjectMapDeliverable) => void;
+      onTaskDueDateChange?: (taskId: number, dueDate: string | null) => void;
     };
   };
 </script>
@@ -223,10 +224,13 @@
                         isHighlighted: hoveredKey === item.key,
                         isRelated: relatedSet.has(item.key),
                         canEditDeliverable: clusterState?.canEdit,
+                        canEditTaskDeadline: clusterState?.canEdit,
+                        isUpdatingDeadline: clusterState?.isUpdatingDeadline,
                       }}
                       actions={{
                         onHover: (key) => (hoveredKey = key),
                         onEditDeliverable: actions?.onEditDeliverable,
+                        onTaskDueDateChange: actions?.onTaskDueDateChange,
                       }}
                     />
                   </li>
@@ -299,10 +303,13 @@
                       isHighlighted: hoveredKey === item.key,
                       isRelated: relatedSet.has(item.key),
                       canEditDeliverable: clusterState?.canEdit,
+                      canEditTaskDeadline: clusterState?.canEdit,
+                      isUpdatingDeadline: clusterState?.isUpdatingDeadline,
                     }}
                     actions={{
                       onHover: (key) => (hoveredKey = key),
                       onEditDeliverable: actions?.onEditDeliverable,
+                      onTaskDueDateChange: actions?.onTaskDueDateChange,
                     }}
                   />
                 </li>
@@ -333,7 +340,10 @@
 <ClusterDetail
   data={{ cluster: expandedCluster, deadlineGroup: expandedGroup }}
   ui={{ isCentral: ui?.isCentral }}
-  state={{ canEdit: clusterState?.canEdit }}
+  state={{
+    canEdit: clusterState?.canEdit,
+    isUpdatingDeadline: clusterState?.isUpdatingDeadline,
+  }}
   actions={{
     onClose: () => {
       expandedProjectId = null;
@@ -341,5 +351,6 @@
     },
     onAddDeliverable: actions?.onAddDeliverable,
     onEditDeliverable: actions?.onEditDeliverable,
+    onTaskDueDateChange: actions?.onTaskDueDateChange,
   }}
 />
