@@ -29,10 +29,11 @@ import {
   type SoftwareProjectInsert,
   type SoftwareProjectRow,
 } from '../../../lib/db/schema/software-projects.schema';
+import { softwareProjectDeliverables } from '../../../lib/db/schema/software-project-deliverables.schema';
 import { softwareScheduleEvents } from '../../../lib/db/schema/software-schedule-events.schema';
 import { softwareTimelineEvents } from '../../../lib/db/schema/software-timeline-events.schema';
 import { softwareProjectStatuses } from '../../../lib/db/schema/software-project-statuses.schema';
-import { taskStages, taskSteps, tasks } from '../../../lib/db/schema/tasks.schema';
+import { taskLinks, taskStages, taskSteps, tasks } from '../../../lib/db/schema/tasks.schema';
 import { tickets } from '../../../lib/db/schema/tickets.schema';
 
 export type SoftwareProjectPage = {
@@ -141,7 +142,7 @@ export class SoftwareProjectsRepository {
     if (!projectIds.length) {
       return { projects, events: [], tickets: [], tasks: [], schedule: [] };
     }
-    const [events, projectTickets, schedule] = await Promise.all([
+    const [events, projectTickets, schedule, deliverableRows] = await Promise.all([
       runQuery(
         this.db
           .select()
@@ -185,17 +186,83 @@ export class SoftwareProjectsRepository {
           .orderBy(asc(softwareScheduleEvents.date), asc(softwareScheduleEvents.startTime)),
         'ler o cronograma dos sistemas',
       ),
+      runQuery(
+        this.db
+          .select({ id: softwareProjectDeliverables.id })
+          .from(softwareProjectDeliverables)
+          .where(
+            and(
+              inArray(softwareProjectDeliverables.projectId, projectIds),
+              isNull(softwareProjectDeliverables.archivedAt),
+            ),
+          ),
+        'ler ids das entregas dos sistemas',
+      ),
     ]);
     const ticketTasks = await this.loadMapTasks(
-      projectTickets.map((ticket) => ticket.id),
+      {
+        projectIds,
+        ticketIds: projectTickets.map((ticket) => ticket.id),
+        deliverableIds: deliverableRows.map((row) => row.id),
+        scheduleIds: schedule.map((item) => item.id),
+      },
       filter,
     );
 
     return { projects, events, tickets: projectTickets, tasks: ticketTasks, schedule };
   }
 
-  private async loadMapTasks(ticketIds: number[], filter: ProjectMapFilter) {
-    if (ticketIds.length === 0) return [];
+  private async loadMapTaskLinks(scope: {
+    projectIds: number[];
+    deliverableIds: number[];
+    scheduleIds: number[];
+  }) {
+    const conditions: SQL[] = [];
+    if (scope.projectIds.length) {
+      conditions.push(
+        and(eq(taskLinks.kind, 'project'), inArray(taskLinks.targetId, scope.projectIds))!,
+      );
+    }
+    if (scope.deliverableIds.length) {
+      conditions.push(
+        and(
+          eq(taskLinks.kind, 'project_deliverable'),
+          inArray(taskLinks.targetId, scope.deliverableIds),
+        )!,
+      );
+    }
+    if (scope.scheduleIds.length) {
+      conditions.push(
+        and(eq(taskLinks.kind, 'schedule_event'), inArray(taskLinks.targetId, scope.scheduleIds))!,
+      );
+    }
+    if (!conditions.length) return [];
+
+    return runQuery(
+      this.db
+        .select({ taskId: taskLinks.taskId, kind: taskLinks.kind, targetId: taskLinks.targetId })
+        .from(taskLinks)
+        .where(or(...conditions)),
+      'ler vínculos das tarefas no mapa dos sistemas',
+    );
+  }
+
+  private async loadMapTasks(
+    scope: {
+      projectIds: number[];
+      ticketIds: number[];
+      deliverableIds: number[];
+      scheduleIds: number[];
+    },
+    filter: ProjectMapFilter,
+  ) {
+    const linkRows = await this.loadMapTaskLinks(scope);
+    const linkedTaskIds = [...new Set(linkRows.map((row) => row.taskId))];
+    const matchers: SQL[] = [];
+    if (scope.ticketIds.length) matchers.push(inArray(tasks.ticketId, scope.ticketIds));
+    if (linkedTaskIds.length) matchers.push(inArray(tasks.id, linkedTaskIds));
+    if (!matchers.length) return [];
+
     const rows = await runQuery(
       this.db
         .select({
@@ -210,14 +277,18 @@ export class SoftwareProjectsRepository {
         })
         .from(tasks)
         .leftJoin(taskStages, eq(tasks.stageId, taskStages.id))
-        .where(and(inArray(tasks.ticketId, ticketIds), ...taskFilters(filter))),
-      'ler as tarefas dos chamados dos sistemas',
+        .where(and(eq(tasks.area, 'sistema'), or(...matchers), ...taskFilters(filter))),
+      'ler as tarefas dos sistemas no mapa',
     );
     const stepCounts = await this.loadTaskStepCounts(rows.map((row) => row.id));
+    const grouped = groupMapTaskLinks(linkRows);
 
     return rows.map((row) => ({
       ...row,
       progress: stepCounts.get(row.id) ?? { done: 0, total: 0 },
+      linkedProjectIds: grouped.project.get(row.id) ?? [],
+      deliverableIds: grouped.deliverable.get(row.id) ?? [],
+      scheduleEventIds: grouped.schedule.get(row.id) ?? [],
     }));
   }
 
@@ -459,4 +530,26 @@ export class SoftwareProjectsRepository {
 
     return filters.length > 0 ? and(...filters) : undefined;
   }
+}
+
+function appendTarget(map: Map<number, number[]>, taskId: number, targetId: number): void {
+  const list = map.get(taskId);
+  if (list) {
+    list.push(targetId);
+    return;
+  }
+  map.set(taskId, [targetId]);
+}
+
+function groupMapTaskLinks(rows: readonly { taskId: number; kind: string; targetId: number }[]) {
+  const project = new Map<number, number[]>();
+  const deliverable = new Map<number, number[]>();
+  const schedule = new Map<number, number[]>();
+  for (const row of rows) {
+    if (row.kind === 'project') appendTarget(project, row.taskId, row.targetId);
+    if (row.kind === 'project_deliverable') appendTarget(deliverable, row.taskId, row.targetId);
+    if (row.kind === 'schedule_event') appendTarget(schedule, row.taskId, row.targetId);
+  }
+
+  return { project, deliverable, schedule };
 }

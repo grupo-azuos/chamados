@@ -9,6 +9,7 @@ import { canChangeScheduleEvent } from '@template/shared/domain/system-access.ut
 import {
   type CreateSoftwareScheduleEventInput,
   type SoftwareScheduleEvent,
+  type SoftwareScheduleOption,
   type SoftwareScheduleQuery,
   type UpdateSoftwareScheduleEventInput,
 } from '@template/shared/schemas/software-schedule.schema';
@@ -78,6 +79,12 @@ export class SoftwareScheduleService {
 
     const rows = await this.repository.listBetween(query);
     return rows.map((row) => toSoftwareScheduleEvent(row, row.projectName ?? undefined));
+  }
+
+  async searchOptions(user: RequestUser, search?: string): Promise<SoftwareScheduleOption[]> {
+    assertCanRead(user.role, 'o cronograma de sistemas');
+
+    return this.repository.searchActive(search);
   }
 
   async findById(user: RequestUser, id: number): Promise<SoftwareScheduleEvent> {

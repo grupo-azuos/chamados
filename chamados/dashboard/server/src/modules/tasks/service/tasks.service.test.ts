@@ -57,9 +57,15 @@ function makeRow(overrides: Partial<TaskWithRelations> = {}): TaskWithRelations 
 
 function makeService(row: TaskWithRelations) {
   const update = vi.fn().mockResolvedValue(undefined);
+  const addLinks = vi.fn().mockResolvedValue(undefined);
+  const existingTargets = vi
+    .fn()
+    .mockImplementation((_kind: string, ids: readonly number[]) => Promise.resolve(new Set(ids)));
   const repository = {
     findById: vi.fn().mockResolvedValue(row),
     update,
+    addLinks,
+    existingTargets,
     replacePeople: vi.fn().mockResolvedValue(undefined),
   } as unknown as TasksRepository;
   const stages = {} as TaskStagesRepository;
@@ -67,7 +73,7 @@ function makeService(row: TaskWithRelations) {
     transaction: vi.fn((fn: (tx: unknown) => Promise<unknown>) => fn({})),
   } as unknown as Database;
 
-  return { service: new TasksService(repository, stages, db), update };
+  return { service: new TasksService(repository, stages, db), update, addLinks, existingTargets };
 }
 
 describe('updateChangeOf', () => {
@@ -135,5 +141,57 @@ describe('TasksService.update deadline rules', () => {
       service.update(VIEWER_USER, row.id, { dueDate: '2026-12-15' }),
     ).rejects.toThrow(ForbiddenException);
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('TasksService.addLinks module link rules', () => {
+  // feliz
+  it('links schedule_event, project and project_deliverable to a Sistema task', async () => {
+    const row = makeRow({ area: 'sistema' });
+    const { service, addLinks, existingTargets } = makeService(row);
+
+    await service.addLinks(ADMIN_USER, row.id, {
+      links: [
+        { kind: 'schedule_event', targetId: 12 },
+        { kind: 'project', targetId: 3 },
+        { kind: 'project_deliverable', targetId: 8 },
+      ],
+    });
+
+    expect(existingTargets).toHaveBeenCalledWith('schedule_event', [12]);
+    expect(existingTargets).toHaveBeenCalledWith('project', [3]);
+    expect(existingTargets).toHaveBeenCalledWith('project_deliverable', [8]);
+    expect(addLinks).toHaveBeenCalledWith(
+      row.id,
+      [
+        { kind: 'schedule_event', targetId: 12 },
+        { kind: 'project', targetId: 3 },
+        { kind: 'project_deliverable', targetId: 8 },
+      ],
+      'u-admin',
+    );
+  });
+
+  // triste
+  it('rejects infra link kinds on a Sistema task and system link kinds on an Infra task', async () => {
+    const sistemaRow = makeRow({ area: 'sistema' });
+    const sistema = makeService(sistemaRow);
+
+    await expect(
+      sistema.service.addLinks(ADMIN_USER, sistemaRow.id, {
+        links: [{ kind: 'computer', targetId: 1 }],
+      }),
+    ).rejects.toThrow(UnprocessableEntityException);
+    expect(sistema.addLinks).not.toHaveBeenCalled();
+
+    const infraRow = makeRow({ area: 'infra' });
+    const infra = makeService(infraRow);
+
+    await expect(
+      infra.service.addLinks(ADMIN_USER, infraRow.id, {
+        links: [{ kind: 'schedule_event', targetId: 12 }],
+      }),
+    ).rejects.toThrow(UnprocessableEntityException);
+    expect(infra.addLinks).not.toHaveBeenCalled();
   });
 });
