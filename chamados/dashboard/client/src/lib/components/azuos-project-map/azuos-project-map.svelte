@@ -135,24 +135,17 @@
 
   let { data, ui, state: mapState, actions }: AzuosProjectMapProps = $props();
 
-  /* Estados puramente visuais desta tela: tipos visíveis, só urgentes, tela cheia e foco 100%. */
+  /* Estados puramente visuais desta tela: tipos visíveis, só urgentes e tela cheia. */
   let kinds = $state<ProjectMapKind[]>([...PROJECT_MAP_KINDS]);
   let urgentOnly = $state(false);
-  let isExpanded = $state(false);
-  let isFullCanvas = $state(false);
+  let isFullscreen = $state(false);
 
-  function toggleFullscreen(expanded: boolean) {
-    if (!expanded) {
-      isExpanded = true;
-      isFullCanvas = false;
-      return;
-    }
-    isFullCanvas = !isFullCanvas;
+  function toggleFullscreen() {
+    isFullscreen = !isFullscreen;
   }
 
-  function closeExpanded() {
-    isExpanded = false;
-    isFullCanvas = false;
+  function closeFullscreen() {
+    isFullscreen = false;
   }
 
   const view = $derived(
@@ -221,7 +214,7 @@
   }
 </script>
 
-{#snippet toolbar(expanded: boolean)}
+{#snippet toolbar(fullscreen: boolean)}
   {@const panelCount =
     Number(data.projectIds.length > 0) +
     Number(Boolean(data.period.from || data.period.to)) +
@@ -261,13 +254,13 @@
 
         {#if data.mapMode === 'clusters'}
           <ActionButton
-            data={{ label: expanded && isFullCanvas ? 'Sair da tela cheia' : 'Tela cheia' }}
+            data={{ label: fullscreen ? 'Sair da tela cheia' : 'Tela cheia' }}
             ui={{
               variant: 'ghost',
               size: 'sm',
-              icon: expanded && isFullCanvas ? Minimize2 : Maximize2,
+              icon: fullscreen ? Minimize2 : Maximize2,
             }}
-            actions={{ onClick: () => toggleFullscreen(expanded) }}
+            actions={{ onClick: toggleFullscreen }}
           />
         {/if}
       </div>
@@ -392,7 +385,7 @@
   </div>
 {/snippet}
 
-{#snippet body(expanded: boolean)}
+{#snippet body(fullscreen: boolean)}
   {#if mapState?.error}
     <ErrorState data={{ message: mapState.error }} ui={{ variant: 'inline' }} />
   {:else if mapState?.isLoading}
@@ -429,13 +422,12 @@
       ui={{ isCentral: ui?.isCentral }}
       state={{
         canEdit: mapState?.canEdit,
-        isExpanded: expanded,
-        isFullCanvas: expanded && isFullCanvas,
+        isFullscreen: fullscreen,
         isUpdatingStatus: mapState?.isUpdatingStatus,
         isUpdatingDeadline: mapState?.isUpdatingDeadline,
       }}
       actions={{
-        onToggleFullscreen: () => toggleFullscreen(expanded),
+        onToggleFullscreen: toggleFullscreen,
         onAddDeliverable: actions.onAddDeliverable,
         onEditDeliverable: actions.onEditDeliverable,
         onDeliverableStatusChange: actions.onDeliverableStatusChange,
@@ -448,13 +440,12 @@
       ui={{ isCentral: ui?.isCentral }}
       state={{
         canEdit: mapState?.canEdit,
-        isExpanded: expanded,
-        isFullCanvas: expanded && isFullCanvas,
+        isFullscreen: fullscreen,
         isUpdatingStatus: mapState?.isUpdatingStatus,
         isUpdatingDeadline: mapState?.isUpdatingDeadline,
       }}
       actions={{
-        onToggleFullscreen: () => toggleFullscreen(expanded),
+        onToggleFullscreen: toggleFullscreen,
         onAddDeliverable: actions.onAddDeliverable,
         onEditDeliverable: actions.onEditDeliverable,
         onDeliverableStatusChange: actions.onDeliverableStatusChange,
@@ -472,21 +463,11 @@
       title: 'Mapa dos projetos',
       description: 'Entregas, tarefas, chamados e prazos em todos os projetos. Esc fecha.',
     }}
-    state={{ isOpen: isExpanded }}
-    actions={{ onClose: closeExpanded }}
+    state={{ isOpen: isFullscreen }}
+    actions={{ onClose: closeFullscreen }}
   >
     <div class="flex h-full flex-col gap-4 overflow-hidden p-6">
-      {#if !isFullCanvas}
-        {@render toolbar(true)}
-      {:else if data.mapMode === 'clusters'}
-        <div class="flex justify-end">
-          <ActionButton
-            data={{ label: 'Sair da tela cheia' }}
-            ui={{ variant: 'secondary', size: 'sm', icon: Minimize2 }}
-            actions={{ onClick: () => (isFullCanvas = false) }}
-          />
-        </div>
-      {/if}
+      {@render toolbar(true)}
       <div
         class={cn(
           'min-h-0 flex-1',

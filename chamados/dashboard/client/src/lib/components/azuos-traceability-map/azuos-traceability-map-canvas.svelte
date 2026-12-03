@@ -33,7 +33,7 @@
     actions,
   }: {
     data: { map: TraceabilityMap; summaryText?: string };
-    state: { isExpanded: boolean; isFullCanvas?: boolean };
+    state: { isFullscreen: boolean };
     actions: { onToggleFullscreen?: () => void };
   } = $props();
 
@@ -43,7 +43,7 @@
   let edges = $state.raw<Edge[]>([]);
 
   const fitKey = $derived(
-    `${canvasState.isExpanded ? 'exp' : 'in'}:${canvasState.isFullCanvas ? 'full' : 'bar'}:${data.map.nodes.map((node) => node.id).join(',')}`,
+    `${canvasState.isFullscreen ? 'full' : 'in'}:${data.map.nodes.map((node) => node.id).join(',')}`,
   );
 
   $effect(() => {
@@ -64,7 +64,7 @@
 <div
   role="region"
   aria-label="Mapa de rastreabilidade"
-  class={cn('rounded-surface bg-card shadow-card overflow-hidden', canvasState.isExpanded ? 'h-full' : 'h-160')}
+  class={cn('rounded-surface bg-card shadow-card overflow-hidden', canvasState.isFullscreen ? 'h-full' : 'h-160')}
   style="--xy-background-color: transparent; --xy-edge-stroke: var(--muted-foreground); --xy-minimap-background-color: var(--card);"
 >
   <SvelteFlowProvider>
@@ -93,7 +93,7 @@
       />
       <MapControls
         data={{ summaryText: data.summaryText, fitKey }}
-        state={{ isFullCanvas: Boolean(canvasState?.isFullCanvas) }}
+        state={{ isFullscreen: canvasState.isFullscreen }}
         actions={{ onToggleFullscreen: actions.onToggleFullscreen }}
       />
     </SvelteFlow>

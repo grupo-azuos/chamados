@@ -70,7 +70,7 @@
   {/snippet}
 </Story>
 
-<Story name="FullCanvasActive">
+<Story name="FullscreenActive">
   {#snippet template()}
     <div class="rounded-surface bg-card shadow-card h-96 overflow-hidden">
       <SvelteFlowProvider>
@@ -78,7 +78,7 @@
           <Background gap={24} />
           <Component
             data={{ summaryText: '4 máquinas · 8 chamados' }}
-            state={{ isFullCanvas: true }}
+            state={{ isFullscreen: true }}
             actions={{ onToggleFullscreen }}
           />
         </SvelteFlow>
