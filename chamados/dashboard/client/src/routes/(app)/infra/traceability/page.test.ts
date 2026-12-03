@@ -98,7 +98,7 @@ describe('infra/traceability route person picker', () => {
   });
 
   // feliz
-  it('switches between Map, List and Cards views on the route while keeping filters and navigation', async () => {
+  it('switches between Map, List and Clusters views on the route while keeping filters and navigation', async () => {
     localStorage.clear();
     vi.mocked(apiRequest).mockImplementation(async (path: string) => {
       if (path === '/traceability') return traceabilityGraphFixture();
@@ -133,9 +133,12 @@ describe('infra/traceability route person picker', () => {
     expect(screen.queryByRole('link', { name: 'Peça: Monitor 24"' })).not.toBeInTheDocument();
     expect(screen.queryByText('PC-FISCAL-02')).not.toBeInTheDocument();
 
-    /* Alterna para Cards mantendo o filtro de Chamados ativo e navega ao clicar no card. */
-    await user.click(screen.getByRole('button', { name: 'Ver em cards' }));
-    expect(screen.getByRole('region', { name: 'Cards de rastreabilidade' })).toBeInTheDocument();
+    /* Alterna para Clusters mantendo o filtro de Chamados ativo e navega ao clicar no vínculo. */
+    await user.click(screen.getByRole('button', { name: 'Ver em clusters' }));
+    expect(
+      screen.getByRole('region', { name: 'Clusters de rastreabilidade' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'PC-FISCAL-01' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Chamado: CH-0009' }));
     expect(goto).toHaveBeenCalledWith('?focus=department&id=3&ticket=9', {
       noScroll: true,
@@ -148,7 +151,7 @@ describe('infra/traceability route person picker', () => {
   });
 
   // triste
-  it('shows the empty filtered state in List and Cards when a selected category has zero items', async () => {
+  it('shows the empty filtered state in List and Clusters when a selected category has zero items', async () => {
     localStorage.clear();
     vi.mocked(apiRequest).mockImplementation(async (path: string) => {
       if (path === '/traceability') return traceabilityGraphFixture();
@@ -166,7 +169,7 @@ describe('infra/traceability route person picker', () => {
     expect(
       await screen.findByRole('region', { name: 'Mapa de rastreabilidade' }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Ver em cards' }));
+    await user.click(screen.getByRole('button', { name: 'Ver em clusters' }));
     await user.click(screen.getByRole('button', { name: /Descarte 0/i }));
     expect(screen.getByText('Nenhum item deste tipo')).toBeInTheDocument();
   });

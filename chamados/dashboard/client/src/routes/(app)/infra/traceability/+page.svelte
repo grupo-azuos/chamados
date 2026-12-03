@@ -11,7 +11,7 @@
   import PartLedgerByIdSlot from '../parts/part-ledger-by-id-slot.svelte';
   import TicketDetailScreen from '../tickets/[id]/ticket-detail-screen.svelte';
   import DisposalDetailByKeySlot from '../disposal/disposal-detail-by-key-slot.svelte';
-  import TraceabilityCards from './components/azuos-traceability-cards/azuos-traceability-cards.svelte';
+  import TraceabilityClusters from './components/azuos-traceability-clusters/azuos-traceability-clusters.svelte';
   import TraceabilityTable from './components/azuos-traceability-table/azuos-traceability-table.svelte';
   import InventoryItemByIdSlot from './inventory-item-by-id-slot.svelte';
 
@@ -58,8 +58,8 @@
         actions={{ onOpen }}
       />
     {/snippet}
-    {#snippet cardsView({ items, summaryText, onOpen })}
-      <TraceabilityCards data={{ items, summaryText }} actions={{ onOpen }} />
+    {#snippet clustersView({ rows, totalCount, summaryText, resetKey, onOpen })}
+      <TraceabilityClusters data={{ rows, totalCount, summaryText, resetKey }} actions={{ onOpen }} />
     {/snippet}
   </TraceabilityMap>
 </div>

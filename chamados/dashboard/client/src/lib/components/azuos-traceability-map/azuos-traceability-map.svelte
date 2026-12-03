@@ -37,19 +37,16 @@
     type TraceabilityViewMode,
   } from '$lib/utils/traceability-map.util';
 
-  export type TraceabilityViewRenderProps = {
-    items: TraceabilityListItem[];
-    summaryText: string;
-    onOpen: (item: TraceabilityListItem) => void;
-  };
-
-  export type TraceabilityTableViewRenderProps = {
+  export type TraceabilityClusterViewRenderProps = {
     rows: TraceabilityTreeRow[];
     totalCount: number;
     summaryText: string;
     resetKey: string;
-    isAutoExpanded: boolean;
     onOpen: (item: TraceabilityListItem) => void;
+  };
+
+  export type TraceabilityTableViewRenderProps = TraceabilityClusterViewRenderProps & {
+    isAutoExpanded: boolean;
   };
 
   export type AzuosTraceabilityMapProps = {
@@ -57,7 +54,7 @@
       focus: TraceabilityFocus;
       /** O ponto de partida escolhido; vazio antes da escolha. */
       id: string;
-      /** Modo de visualização ativo (`table` Lista, `cards` Cards ou `map` Mapa). */
+      /** Modo de visualização ativo (`table` Lista, `cards` Clusters ou `map` Mapa). */
       viewMode?: TraceabilityViewMode;
       /** O nome do ponto de partida escolhido; nulo antes da escolha. */
       choiceLabel?: string | null;
@@ -70,15 +67,15 @@
       onFocusChange: (focus: TraceabilityFocus) => void;
       /** Abre a busca do ponto de partida. */
       onOpenPicker: () => void;
-      /** Alterna entre Lista (`table`), Cards (`cards`) e Mapa (`map`). */
+      /** Alterna entre Lista (`table`), Clusters (`cards`) e Mapa (`map`). */
       onViewModeChange?: (mode: TraceabilityViewMode) => void;
-      /** Abre o destino de um item da lista/cards (diálogo de detalhe ou troca de foco). */
+      /** Abre o destino de um item da lista/clusters (diálogo de detalhe ou troca de foco). */
       onNavigate?: (href: string) => void;
     };
     /** Conteúdo do modo Lista (tabela colapsável), composto pela rota da feature. */
     tableView?: Snippet<[TraceabilityTableViewRenderProps]>;
-    /** Conteúdo do modo Cards, composto pela rota da feature. */
-    cardsView?: Snippet<[TraceabilityViewRenderProps]>;
+    /** Conteúdo do modo Clusters (um cluster por linkagem), composto pela rota da feature. */
+    clustersView?: Snippet<[TraceabilityClusterViewRenderProps]>;
   };
 
   export const TRACEABILITY_FOCUS_OPTIONS: { value: TraceabilityFocus; label: string }[] = [
@@ -143,11 +140,11 @@
   } from '$lib/utils/traceability-map.util';
   import MapCanvas from './azuos-traceability-map-canvas.svelte';
 
-  let { data, state: mapState, actions, tableView, cardsView }: AzuosTraceabilityMapProps = $props();
+  let { data, state: mapState, actions, tableView, clustersView }: AzuosTraceabilityMapProps = $props();
 
   const viewModeItems = $derived<AzuosViewModeItem[]>([
     ...(tableView ? [{ mode: 'table', label: 'Ver em lista' }] : []),
-    ...(cardsView ? [{ mode: 'cards', label: 'Ver em cards' }] : []),
+    ...(clustersView ? [{ mode: 'cards', label: 'Ver em clusters' }] : []),
     { mode: 'map', label: 'Ver em mapa' },
   ]);
 
@@ -157,11 +154,11 @@
   let localViewMode = $state<TraceabilityViewMode>('map');
 
   const viewMode = $derived<TraceabilityViewMode>(data.viewMode ?? localViewMode);
-  /* Abaixo de xl a tabela vira cards automaticamente, igual às demais telas do sistema. */
+  /* Abaixo de xl a tabela vira clusters automaticamente, igual às demais telas do sistema. */
   const effectiveViewMode = $derived.by<TraceabilityViewMode>(() => {
-    if (viewMode === 'table' && narrow.current && cardsView) return 'cards';
+    if (viewMode === 'table' && narrow.current && clustersView) return 'cards';
     if (viewMode === 'table' && !tableView) return 'map';
-    if (viewMode === 'cards' && !cardsView) return 'map';
+    if (viewMode === 'cards' && !clustersView) return 'map';
 
     return viewMode;
   });
@@ -226,9 +223,7 @@
   const isViewEmpty = $derived(
     effectiveViewMode === 'map'
       ? !map || map.nodes.length === 0
-      : effectiveViewMode === 'table'
-        ? treeRows.length === 0
-        : listItems.length === 0,
+      : treeRows.length === 0,
   );
 
   function toggleFilter(key: string) {
@@ -310,8 +305,14 @@
       isAutoExpanded: selectedFilters.length > 0,
       onOpen: handleOpenItem,
     })}
-  {:else if effectiveViewMode === 'cards' && cardsView}
-    {@render cardsView({ items: listItems, summaryText: listSummaryText, onOpen: handleOpenItem })}
+  {:else if effectiveViewMode === 'cards' && clustersView}
+    {@render clustersView({
+      rows: treeRows,
+      totalCount: listItems.length,
+      summaryText: listSummaryText,
+      resetKey: tableResetKey,
+      onOpen: handleOpenItem,
+    })}
   {:else if map}
     <MapCanvas
       data={{ map, summaryText }}
