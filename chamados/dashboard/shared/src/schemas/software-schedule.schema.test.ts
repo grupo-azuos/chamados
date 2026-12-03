@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   createSoftwareScheduleEventSchema,
   softwareScheduleFormSchema,
+  softwareScheduleOptionPageSchema,
   softwareScheduleQuerySchema,
+  softwareScheduleSearchQuerySchema,
   updateSoftwareScheduleEventSchema,
 } from './software-schedule.schema';
 
@@ -54,6 +56,53 @@ describe('software schedule contract', () => {
     ).toBe(false);
     expect(
       softwareScheduleQuerySchema.safeParse({ startDate: '20/10/2026', endDate: 'x' }).success,
+    ).toBe(false);
+  });
+
+  // feliz
+  it('validates schedule link option pages and trimmed search queries', () => {
+    expect(softwareScheduleSearchQuerySchema.parse({ search: '  deploy  ' })).toEqual({
+      search: 'deploy',
+    });
+
+    const page = softwareScheduleOptionPageSchema.parse({
+      items: [
+        {
+          id: 7,
+          projectId: 1,
+          projectName: 'admin-console',
+          kind: 'appointment',
+          title: 'Janela de deploy',
+          date: '2026-12-10',
+          startTime: '17:00',
+        },
+      ],
+      hasMore: false,
+    });
+    expect(page.items[0]?.title).toBe('Janela de deploy');
+    expect(page.hasMore).toBe(false);
+  });
+
+  // triste
+  it('rejects malformed schedule option dates or overly long search terms', () => {
+    expect(softwareScheduleSearchQuerySchema.safeParse({ search: 'x'.repeat(121) }).success).toBe(
+      false,
+    );
+    expect(
+      softwareScheduleOptionPageSchema.safeParse({
+        items: [
+          {
+            id: 7,
+            projectId: null,
+            projectName: null,
+            kind: 'appointment',
+            title: 'Deploy',
+            date: '10/12/2026',
+            startTime: '17:00',
+          },
+        ],
+        hasMore: false,
+      }).success,
     ).toBe(false);
   });
 });
