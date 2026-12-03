@@ -5,7 +5,7 @@ import {
   type SoftwareDeliverableSearchQuery,
   type SoftwareProject,
   type SoftwareProjectDeliverable,
-  type SoftwareProjectDeliverableOption,
+  type SoftwareProjectDeliverableOptionPage,
   type SoftwareProjectListQuery,
   type SoftwareProjectStatusOption,
   type UpdateSoftwareProjectDeliverableInput,
@@ -88,7 +88,7 @@ export const softwareProjectsApi = {
     apiRequest<SoftwareProjectDeliverable[]>(`/software-projects/${projectId}/deliverables`),
 
   searchDeliverables: (query: Partial<SoftwareDeliverableSearchQuery> = {}) =>
-    apiRequest<SoftwareProjectDeliverableOption[]>('/software-projects/deliverables', {
+    apiRequest<SoftwareProjectDeliverableOptionPage>('/software-projects/deliverables', {
       query: {
         search: query.search,
         projectId: query.projectId,

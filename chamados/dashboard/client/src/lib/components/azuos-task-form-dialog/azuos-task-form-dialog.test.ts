@@ -101,13 +101,14 @@ describe('AzuosTaskFormDialog', () => {
   });
 
   // feliz
-  it('lets Sistema tasks link schedule events, projects and deliverables', async () => {
+  it('lets system module tasks link schedule events, projects and deliverables and signals truncated results', async () => {
     const actions = setup({
       kinds: ['ticket', 'schedule_event', 'project', 'project_deliverable'],
     });
-    actions.searchLinkOptions.mockResolvedValue([
-      { id: 14, label: '10/12/2026 · Janela de deploy (Paralegal)' },
-    ]);
+    actions.searchLinkOptions.mockResolvedValue({
+      options: [{ id: 14, label: '10/12/2026 · Janela de deploy (Paralegal)' }],
+      hasMore: true,
+    });
 
     expect(
       screen.getByText('Vincule a chamados, itens do cronograma, projetos e entregas.'),
@@ -118,6 +119,9 @@ describe('AzuosTaskFormDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Buscar' }));
     await userEvent.click(
       await screen.findByRole('button', { name: '10/12/2026 · Janela de deploy (Paralegal)' }),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Mostrando os primeiros resultados. Refine a busca para encontrar outros itens.',
     );
 
     expect(actions.onAddLink).toHaveBeenCalledWith({

@@ -46,7 +46,12 @@
       onRemoveStep: (index: number) => void;
       onAddLink: (link: TaskDialogLink) => void;
       onRemoveLink: (index: number) => void;
-      searchLinkOptions: (kind: TaskLinkKind, term: string) => Promise<{ id: number; label: string }[]>;
+      searchLinkOptions: (
+        kind: TaskLinkKind,
+        term: string,
+      ) => Promise<
+        { id: number; label: string }[] | { options: { id: number; label: string }[]; hasMore: boolean }
+      >;
       onSubmit: () => void;
       onClose: () => void;
     };
@@ -93,6 +98,7 @@
   let linkKind = $state<TaskLinkKind>('ticket');
   let linkTerm = $state('');
   let linkOptions = $state<TaskLinkOption[]>([]);
+  let hasMoreLinkOptions = $state(false);
   let isSearching = $state(false);
   let searchVersion = 0;
   let isComputerPickerOpen = $state(false);
@@ -122,10 +128,20 @@
     const version = ++searchVersion;
     isSearching = true;
     try {
-      const options = await actions.searchLinkOptions(linkKind, linkTerm);
-      if (version === searchVersion) linkOptions = options;
+      const response = await actions.searchLinkOptions(linkKind, linkTerm);
+      if (version !== searchVersion) return;
+      if (Array.isArray(response)) {
+        linkOptions = response;
+        hasMoreLinkOptions = false;
+        return;
+      }
+      linkOptions = response.options;
+      hasMoreLinkOptions = response.hasMore;
     } catch {
-      if (version === searchVersion) linkOptions = [];
+      if (version === searchVersion) {
+        linkOptions = [];
+        hasMoreLinkOptions = false;
+      }
     } finally {
       if (version === searchVersion) isSearching = false;
     }
@@ -293,6 +309,11 @@
               </li>
             {/each}
           </ul>
+          {#if hasMoreLinkOptions}
+            <p role="status" class="text-muted-foreground text-xs">
+              Mostrando os primeiros resultados. Refine a busca para encontrar outros itens.
+            </p>
+          {/if}
         {/if}
         <div class="grid items-end gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
           <OptionPicker
@@ -305,6 +326,7 @@
               onChange: (value: string) => {
                 linkKind = value as TaskLinkKind;
                 linkOptions = [];
+                hasMoreLinkOptions = false;
               },
             }}
           />
@@ -349,6 +371,11 @@
               </li>
             {/each}
           </ul>
+          {#if hasMoreLinkOptions}
+            <p role="status" class="text-muted-foreground text-xs">
+              Mostrando os primeiros resultados. Refine a busca para encontrar outros itens.
+            </p>
+          {/if}
         {/if}
       </fieldset>
 

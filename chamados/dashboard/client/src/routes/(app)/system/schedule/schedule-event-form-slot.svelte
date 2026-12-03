@@ -5,6 +5,7 @@
   import { useScheduleEventTasksModel } from '$lib/hooks/use-schedule-event-tasks/use-schedule-event-tasks.svelte';
   import { useSoftwareScheduleFormModel } from '$lib/hooks/use-software-schedule-form/use-software-schedule-form.svelte';
   import ScheduleEventDialog from './components/azuos-schedule-event-dialog/azuos-schedule-event-dialog.svelte';
+  import ScheduleEventTasksSection from './components/azuos-schedule-event-tasks-section/azuos-schedule-event-tasks-section.svelte';
 
   let {
     event = null,
@@ -42,9 +43,19 @@
   open={true}
   {model}
   {projects}
-  {tasks}
   {onDelete}
   {deleteError}
   {isDeleting}
   {onClose}
-/>
+>
+  {#snippet tasksSection()}
+    <ScheduleEventTasksSection
+      data={tasks.data}
+      state={{ ...tasks.state, isDisabled: model.state.isSubmitting }}
+      actions={{
+        onSelectionChange: tasks.actions.onSelectionChange,
+        onUnlink: tasks.actions.onUnlink,
+      }}
+    />
+  {/snippet}
+</ScheduleEventDialog>
