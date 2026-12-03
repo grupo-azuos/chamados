@@ -69,21 +69,14 @@
   /* O "Mostrar" é estado de TELA: some ao sair, como no Paralegal. */
   // svelte-ignore state_referenced_locally
   let kinds = $state<TaskLinkKind[]>([...(data.kinds ?? TASK_MAP_KINDS)]);
-  let isExpanded = $state(false);
-  let isFullCanvas = $state(false);
+  let isFullscreen = $state(false);
 
-  function toggleFullscreen(expanded: boolean) {
-    if (!expanded) {
-      isExpanded = true;
-      isFullCanvas = false;
-      return;
-    }
-    isFullCanvas = !isFullCanvas;
+  function toggleFullscreen() {
+    isFullscreen = !isFullscreen;
   }
 
-  function closeExpanded() {
-    isExpanded = false;
-    isFullCanvas = false;
+  function closeFullscreen() {
+    isFullscreen = false;
   }
 
   const shown = $derived(tasksOfPeople(data.tasks, data.peopleIds));
@@ -132,7 +125,7 @@
   </div>
 {/snippet}
 
-{#snippet body(expanded: boolean)}
+{#snippet body(fullscreen: boolean)}
   {#if mapState?.isLoading}
     <LoadingState data={{ label: 'Carregando as tarefas…' }} />
   {:else if shown.length === 0}
@@ -143,10 +136,10 @@
   {:else}
     <MapCanvas
       data={{ map, summaryText }}
-      state={{ isExpanded: expanded, isFullCanvas: expanded && isFullCanvas }}
+      state={{ isFullscreen: fullscreen }}
       actions={{
         onIslandMove: actions.onIslandMove,
-        onToggleFullscreen: () => toggleFullscreen(expanded),
+        onToggleFullscreen: toggleFullscreen,
       }}
     />
   {/if}
@@ -157,13 +150,11 @@
   {@render body(false)}
   <ExpandableScreen
     data={{ title: 'Mapa dos vínculos', description: 'Cada caixa leva à tela do que ela é. Esc fecha.' }}
-    state={{ isOpen: isExpanded }}
-    actions={{ onClose: closeExpanded }}
+    state={{ isOpen: isFullscreen }}
+    actions={{ onClose: closeFullscreen }}
   >
     <div class="flex h-full flex-col gap-3 p-6">
-      {#if !isFullCanvas}
-        {@render toolbar()}
-      {/if}
+      {@render toolbar()}
       <div class="min-h-0 flex-1">{@render body(true)}</div>
     </div>
   </ExpandableScreen>

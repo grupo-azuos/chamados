@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -79,7 +79,7 @@ describe('AzuosTraceabilityMap', () => {
   });
 
   // feliz
-  it('exposes the standardized map controls (zoom, fit, summary and two-step fullscreen)', async () => {
+  it('exposes the standardized map controls (zoom, fit, summary and one-click fullscreen)', async () => {
     setup();
 
     const region = screen.getByRole('region', { name: 'Mapa de rastreabilidade' });
@@ -94,13 +94,12 @@ describe('AzuosTraceabilityMap', () => {
     await userEvent.click(within(region).getByRole('button', { name: 'Tela cheia' }));
     const dialog = await screen.findByRole('dialog', { name: 'Rastreabilidade' });
     expect(within(dialog).getByRole('button', { name: 'Fiscal' })).toBeInTheDocument();
-
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Tela cheia' }));
-    expect(within(dialog).queryByRole('button', { name: 'Fiscal' })).not.toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Sair da tela cheia' })).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Sair da tela cheia' }));
-    expect(within(dialog).getByRole('button', { name: 'Fiscal' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Rastreabilidade' })).not.toBeInTheDocument();
+    });
   });
 
   // feliz

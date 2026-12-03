@@ -30,7 +30,7 @@ describe('AzuosMapControls', () => {
     render(Harness, {
       props: {
         data: { summaryText: '3 máquinas · 5 chamados' },
-        state: { isFullCanvas: false },
+        state: { isFullscreen: false },
         actions: { onToggleFullscreen },
       },
     });
@@ -46,10 +46,10 @@ describe('AzuosMapControls', () => {
   });
 
   // triste
-  it('switches the label in full-canvas mode and omits optional fullscreen and summary when absent', () => {
+  it('switches the label in fullscreen mode and omits optional fullscreen and summary when absent', () => {
     const first = render(Harness, {
       props: {
-        state: { isFullCanvas: true },
+        state: { isFullscreen: true },
         actions: { onToggleFullscreen: vi.fn() },
       },
     });
