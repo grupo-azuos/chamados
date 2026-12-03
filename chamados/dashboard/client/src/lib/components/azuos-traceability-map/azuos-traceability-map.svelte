@@ -106,22 +106,15 @@
 
   let { data, state: mapState, actions }: AzuosTraceabilityMapProps = $props();
 
-  let isExpanded = $state(false);
-  let isFullCanvas = $state(false);
+  let isFullscreen = $state(false);
   let selectedFilters = $state<TraceabilityFilterKey[]>([]);
 
-  function toggleFullscreen(expanded: boolean) {
-    if (!expanded) {
-      isExpanded = true;
-      isFullCanvas = false;
-      return;
-    }
-    isFullCanvas = !isFullCanvas;
+  function toggleFullscreen() {
+    isFullscreen = !isFullscreen;
   }
 
-  function closeExpanded() {
-    isExpanded = false;
-    isFullCanvas = false;
+  function closeFullscreen() {
+    isFullscreen = false;
   }
 
   const choiceKey = $derived(`${data.focus}:${data.id}`);
@@ -193,7 +186,7 @@
   </div>
 {/snippet}
 
-{#snippet body(expanded: boolean)}
+{#snippet body(fullscreen: boolean)}
   {#if mapState?.error}
     <ErrorState data={{ message: mapState.error }} ui={{ variant: 'inline' }} />
   {:else if !data.id}
@@ -215,8 +208,8 @@
   {:else}
     <MapCanvas
       data={{ map, summaryText }}
-      state={{ isExpanded: expanded, isFullCanvas: expanded && isFullCanvas }}
-      actions={{ onToggleFullscreen: () => toggleFullscreen(expanded) }}
+      state={{ isFullscreen: fullscreen }}
+      actions={{ onToggleFullscreen: toggleFullscreen }}
     />
   {/if}
 {/snippet}
@@ -226,13 +219,11 @@
   {@render body(false)}
   <ExpandableScreen
     data={{ title: 'Rastreabilidade', description: 'Cada caixa leva ao que ela é. Esc fecha.' }}
-    state={{ isOpen: isExpanded }}
-    actions={{ onClose: closeExpanded }}
+    state={{ isOpen: isFullscreen }}
+    actions={{ onClose: closeFullscreen }}
   >
     <div class="flex h-full flex-col gap-3 p-6">
-      {#if !isFullCanvas}
-        {@render toolbar()}
-      {/if}
+      {@render toolbar()}
       <div class="min-h-0 flex-1">{@render body(true)}</div>
     </div>
   </ExpandableScreen>
