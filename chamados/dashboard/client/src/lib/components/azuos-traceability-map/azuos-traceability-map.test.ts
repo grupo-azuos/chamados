@@ -28,16 +28,23 @@ beforeAll(() => {
 function setup(
   over: Partial<{
     id: string;
+    viewMode: 'table' | 'cards' | 'map';
     graph: ReturnType<typeof traceabilityGraphFixture> | null;
     error: string | null;
   }> = {},
 ) {
-  const actions = { onFocusChange: vi.fn(), onOpenPicker: vi.fn() };
+  const actions = {
+    onFocusChange: vi.fn(),
+    onOpenPicker: vi.fn(),
+    onViewModeChange: vi.fn(),
+    onNavigate: vi.fn(),
+  };
   render(TraceabilityMap, {
     props: {
       data: {
         focus: 'department',
         id: over.id ?? '3',
+        viewMode: over.viewMode,
         choiceLabel: 'Fiscal',
         params: 'focus=department&id=3',
         graph: over.graph === undefined ? traceabilityGraphFixture() : over.graph,
@@ -125,5 +132,14 @@ describe('AzuosTraceabilityMap', () => {
     document.body.innerHTML = '';
     setup({ error: 'Sem conexão' });
     expect(screen.getByText('Sem conexão')).toBeInTheDocument();
+  });
+
+  // triste
+  it('hides the view mode toggle when no alternative table or card views are composed', () => {
+    setup();
+
+    expect(
+      screen.queryByRole('group', { name: 'Modo de visualização da rastreabilidade' }),
+    ).not.toBeInTheDocument();
   });
 });

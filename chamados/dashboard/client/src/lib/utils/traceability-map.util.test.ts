@@ -2,11 +2,13 @@ import { type TraceabilityGraph } from '@template/shared/schemas/traceability.sc
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildTraceabilityItems,
   buildTraceabilityMap,
   filterTraceabilityGraph,
   openRecordOf,
   traceabilityCategoryCounts,
   traceabilityHref,
+  traceabilityItemsSummaryText,
   traceabilitySummaryText,
   withoutOpenRecord,
 } from './traceability-map.util';
@@ -273,5 +275,53 @@ describe('traceability map', () => {
   // feliz
   it('formats singular and plural category counts for the bottom summary pill', () => {
     expect(traceabilitySummaryText(GRAPH)).toBe('2 máquinas · 1 chamado · 1 item de estoque');
+  });
+
+  // feliz
+  it('projects linked nodes into sorted list/card items, filtering strictly by selected categories while preserving connections', () => {
+    const params = new URLSearchParams('focus=department&id=3');
+    const allItems = buildTraceabilityItems(GRAPH, params);
+
+    /* O próprio foco (department:3) não entra como linha; ficam máquinas, pessoas, chamado e peça. */
+    expect(allItems.map((item) => item.id)).toEqual([
+      'computer:1',
+      'computer:2',
+      'person:ana',
+      'person:bia',
+      'ticket:9',
+      'part:4',
+    ]);
+    expect(allItems.find((item) => item.id === 'ticket:9')).toMatchObject({
+      kindLabel: 'Chamado',
+      connectedTo: ['PC-FISCAL-01'],
+      isPending: true,
+      href: '?focus=department&id=3&ticket=9',
+    });
+    expect(allItems.find((item) => item.id === 'person:ana')).toMatchObject({
+      personId: 'ana',
+      connectedTo: ['PC-FISCAL-01'],
+      href: '?focus=person&id=ana',
+    });
+    expect(traceabilityItemsSummaryText(allItems)).toBe(
+      '2 máquinas · 1 chamado · 1 item de estoque · 2 pessoas',
+    );
+
+    const onlyTickets = buildTraceabilityItems(GRAPH, params, ['ticket']);
+    expect(onlyTickets.map((item) => item.id)).toEqual(['ticket:9']);
+    expect(onlyTickets[0]!.connectedTo).toEqual(['PC-FISCAL-01']);
+    expect(traceabilityItemsSummaryText(onlyTickets)).toBe('1 chamado');
+  });
+
+  // triste
+  it('returns an empty list when only the focus node exists or no item matches the active filters', () => {
+    expect(
+      buildTraceabilityItems({
+        focusId: 'department:3',
+        nodes: [node('department:3', 'department', 'Fiscal')],
+        edges: [],
+      }),
+    ).toEqual([]);
+    expect(buildTraceabilityItems(GRAPH, new URLSearchParams(), ['disposal'])).toEqual([]);
+    expect(traceabilityItemsSummaryText([])).toBe('');
   });
 });
