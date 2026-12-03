@@ -4,7 +4,9 @@ import {
   createSoftwareProjectDeliverableSchema,
   createSoftwareProjectSchema,
   createSoftwareProjectStatusSchema,
+  softwareDeliverableSearchQuerySchema,
   softwareProjectColorSchema,
+  softwareProjectDeliverableOptionPageSchema,
   softwareProjectSchema,
   softwareProjectStatusSchema,
   updateSoftwareProjectDeliverableSchema,
@@ -123,6 +125,42 @@ describe('software project messages', () => {
     expect(
       createSoftwareProjectDeliverableSchema.safeParse({ title: 'Entrega', dueDate: '31/12/2026' })
         .success,
+    ).toBe(false);
+  });
+
+  // feliz
+  it('validates deliverable link option pages and search queries', () => {
+    const query = softwareDeliverableSearchQuerySchema.parse({
+      search: '  relatório  ',
+      projectId: '2',
+    });
+    expect(query).toEqual({ search: 'relatório', projectId: 2 });
+
+    const page = softwareProjectDeliverableOptionPageSchema.parse({
+      items: [
+        {
+          id: 3,
+          projectId: 2,
+          projectName: 'paralegal',
+          title: 'Painel de prazos',
+          status: 'review',
+          dueDate: '2026-12-10',
+        },
+      ],
+      hasMore: true,
+    });
+    expect(page.hasMore).toBe(true);
+    expect(page.items).toHaveLength(1);
+  });
+
+  // triste
+  it('rejects oversized deliverable search terms or non-positive project ids', () => {
+    expect(
+      softwareDeliverableSearchQuerySchema.safeParse({ search: 'a'.repeat(121) }).success,
+    ).toBe(false);
+    expect(softwareDeliverableSearchQuerySchema.safeParse({ projectId: 0 }).success).toBe(false);
+    expect(
+      softwareProjectDeliverableOptionPageSchema.safeParse({ items: [], hasMore: 'yes' }).success,
     ).toBe(false);
   });
 });

@@ -103,6 +103,13 @@ export const softwareScheduleOptionSchema = z.object({
 
 export type SoftwareScheduleOption = z.infer<typeof softwareScheduleOptionSchema>;
 
+export const softwareScheduleOptionPageSchema = z.object({
+  items: z.array(softwareScheduleOptionSchema),
+  hasMore: z.boolean(),
+});
+
+export type SoftwareScheduleOptionPage = z.infer<typeof softwareScheduleOptionPageSchema>;
+
 export const softwareScheduleSearchQuerySchema = z.object({
   search: z.string().trim().max(120).optional(),
 });

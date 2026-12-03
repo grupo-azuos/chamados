@@ -67,6 +67,15 @@ export type SoftwareProjectDeliverableOption = z.infer<
   typeof softwareProjectDeliverableOptionSchema
 >;
 
+export const softwareProjectDeliverableOptionPageSchema = z.object({
+  items: z.array(softwareProjectDeliverableOptionSchema),
+  hasMore: z.boolean(),
+});
+
+export type SoftwareProjectDeliverableOptionPage = z.infer<
+  typeof softwareProjectDeliverableOptionPageSchema
+>;
+
 export const softwareDeliverableSearchQuerySchema = z.object({
   search: z.string().trim().max(120).optional(),
   projectId: z.coerce.number<number>().int().positive().optional(),
