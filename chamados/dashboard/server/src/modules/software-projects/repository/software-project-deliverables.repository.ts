@@ -81,7 +81,7 @@ export class SoftwareProjectDeliverablesRepository {
         )
       : undefined;
 
-    return runQuery(
+    const rows = await runQuery(
       this.db
         .select({
           id: softwareProjectDeliverables.id,
@@ -106,9 +106,14 @@ export class SoftwareProjectDeliverablesRepository {
           sql`${softwareProjectDeliverables.dueDate} asc nulls last`,
           asc(softwareProjectDeliverables.position),
         )
-        .limit(limit),
+        .limit(limit + 1),
       'buscar entregas de projetos para vínculo',
     );
+
+    return {
+      items: rows.slice(0, limit),
+      hasMore: rows.length > limit,
+    };
   }
 
   async findById(

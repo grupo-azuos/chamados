@@ -70,7 +70,7 @@ export class SoftwareScheduleRepository {
         )
       : undefined;
 
-    return runQuery(
+    const rows = await runQuery(
       this.db
         .select({
           id: softwareScheduleEvents.id,
@@ -85,9 +85,14 @@ export class SoftwareScheduleRepository {
         .leftJoin(softwareProjects, eq(softwareProjects.id, softwareScheduleEvents.projectId))
         .where(and(isNull(softwareScheduleEvents.archivedAt), searchFilter))
         .orderBy(desc(softwareScheduleEvents.date), asc(softwareScheduleEvents.startTime))
-        .limit(limit),
+        .limit(limit + 1),
       'buscar itens do cronograma para vínculo',
     );
+
+    return {
+      items: rows.slice(0, limit),
+      hasMore: rows.length > limit,
+    };
   }
 
   async findById(id: number): Promise<ScheduleEventWithProject | null> {
