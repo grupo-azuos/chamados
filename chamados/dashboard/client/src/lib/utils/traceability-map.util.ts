@@ -30,6 +30,31 @@ export type TraceabilityIslandData = {
 export type TraceabilityMapNode =
   Node<TraceabilityIslandData, 'island'> | Node<TraceabilityItemData, 'item'>;
 
+/** Os três formatos de visualização da Rastreabilidade: lista (tabela), cards e mapa. */
+export const TRACEABILITY_VIEW_MODES = ['table', 'cards', 'map'] as const;
+export type TraceabilityViewMode = (typeof TRACEABILITY_VIEW_MODES)[number];
+
+/** Um item vinculado projetado para as visões Lista e Cards da Rastreabilidade. */
+export type TraceabilityListItem = {
+  id: string;
+  kind: TraceabilityNodeKind;
+  kindLabel: string;
+  category: TraceabilityFilterKey | null;
+  label: string;
+  sublabel: string | null;
+  /** Itens diretamente ligados a este (ex.: computador, pessoa ou departamento). */
+  connectedTo: string[];
+  /** Rótulos das ligações (ex.: "chamado", "responsável", "2 un.", "teve"). */
+  relations: string[];
+  /** Total de ligações únicas no grafo para este item. */
+  linkCount: number;
+  isPending: boolean;
+  isPast: boolean;
+  avatarUrl: string | null;
+  personId: string | null;
+  href: string | null;
+};
+
 export type TraceabilityMap = { nodes: TraceabilityMapNode[]; edges: Edge[] };
 
 /* O rótulo da linha ("chamado", "2 un.") é um chip no padrão: pílula com o fio de 1px, no fundo
@@ -595,3 +620,165 @@ export const TRACEABILITY_KIND_LABELS: Record<TraceabilityNodeKind, string> = {
   disposal: 'Descarte',
   task: 'Tarefa',
 };
+
+const LIST_KIND_ORDER: readonly TraceabilityNodeKind[] = [
+  'computer',
+  'person',
+  'department',
+  'ticket',
+  'task',
+  'part',
+  'inventory',
+  'disposal',
+];
+
+type NodeConnectionSummary = {
+  connectedTo: string[];
+  relations: string[];
+  linkCount: number;
+};
+
+function pushUnique(list: string[], value: string | null | undefined): void {
+  const clean = value?.trim();
+  if (!clean || list.includes(clean)) return;
+  list.push(clean);
+}
+
+function connectionsOf(
+  node: TraceabilityNode,
+  graph: TraceabilityGraph,
+  nodeById: ReadonlyMap<string, TraceabilityNode>,
+): NodeConnectionSummary {
+  const peerNames: string[] = [];
+  const focusNames: string[] = [];
+  const relations: string[] = [];
+  const neighbors = new Set<string>();
+
+  for (const edge of graph.edges) {
+    if (edge.source !== node.id && edge.target !== node.id) continue;
+    const otherId = edge.source === node.id ? edge.target : edge.source;
+    const other = nodeById.get(otherId);
+    if (!other) continue;
+    neighbors.add(otherId);
+    pushUnique(relations, edge.label);
+    pushUnique(otherId === graph.focusId ? focusNames : peerNames, other.label);
+  }
+
+  return {
+    connectedTo: peerNames.length > 0 ? peerNames : focusNames,
+    relations,
+    linkCount: neighbors.size,
+  };
+}
+
+function matchesSelectedCategories(
+  node: TraceabilityNode,
+  wanted: ReadonlySet<TraceabilityFilterKey>,
+): boolean {
+  if (wanted.size === 0) return true;
+  const category = traceabilityCategoryOf(node.kind);
+
+  return category !== null && wanted.has(category);
+}
+
+function compareListItems(a: TraceabilityListItem, b: TraceabilityListItem): number {
+  const kindDiff = LIST_KIND_ORDER.indexOf(a.kind) - LIST_KIND_ORDER.indexOf(b.kind);
+  if (kindDiff !== 0) return kindDiff;
+
+  const pendingDiff = Number(b.isPending) - Number(a.isPending);
+  if (pendingDiff !== 0) return pendingDiff;
+
+  const pastDiff = Number(a.isPast) - Number(b.isPast);
+  if (pastDiff !== 0) return pastDiff;
+
+  return a.label.localeCompare(b.label, 'pt-BR');
+}
+
+/**
+ * Projeta o grafo em uma lista ordenada de itens vinculados para os modos Lista e Cards.
+ *
+ * O ponto de partida (`focusId`) não entra como linha porque já está selecionado na barra; quando
+ * há categorias filtradas nos chips, entram apenas os itens das categorias marcadas (mantendo na
+ * coluna de vínculo a referência à máquina ou pessoa a que estão ligados).
+ */
+export function buildTraceabilityItems(
+  graph: TraceabilityGraph,
+  params: URLSearchParams = new URLSearchParams(),
+  selectedFilters: readonly TraceabilityFilterKey[] = [],
+): TraceabilityListItem[] {
+  const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+  const wanted = new Set(selectedFilters);
+
+  return graph.nodes
+    .filter((node) => node.id !== graph.focusId && matchesSelectedCategories(node, wanted))
+    .map((node) => {
+      const connection = connectionsOf(node, graph, nodeById);
+      return {
+        id: node.id,
+        kind: node.kind,
+        kindLabel: TRACEABILITY_KIND_LABELS[node.kind],
+        category: traceabilityCategoryOf(node.kind),
+        label: node.label,
+        sublabel: node.sublabel,
+        connectedTo: connection.connectedTo,
+        relations: connection.relations,
+        linkCount: connection.linkCount,
+        isPending: node.isPending,
+        isPast: node.isPast,
+        avatarUrl: node.avatarUrl,
+        personId: node.kind === 'person' ? node.id.slice('person:'.length) : null,
+        href: traceabilityHref(node, params),
+      };
+    })
+    .sort(compareListItems);
+}
+
+function tallyListItem(
+  item: TraceabilityListItem,
+  counts: Record<TraceabilityFilterKey, number>,
+  anchors: { people: number; departments: number },
+): void {
+  if (item.category) {
+    counts[item.category] += 1;
+    return;
+  }
+  if (item.kind === 'person') {
+    anchors.people += 1;
+    return;
+  }
+  if (item.kind === 'department') {
+    anchors.departments += 1;
+  }
+}
+
+/** Resumo curto para o rodapé da lista e barra de cards, fiel aos itens visíveis. */
+export function traceabilityItemsSummaryText(items: readonly TraceabilityListItem[]): string {
+  const counts: Record<TraceabilityFilterKey, number> = {
+    computer: 0,
+    ticket: 0,
+    stock: 0,
+    disposal: 0,
+    task: 0,
+  };
+  const anchors = { people: 0, departments: 0 };
+
+  for (const item of items) {
+    tallyListItem(item, counts, anchors);
+  }
+
+  const parts = TRACEABILITY_FILTER_KEYS.filter((key) => counts[key] > 0).map((key) => {
+    const total = counts[key];
+    const [singular, plural] = SUMMARY_NOUNS[key];
+    return `${total} ${total === 1 ? singular : plural}`;
+  });
+  if (anchors.people > 0) {
+    parts.push(`${anchors.people} ${anchors.people === 1 ? 'pessoa' : 'pessoas'}`);
+  }
+  if (anchors.departments > 0) {
+    parts.push(
+      `${anchors.departments} ${anchors.departments === 1 ? 'departamento' : 'departamentos'}`,
+    );
+  }
+
+  return parts.join(' · ');
+}
