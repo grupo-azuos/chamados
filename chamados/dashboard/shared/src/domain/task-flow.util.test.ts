@@ -4,8 +4,10 @@ import {
   addDays,
   canMoveTask,
   isTaskDueSoon,
+  isTaskLinkKindOf,
   isTaskOverdue,
   maintenanceTaskNeed,
+  taskLinkKindsOf,
   taskStatusAfterSteps,
   taskStatusFromTicket,
 } from './task-flow.util';
@@ -126,5 +128,28 @@ describe('addDays', () => {
   // feliz
   it('crosses month ends by the calendar', () => {
     expect(addDays('2026-11-28', 7)).toBe('2026-12-05');
+  });
+});
+
+describe('taskLinkKindsOf / isTaskLinkKindOf', () => {
+  // feliz
+  it('exposes schedule events, projects and deliverables for Sistema tasks', () => {
+    expect(taskLinkKindsOf('sistema')).toEqual([
+      'ticket',
+      'schedule_event',
+      'project',
+      'project_deliverable',
+    ]);
+    expect(isTaskLinkKindOf('sistema', 'schedule_event')).toBe(true);
+    expect(isTaskLinkKindOf('sistema', 'project')).toBe(true);
+    expect(isTaskLinkKindOf('sistema', 'project_deliverable')).toBe(true);
+  });
+
+  // triste
+  it('keeps infra and sistema link kinds isolated by module', () => {
+    expect(isTaskLinkKindOf('sistema', 'computer')).toBe(false);
+    expect(isTaskLinkKindOf('infra', 'schedule_event')).toBe(false);
+    expect(isTaskLinkKindOf('infra', 'project')).toBe(false);
+    expect(isTaskLinkKindOf('infra', 'project_deliverable')).toBe(false);
   });
 });

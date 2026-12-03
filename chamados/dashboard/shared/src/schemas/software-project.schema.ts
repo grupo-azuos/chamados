@@ -53,6 +53,27 @@ export const softwareProjectDeliverableSchema = z.object({
 
 export type SoftwareProjectDeliverable = z.infer<typeof softwareProjectDeliverableSchema>;
 
+/** Entrega resumida com o nome do projeto para busca de vínculos em Tarefas de Sistema. */
+export const softwareProjectDeliverableOptionSchema = z.object({
+  id: z.number().int(),
+  projectId: z.number().int(),
+  projectName: z.string(),
+  title: z.string(),
+  status: projectDeliverableStatusSchema,
+  dueDate: isoDaySchema.nullable(),
+});
+
+export type SoftwareProjectDeliverableOption = z.infer<
+  typeof softwareProjectDeliverableOptionSchema
+>;
+
+export const softwareDeliverableSearchQuerySchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  projectId: z.coerce.number<number>().int().positive().optional(),
+});
+
+export type SoftwareDeliverableSearchQuery = z.infer<typeof softwareDeliverableSearchQuerySchema>;
+
 export const createSoftwareProjectDeliverableSchema = z.object({
   title: z
     .string({ error: 'Informe o título da entrega' })
