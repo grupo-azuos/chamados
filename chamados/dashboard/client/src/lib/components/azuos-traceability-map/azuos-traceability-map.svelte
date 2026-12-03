@@ -33,12 +33,22 @@
   import {
     type TraceabilityFilterKey,
     type TraceabilityListItem,
+    type TraceabilityTreeRow,
     type TraceabilityViewMode,
   } from '$lib/utils/traceability-map.util';
 
   export type TraceabilityViewRenderProps = {
     items: TraceabilityListItem[];
     summaryText: string;
+    onOpen: (item: TraceabilityListItem) => void;
+  };
+
+  export type TraceabilityTableViewRenderProps = {
+    rows: TraceabilityTreeRow[];
+    totalCount: number;
+    summaryText: string;
+    resetKey: string;
+    isAutoExpanded: boolean;
     onOpen: (item: TraceabilityListItem) => void;
   };
 
@@ -65,8 +75,8 @@
       /** Abre o destino de um item da lista/cards (diálogo de detalhe ou troca de foco). */
       onNavigate?: (href: string) => void;
     };
-    /** Conteúdo do modo Lista, composto pela rota da feature. */
-    tableView?: Snippet<[TraceabilityViewRenderProps]>;
+    /** Conteúdo do modo Lista (tabela colapsável), composto pela rota da feature. */
+    tableView?: Snippet<[TraceabilityTableViewRenderProps]>;
     /** Conteúdo do modo Cards, composto pela rota da feature. */
     cardsView?: Snippet<[TraceabilityViewRenderProps]>;
   };
@@ -125,6 +135,7 @@
   import {
     buildTraceabilityItems,
     buildTraceabilityMap,
+    buildTraceabilityTree,
     filterTraceabilityGraph,
     traceabilityCategoryCounts,
     traceabilityItemsSummaryText,
@@ -204,12 +215,20 @@
     data.graph ? buildTraceabilityItems(data.graph, searchParams, selectedFilters) : [],
   );
 
+  const treeRows = $derived(
+    data.graph ? buildTraceabilityTree(data.graph, searchParams, selectedFilters) : [],
+  );
+
   const listSummaryText = $derived(traceabilityItemsSummaryText(listItems));
+
+  const tableResetKey = $derived(`${choiceKey}:${selectedFilters.join(',')}`);
 
   const isViewEmpty = $derived(
     effectiveViewMode === 'map'
       ? !map || map.nodes.length === 0
-      : listItems.length === 0,
+      : effectiveViewMode === 'table'
+        ? treeRows.length === 0
+        : listItems.length === 0,
   );
 
   function toggleFilter(key: string) {
@@ -283,7 +302,14 @@
       ui={{ icon: Network }}
     />
   {:else if effectiveViewMode === 'table' && tableView}
-    {@render tableView({ items: listItems, summaryText: listSummaryText, onOpen: handleOpenItem })}
+    {@render tableView({
+      rows: treeRows,
+      totalCount: listItems.length,
+      summaryText: listSummaryText,
+      resetKey: tableResetKey,
+      isAutoExpanded: selectedFilters.length > 0,
+      onOpen: handleOpenItem,
+    })}
   {:else if effectiveViewMode === 'cards' && cardsView}
     {@render cardsView({ items: listItems, summaryText: listSummaryText, onOpen: handleOpenItem })}
   {:else if map}

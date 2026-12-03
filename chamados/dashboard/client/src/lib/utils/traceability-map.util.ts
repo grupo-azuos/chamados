@@ -55,6 +55,32 @@ export type TraceabilityListItem = {
   href: string | null;
 };
 
+/** Um filho exibido sob uma linha colapsável da tabela de rastreabilidade. */
+export type TraceabilityTreeChild = {
+  /** Chave única na árvore (`${parentId}->${item.id}`): um item ligado a 2 máquinas aparece em ambas. */
+  key: string;
+  item: TraceabilityListItem;
+  /** Rótulo da ligação direta entre o pai e este filho (ex.: "chamado", "responsável", "2 un."). */
+  relationLabel: string | null;
+  isPastEdge: boolean;
+  isPendingEdge: boolean;
+};
+
+/** Uma linha de topo da tabela colapsável da Rastreabilidade: máquina ou grupo de vínculos diretos. */
+export type TraceabilityTreeRow = {
+  id: string;
+  rowKind: 'item' | 'group';
+  item: TraceabilityListItem | null;
+  label: string;
+  sublabel: string | null;
+  kind: TraceabilityNodeKind;
+  kindLabel: string;
+  relationLabel: string | null;
+  isPending: boolean;
+  isPast: boolean;
+  children: TraceabilityTreeChild[];
+};
+
 export type TraceabilityMap = { nodes: TraceabilityMapNode[]; edges: Edge[] };
 
 /* O rótulo da linha ("chamado", "2 un.") é um chip no padrão: pílula com o fio de 1px, no fundo
@@ -694,6 +720,32 @@ function compareListItems(a: TraceabilityListItem, b: TraceabilityListItem): num
   return a.label.localeCompare(b.label, 'pt-BR');
 }
 
+function toListItem(
+  node: TraceabilityNode,
+  graph: TraceabilityGraph,
+  nodeById: ReadonlyMap<string, TraceabilityNode>,
+  params: URLSearchParams,
+): TraceabilityListItem {
+  const connection = connectionsOf(node, graph, nodeById);
+
+  return {
+    id: node.id,
+    kind: node.kind,
+    kindLabel: TRACEABILITY_KIND_LABELS[node.kind],
+    category: traceabilityCategoryOf(node.kind),
+    label: node.label,
+    sublabel: node.sublabel,
+    connectedTo: connection.connectedTo,
+    relations: connection.relations,
+    linkCount: connection.linkCount,
+    isPending: node.isPending,
+    isPast: node.isPast,
+    avatarUrl: node.avatarUrl,
+    personId: node.kind === 'person' ? node.id.slice('person:'.length) : null,
+    href: traceabilityHref(node, params),
+  };
+}
+
 /**
  * Projeta o grafo em uma lista ordenada de itens vinculados para os modos Lista e Cards.
  *
@@ -711,26 +763,388 @@ export function buildTraceabilityItems(
 
   return graph.nodes
     .filter((node) => node.id !== graph.focusId && matchesSelectedCategories(node, wanted))
-    .map((node) => {
-      const connection = connectionsOf(node, graph, nodeById);
-      return {
-        id: node.id,
-        kind: node.kind,
-        kindLabel: TRACEABILITY_KIND_LABELS[node.kind],
-        category: traceabilityCategoryOf(node.kind),
-        label: node.label,
-        sublabel: node.sublabel,
-        connectedTo: connection.connectedTo,
-        relations: connection.relations,
-        linkCount: connection.linkCount,
-        isPending: node.isPending,
-        isPast: node.isPast,
-        avatarUrl: node.avatarUrl,
-        personId: node.kind === 'person' ? node.id.slice('person:'.length) : null,
-        href: traceabilityHref(node, params),
-      };
-    })
+    .map((node) => toListItem(node, graph, nodeById, params))
     .sort(compareListItems);
+}
+
+const TREE_CHILD_KIND_ORDER: readonly TraceabilityNodeKind[] = [
+  'department',
+  'person',
+  'ticket',
+  'task',
+  'part',
+  'inventory',
+  'disposal',
+  'computer',
+];
+
+type TreeGroupSpec = {
+  key: Exclude<TraceabilityFilterKey, 'computer'>;
+  directLabel: string;
+  computerLabel: string;
+  kind: TraceabilityNodeKind;
+  kindLabel: string;
+  kinds: readonly TraceabilityNodeKind[];
+};
+
+const TREE_WORK_GROUPS: readonly TreeGroupSpec[] = [
+  {
+    key: 'ticket',
+    directLabel: 'Chamados diretos',
+    computerLabel: 'Chamados',
+    kind: 'ticket',
+    kindLabel: 'Chamado',
+    kinds: ['ticket'],
+  },
+  {
+    key: 'task',
+    directLabel: 'Tarefas diretas',
+    computerLabel: 'Tarefas',
+    kind: 'task',
+    kindLabel: 'Tarefa',
+    kinds: ['task'],
+  },
+  {
+    key: 'stock',
+    directLabel: 'Estoque direto',
+    computerLabel: 'Estoque',
+    kind: 'part',
+    kindLabel: 'Estoque',
+    kinds: ['part', 'inventory'],
+  },
+  {
+    key: 'disposal',
+    directLabel: 'Descarte direto',
+    computerLabel: 'Descarte',
+    kind: 'disposal',
+    kindLabel: 'Descarte',
+    kinds: ['disposal'],
+  },
+];
+
+function compareTreeChildren(a: TraceabilityTreeChild, b: TraceabilityTreeChild): number {
+  const kindDiff =
+    TREE_CHILD_KIND_ORDER.indexOf(a.item.kind) - TREE_CHILD_KIND_ORDER.indexOf(b.item.kind);
+  if (kindDiff !== 0) return kindDiff;
+
+  const pendingDiff =
+    Number(b.item.isPending || b.isPendingEdge) - Number(a.item.isPending || a.isPendingEdge);
+  if (pendingDiff !== 0) return pendingDiff;
+
+  const pastDiff = Number(a.item.isPast || a.isPastEdge) - Number(b.item.isPast || b.isPastEdge);
+  if (pastDiff !== 0) return pastDiff;
+
+  return a.item.label.localeCompare(b.item.label, 'pt-BR');
+}
+
+function compareComputerRows(a: TraceabilityTreeRow, b: TraceabilityTreeRow): number {
+  const pendingDiff = Number(b.isPending) - Number(a.isPending);
+  if (pendingDiff !== 0) return pendingDiff;
+
+  const pastDiff = Number(a.isPast) - Number(b.isPast);
+  if (pastDiff !== 0) return pastDiff;
+
+  return a.label.localeCompare(b.label, 'pt-BR');
+}
+
+function edgeBetween(
+  edges: readonly TraceabilityEdge[],
+  leftId: string,
+  rightId: string,
+): TraceabilityEdge | null {
+  return (
+    edges.find(
+      (edge) =>
+        (edge.source === leftId && edge.target === rightId) ||
+        (edge.source === rightId && edge.target === leftId),
+    ) ?? null
+  );
+}
+
+function childOf(
+  parentId: string,
+  item: TraceabilityListItem,
+  edge: TraceabilityEdge | null,
+): TraceabilityTreeChild {
+  return {
+    key: `${parentId}->${item.id}`,
+    item,
+    relationLabel: edge?.label ?? item.relations[0] ?? null,
+    isPastEdge: Boolean(edge?.isPast),
+    isPendingEdge: Boolean(edge?.isPending),
+  };
+}
+
+function isChildPending(child: TraceabilityTreeChild): boolean {
+  return child.item.isPending || child.isPendingEdge;
+}
+
+function matchesTreeChildFilter(
+  item: TraceabilityListItem,
+  wanted: ReadonlySet<TraceabilityFilterKey>,
+): boolean {
+  if (wanted.size === 0) return true;
+
+  return item.category !== null && wanted.has(item.category);
+}
+
+function peerIdOf(edge: TraceabilityEdge, nodeId: string): string | null {
+  if (edge.source === nodeId) return edge.target;
+  if (edge.target === nodeId) return edge.source;
+
+  return null;
+}
+
+function childrenOfComputer(
+  computerId: string,
+  filtered: TraceabilityGraph,
+  itemById: ReadonlyMap<string, TraceabilityListItem>,
+  wanted: ReadonlySet<TraceabilityFilterKey>,
+): TraceabilityTreeChild[] {
+  const seen = new Set<string>();
+  const children: TraceabilityTreeChild[] = [];
+
+  for (const edge of filtered.edges) {
+    const otherId = peerIdOf(edge, computerId);
+    if (!otherId || otherId === filtered.focusId || seen.has(otherId)) continue;
+    const otherItem = itemById.get(otherId);
+    if (!otherItem || !matchesTreeChildFilter(otherItem, wanted)) continue;
+
+    seen.add(otherId);
+    children.push(childOf(computerId, otherItem, edge));
+  }
+
+  return children.sort(compareTreeChildren);
+}
+
+function shouldSkipFilteredComputer(
+  wanted: ReadonlySet<TraceabilityFilterKey>,
+  childCount: number,
+): boolean {
+  return wanted.size > 0 && !wanted.has('computer') && childCount === 0;
+}
+
+function buildComputerTreeRow(
+  node: TraceabilityNode,
+  filtered: TraceabilityGraph,
+  itemById: ReadonlyMap<string, TraceabilityListItem>,
+  wanted: ReadonlySet<TraceabilityFilterKey>,
+  placedChildIds: Set<string>,
+): TraceabilityTreeRow | null {
+  const item = itemById.get(node.id);
+  if (!item) return null;
+
+  const children = childrenOfComputer(node.id, filtered, itemById, wanted);
+  for (const child of children) placedChildIds.add(child.item.id);
+  if (shouldSkipFilteredComputer(wanted, children.length)) return null;
+
+  const focusEdge = edgeBetween(filtered.edges, filtered.focusId, node.id);
+
+  return {
+    id: node.id,
+    rowKind: 'item',
+    item,
+    label: item.label,
+    sublabel: item.sublabel,
+    kind: 'computer',
+    kindLabel: item.kindLabel,
+    relationLabel: focusEdge?.label ?? item.relations[0] ?? null,
+    isPending: item.isPending || children.some(isChildPending),
+    isPast: item.isPast || Boolean(focusEdge?.isPast),
+    children,
+  };
+}
+
+function buildComputerTreeRows(
+  filtered: TraceabilityGraph,
+  itemById: ReadonlyMap<string, TraceabilityListItem>,
+  wanted: ReadonlySet<TraceabilityFilterKey>,
+  placedChildIds: Set<string>,
+): TraceabilityTreeRow[] {
+  const rows: TraceabilityTreeRow[] = [];
+
+  for (const node of filtered.nodes) {
+    if (node.kind !== 'computer' || node.id === filtered.focusId) continue;
+    const row = buildComputerTreeRow(node, filtered, itemById, wanted, placedChildIds);
+    if (row) rows.push(row);
+  }
+
+  return rows.sort(compareComputerRows);
+}
+
+function buildGroupRow(
+  id: string,
+  label: string,
+  sublabel: string,
+  kind: TraceabilityNodeKind,
+  kindLabel: string,
+  relationLabel: string,
+  children: TraceabilityTreeChild[],
+): TraceabilityTreeRow {
+  return {
+    id,
+    rowKind: 'group',
+    item: null,
+    label,
+    sublabel,
+    kind,
+    kindLabel,
+    relationLabel,
+    isPending: children.some((child) => child.item.isPending || child.isPendingEdge),
+    isPast: children.length > 0 && children.every((child) => child.item.isPast || child.isPastEdge),
+    children,
+  };
+}
+
+function anchorGroupMeta(children: readonly TraceabilityTreeChild[]): {
+  label: string;
+  kind: TraceabilityNodeKind;
+  kindLabel: string;
+} {
+  const hasPerson = children.some((child) => child.item.kind === 'person');
+  const hasDepartment = children.some((child) => child.item.kind === 'department');
+  if (hasPerson && hasDepartment) {
+    return { label: 'Departamento e responsáveis', kind: 'person', kindLabel: 'Vínculo' };
+  }
+  if (hasDepartment) {
+    return { label: 'Departamento', kind: 'department', kindLabel: 'Departamento' };
+  }
+
+  return { label: 'Responsáveis', kind: 'person', kindLabel: 'Pessoa' };
+}
+
+function buildAnchorGroupRow(
+  remaining: readonly TraceabilityNode[],
+  filtered: TraceabilityGraph,
+  itemById: ReadonlyMap<string, TraceabilityListItem>,
+  sublabel: string,
+): TraceabilityTreeRow | null {
+  const anchorNodes = remaining.filter(
+    (node) => node.kind === 'department' || node.kind === 'person',
+  );
+  if (anchorNodes.length === 0) return null;
+
+  const groupId = 'group:anchors';
+  const children = anchorNodes
+    .map((node) => {
+      const item = itemById.get(node.id);
+      if (!item) return null;
+      return childOf(groupId, item, edgeBetween(filtered.edges, filtered.focusId, node.id));
+    })
+    .filter((child): child is TraceabilityTreeChild => child !== null)
+    .sort(compareTreeChildren);
+  if (children.length === 0) return null;
+
+  const meta = anchorGroupMeta(children);
+
+  return buildGroupRow(groupId, meta.label, sublabel, meta.kind, meta.kindLabel, 'vínculo direto', children);
+}
+
+function buildWorkGroupRows(
+  remaining: readonly TraceabilityNode[],
+  filtered: TraceabilityGraph,
+  itemById: ReadonlyMap<string, TraceabilityListItem>,
+  isComputerFocus: boolean,
+  hasComputers: boolean,
+): TraceabilityTreeRow[] {
+  const rows: TraceabilityTreeRow[] = [];
+  const sublabel = isComputerFocus
+    ? 'Ligados a esta máquina'
+    : hasComputers
+      ? 'Sem computador vinculado'
+      : 'Ligados ao ponto de partida';
+
+  for (const spec of TREE_WORK_GROUPS) {
+    const nodes = remaining.filter((node) => spec.kinds.includes(node.kind));
+    if (nodes.length === 0) continue;
+
+    const groupId = `group:direct:${spec.key}`;
+    const children = nodes
+      .map((node) => {
+        const item = itemById.get(node.id);
+        if (!item) return null;
+        return childOf(groupId, item, edgeBetween(filtered.edges, filtered.focusId, node.id));
+      })
+      .filter((child): child is TraceabilityTreeChild => child !== null)
+      .sort(compareTreeChildren);
+    if (children.length === 0) continue;
+
+    rows.push(
+      buildGroupRow(
+        groupId,
+        isComputerFocus ? spec.computerLabel : spec.directLabel,
+        sublabel,
+        spec.kind,
+        spec.kindLabel,
+        isComputerFocus ? 'máquina' : 'vínculo direto',
+        children,
+      ),
+    );
+  }
+
+  return rows;
+}
+
+/**
+ * Projeta o grafo em uma árvore colapsável para o modo Lista da Rastreabilidade, espelhando o
+ * agrupamento do Mapa:
+ * - Foco em departamento ou pessoa: cada computador é uma linha colapsável com seus responsáveis,
+ *   departamento, chamados, tarefas, estoque e descartes; vínculos diretos sem computador entram
+ *   em grupos colapsáveis por categoria (ex.: "Chamados diretos").
+ * - Foco em computador: linhas colapsáveis por grupo ("Departamento e responsáveis", "Chamados",
+ *   "Tarefas", "Estoque" e "Descarte").
+ */
+export function buildTraceabilityTree(
+  graph: TraceabilityGraph,
+  params: URLSearchParams = new URLSearchParams(),
+  selectedFilters: readonly TraceabilityFilterKey[] = [],
+): TraceabilityTreeRow[] {
+  const filtered = filterTraceabilityGraph(graph, selectedFilters);
+  if (filtered.nodes.length === 0) return [];
+
+  const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+  const itemById = new Map(
+    filtered.nodes
+      .filter((node) => node.id !== filtered.focusId)
+      .map((node) => [node.id, toListItem(node, graph, nodeById, params)]),
+  );
+  const wanted = new Set(selectedFilters);
+  const isComputerFocus = filtered.focusId.startsWith('computer:');
+  const placedChildIds = new Set<string>();
+
+  const computerRows = isComputerFocus
+    ? []
+    : buildComputerTreeRows(filtered, itemById, wanted, placedChildIds);
+
+  const remaining = filtered.nodes.filter((node) => {
+    if (node.id === filtered.focusId) return false;
+    if (node.kind === 'computer' || placedChildIds.has(node.id)) return false;
+
+    return matchesSelectedCategories(node, wanted);
+  });
+
+  const anchorRow =
+    wanted.size === 0
+      ? buildAnchorGroupRow(
+          remaining,
+          filtered,
+          itemById,
+          isComputerFocus ? 'Ligados a esta máquina' : 'Ligados ao ponto de partida',
+        )
+      : null;
+  const workRows = buildWorkGroupRows(
+    remaining,
+    filtered,
+    itemById,
+    isComputerFocus,
+    computerRows.length > 0,
+  );
+
+  if (isComputerFocus) {
+    return [...(anchorRow ? [anchorRow] : []), ...workRows];
+  }
+
+  return [...computerRows, ...workRows, ...(anchorRow ? [anchorRow] : [])];
 }
 
 function tallyListItem(

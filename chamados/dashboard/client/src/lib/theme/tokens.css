@@ -100,10 +100,10 @@
   --card-border-color: transparent;
   --card-background: var(--card);
   --elevation-card:
-    0 0 0 1px color-mix(in oklch, var(--foreground) 6%, transparent), 0 6px 24px rgb(0 0 0 / 0.07);
+    0 0 0 1px color-mix(in oklch, var(--foreground) 6%, transparent), 0 2px 8px rgb(0 0 0 / 0.06);
   --elevation-button: 0 1px 2px rgb(0 0 0 / 0.08);
   --elevation-card-hover:
-    0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent), 0 14px 36px rgb(0 0 0 / 0.12);
+    0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent), 0 4px 12px rgb(0 0 0 / 0.09);
   --control-height: 44px;
   --heading-weight: 700;
   --heading-tracking: -0.02em;
@@ -383,12 +383,12 @@
 
   color-scheme: dark;
 
-  /* No escuro a sombra quase não aparece: o fio de 1px é o que separa o card do fundo. */
+  /* No escuro o fio de 1px separa o card do fundo e a sombra curta não corta em contêineres com rolagem. */
   --elevation-card:
-    0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent), 0 10px 30px rgb(0 0 0 / 0.35);
+    0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent), 0 2px 8px rgb(0 0 0 / 0.22);
   --elevation-button: 0 1px 2px rgb(0 0 0 / 0.3);
   --elevation-card-hover:
-    0 0 0 1px color-mix(in oklch, var(--foreground) 12%, transparent), 0 16px 40px rgb(0 0 0 / 0.5);
+    0 0 0 1px color-mix(in oklch, var(--foreground) 12%, transparent), 0 4px 12px rgb(0 0 0 / 0.3);
   --segment-selected: #48484c;
   --card-selected: #0a84ff;
   --card-selected-hover: #409cff;
