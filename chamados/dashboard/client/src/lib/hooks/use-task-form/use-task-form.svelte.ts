@@ -12,6 +12,7 @@ import { partsApi } from '$lib/api/parts.api';
 import { tasksApi } from '$lib/api/tasks.api';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { TASKS_QUERY_KEY } from '$lib/hooks/use-task-list/use-task-list.svelte';
+import { SOFTWARE_PROJECTS_QUERY_KEY } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { type FormFieldState } from '$lib/types/form-field.type';
 
@@ -186,6 +187,7 @@ export function useTaskFormModel(options: {
       onSuccess: (task) => {
         error = null;
         void queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+        void queryClient.invalidateQueries({ queryKey: SOFTWARE_PROJECTS_QUERY_KEY });
         options.onSaved(task);
       },
       onError: (failure: unknown) => {
@@ -233,6 +235,8 @@ export function useTaskFormModel(options: {
     actions: {
       onChange: (name, value) => {
         values[name] = value;
+        /* O prazo na tela é só data: alterar ou limpar o dia limpa eventual hora antiga. */
+        if (name === 'dueDate') values.dueTime = '';
       },
       onPeopleChange: (ids) => {
         peopleIds = ids;

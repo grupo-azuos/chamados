@@ -553,20 +553,32 @@ function statusChange(status: TaskStatus, actor: string): Partial<TaskInsert> {
   };
 }
 
-function updateChangeOf(
+function resolvedDueTimeOf(input: UpdateTaskInput): string | null | undefined {
+  if (input.dueTime !== undefined) return input.dueTime ?? null;
+  /* Sem data de prazo não pode sobrar hora antiga (a tabela recusa `due_time` sem `due_date`). */
+  if (input.dueDate === null) return null;
+
+  return undefined;
+}
+
+export function updateChangeOf(
   input: UpdateTaskInput,
   ownerId: string | null | undefined,
   actor: string,
 ): Partial<TaskInsert> {
-  const change: Partial<TaskInsert> = { updatedBy: actor };
-  if (input.title !== undefined) change.title = input.title;
-  if (input.description !== undefined) change.description = input.description ?? null;
-  if (ownerId !== undefined) change.ownerId = ownerId;
-  if (input.startDate !== undefined) change.startDate = input.startDate;
-  if (input.dueDate !== undefined) change.dueDate = input.dueDate ?? null;
-  if (input.dueTime !== undefined) change.dueTime = input.dueTime ?? null;
+  const fields: Partial<TaskInsert> = {
+    title: input.title,
+    description: input.description === undefined ? undefined : (input.description ?? null),
+    ownerId,
+    startDate: input.startDate,
+    dueDate: input.dueDate === undefined ? undefined : (input.dueDate ?? null),
+    dueTime: resolvedDueTimeOf(input),
+  };
+  const defined = Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined),
+  ) as Partial<TaskInsert>;
 
-  return change;
+  return { updatedBy: actor, ...defined };
 }
 
 /** A tarefa da manutenção que a máquina pede: começa hoje (ou no dia em que venceu). */

@@ -54,6 +54,7 @@ function setup(
     onAddDeliverable: vi.fn(),
     onEditDeliverable: vi.fn(),
     onDeliverableStatusChange: vi.fn(),
+    onTaskDueDateChange: vi.fn(),
   };
   render(ProjectMap, {
     props: {
@@ -275,6 +276,18 @@ describe('AzuosProjectMap', () => {
   it('shows empty state when there are no projects and error state when loading fails', () => {
     setup({ entries: [] });
     expect(screen.getByText('Nenhum projeto no mapa')).toBeInTheDocument();
+  });
+
+  // feliz
+  it('updates a task deadline directly from Project Map clusters using quick options', async () => {
+    const actions = setup();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Definir prazo da tarefa Ajustar filtro do mapa' }),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Sem prazo' }));
+
+    expect(actions.onTaskDueDateChange).toHaveBeenCalledWith(1000, null);
   });
 
   // triste

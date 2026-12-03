@@ -10,12 +10,14 @@ import { derived, writable } from 'svelte/store';
 
 import { readError } from '$lib/api/http-client';
 import { softwareProjectsApi } from '$lib/api/software-projects.api';
+import { tasksApi } from '$lib/api/tasks.api';
 import { ticketsApi } from '$lib/api/tickets.api';
 import { type AzuosPersonPickerPerson } from '$lib/components/azuos-person-picker-field/azuos-person-picker-field.svelte';
 import { mirrorStore } from '$lib/hooks/use-mirror-store/use-mirror-store.svelte';
 import { useNotice } from '$lib/hooks/use-notice/use-notice';
 import { persistedFilterStore } from '$lib/hooks/use-persisted-filters/use-persisted-filters.svelte';
 import { SOFTWARE_PROJECTS_QUERY_KEY } from '$lib/hooks/use-software-project-list/use-software-project-list.svelte';
+import { TASKS_QUERY_KEY } from '$lib/hooks/use-task-list/use-task-list.svelte';
 import { TICKETS_QUERY_KEY } from '$lib/hooks/use-ticket-list/use-ticket-list.svelte';
 import {
   buildProjectMapShareUrl,
@@ -63,7 +65,12 @@ export type ProjectMapModel = {
     personId: string;
     people: AzuosPersonPickerPerson[];
   };
-  state: { isLoading: boolean; isUpdatingStatus?: boolean; error: string | null };
+  state: {
+    isLoading: boolean;
+    isUpdatingStatus?: boolean;
+    isUpdatingDeadline?: boolean;
+    error: string | null;
+  };
   actions: {
     onSearchChange: (search: string) => void;
     onViewChange: (view: ProjectView) => void;
@@ -79,6 +86,7 @@ export type ProjectMapModel = {
       deliverableId: number,
       status: ProjectDeliverableStatus,
     ) => void;
+    onTaskDueDateChange?: (taskId: number, dueDate: string | null) => void;
   };
 };
 
@@ -258,6 +266,24 @@ export function useProjectMapModel(): ProjectMapModel {
       },
     }),
   );
+  const taskDueDateMutation = mirrorStore(
+    createMutation({
+      mutationFn: (input: { taskId: number; dueDate: string | null }) =>
+        tasksApi.update(input.taskId, { dueDate: input.dueDate, dueTime: null }),
+      onSuccess: (_data, variables) => {
+        void queryClient.invalidateQueries({ queryKey: SOFTWARE_PROJECTS_QUERY_KEY });
+        void queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+        notice.show(
+          variables.dueDate
+            ? 'Prazo da tarefa atualizado.'
+            : 'Prazo da tarefa removido.',
+        );
+      },
+      onError: (err) => {
+        notice.show(readError(err) ?? 'Não foi possível atualizar o prazo da tarefa.', 'danger');
+      },
+    }),
+  );
 
   const update = (change: Partial<ProjectMapPrefs>) =>
     prefsStore.update((current) => ({ ...current, ...change }));
@@ -333,6 +359,9 @@ export function useProjectMapModel(): ProjectMapModel {
       get isUpdatingStatus() {
         return deliverableStatusMutation.current.isPending;
       },
+      get isUpdatingDeadline() {
+        return taskDueDateMutation.current.isPending;
+      },
       get error() {
         return map.current.error ? readError(map.current.error) : null;
       },
@@ -354,6 +383,10 @@ export function useProjectMapModel(): ProjectMapModel {
       onDeliverableStatusChange: (projectId, deliverableId, status) => {
         if (deliverableStatusMutation.current.isPending) return;
         deliverableStatusMutation.current.mutate({ projectId, deliverableId, status });
+      },
+      onTaskDueDateChange: (taskId, dueDate) => {
+        if (taskDueDateMutation.current.isPending) return;
+        taskDueDateMutation.current.mutate({ taskId, dueDate });
       },
     },
   };
