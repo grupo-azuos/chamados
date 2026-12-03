@@ -53,6 +53,20 @@ function makeService(row = eventRow()) {
     update: vi.fn().mockResolvedValue(row),
     setArchived: vi.fn().mockResolvedValue(undefined),
     listBetween: vi.fn().mockResolvedValue([row]),
+    searchActive: vi.fn().mockResolvedValue({
+      items: [
+        {
+          id: row.id,
+          projectId: row.projectId,
+          projectName: row.projectName,
+          kind: row.kind,
+          title: row.title,
+          date: row.date,
+          startTime: row.startTime,
+        },
+      ],
+      hasMore: false,
+    }),
   } as unknown as SoftwareScheduleRepository;
 
   return { service: new SoftwareScheduleService(repository), repository };
@@ -207,5 +221,41 @@ describe('SoftwareScheduleService', () => {
     await service.update(ana, 1, { startTime: '15:00', endTime: '16:30' });
 
     expect(vi.mocked(repository.update).mock.calls[0]?.[1]).toMatchObject({ endTime: '16:30' });
+  });
+
+  // feliz
+  it('searches active schedule options returning explicit truncation metadata', async () => {
+    const { service, repository } = makeService();
+    vi.mocked(repository.searchActive).mockResolvedValueOnce({
+      items: [
+        {
+          id: 1,
+          projectId: 2,
+          projectName: 'Paralegal',
+          kind: 'appointment',
+          title: 'Deploy do Paralegal',
+          date: '2026-10-20',
+          startTime: '09:00',
+        },
+      ],
+      hasMore: true,
+    });
+
+    const result = await service.searchOptions(ana, 'Paralegal');
+
+    expect(repository.searchActive).toHaveBeenCalledWith('Paralegal');
+    expect(result).toEqual({
+      items: [expect.objectContaining({ id: 1, title: 'Deploy do Paralegal' })],
+      hasMore: true,
+    });
+  });
+
+  // triste
+  it('refuses unauthorized roles before querying schedule link options', async () => {
+    const { service, repository } = makeService();
+    const unauthorized = { ...ana, role: 'guest' as unknown as RequestUser['role'] };
+
+    await expect(service.searchOptions(unauthorized, 'Deploy')).rejects.toThrow(ForbiddenException);
+    expect(repository.searchActive).not.toHaveBeenCalled();
   });
 });

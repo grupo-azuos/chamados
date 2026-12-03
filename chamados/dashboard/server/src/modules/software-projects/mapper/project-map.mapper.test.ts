@@ -165,7 +165,7 @@ describe('project map mapper', () => {
   });
 
   // feliz
-  it('includes manual Sistema tasks linked directly to project, deliverable or schedule event', () => {
+  it('includes manual system tasks linked directly to project, deliverable or schedule event', () => {
     const [entry] = toProjectMap({
       projects: [project],
       deliverables: [

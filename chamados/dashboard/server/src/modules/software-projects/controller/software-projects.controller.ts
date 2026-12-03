@@ -30,7 +30,7 @@ import {
   ProjectMapQueryDto,
   SoftwareDeliverableSearchQueryDto,
   SoftwareProjectDeliverableDto,
-  SoftwareProjectDeliverableOptionDto,
+  SoftwareProjectDeliverableOptionPageDto,
   SoftwareProjectDto,
   SoftwareProjectListQueryDto,
   SoftwareProjectListResponseDto,
@@ -93,11 +93,11 @@ export class SoftwareProjectsController {
 
   @Get('deliverables')
   @ApiOperation({ summary: 'Busca entregas em uso em todos os sistemas para vincular em tarefas' })
-  @ApiOkResponse({ type: SoftwareProjectDeliverableOptionDto, isArray: true })
+  @ApiOkResponse({ type: SoftwareProjectDeliverableOptionPageDto })
   async searchDeliverables(
     @CurrentUser() user: RequestUser,
     @Query() query: SoftwareDeliverableSearchQueryDto,
-  ): Promise<SoftwareProjectDeliverableOptionDto[]> {
+  ): Promise<SoftwareProjectDeliverableOptionPageDto> {
     return this.service.searchDeliverables(user, query);
   }
 

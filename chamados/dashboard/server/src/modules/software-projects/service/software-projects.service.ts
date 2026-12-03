@@ -16,7 +16,7 @@ import {
   type SoftwareDeliverableSearchQuery,
   type SoftwareProject,
   type SoftwareProjectDeliverable,
-  type SoftwareProjectDeliverableOption,
+  type SoftwareProjectDeliverableOptionPage,
   type SoftwareProjectListQuery,
   type SoftwareProjectStatusOption,
   type UpdateSoftwareProjectDeliverableInput,
@@ -274,9 +274,9 @@ export class SoftwareProjectsService {
   async searchDeliverables(
     user: RequestUser,
     query: SoftwareDeliverableSearchQuery,
-  ): Promise<SoftwareProjectDeliverableOption[]> {
+  ): Promise<SoftwareProjectDeliverableOptionPage> {
     assertCanRead(user.role, 'as entregas dos sistemas');
-    if (!this.deliverables) return [];
+    if (!this.deliverables) return { items: [], hasMore: false };
 
     return this.deliverables.searchActive(query);
   }

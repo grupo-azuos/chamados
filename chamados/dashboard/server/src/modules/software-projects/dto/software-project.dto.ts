@@ -3,6 +3,7 @@ import {
   createSoftwareProjectSchema,
   createSoftwareProjectStatusSchema,
   softwareDeliverableSearchQuerySchema,
+  softwareProjectDeliverableOptionPageSchema,
   softwareProjectDeliverableOptionSchema,
   softwareProjectDeliverableSchema,
   softwareProjectListQuerySchema,
@@ -18,6 +19,7 @@ import {
 import {
   createSoftwareScheduleEventSchema,
   softwareScheduleEventSchema,
+  softwareScheduleOptionPageSchema,
   softwareScheduleOptionSchema,
   softwareScheduleQuerySchema,
   softwareScheduleSearchQuerySchema,
@@ -42,6 +44,9 @@ export class SoftwareProjectListQueryDto extends createZodDto(softwareProjectLis
 export class SoftwareProjectDeliverableDto extends createZodDto(softwareProjectDeliverableSchema) {}
 export class SoftwareProjectDeliverableOptionDto extends createZodDto(
   softwareProjectDeliverableOptionSchema,
+) {}
+export class SoftwareProjectDeliverableOptionPageDto extends createZodDto(
+  softwareProjectDeliverableOptionPageSchema,
 ) {}
 export class SoftwareDeliverableSearchQueryDto extends createZodDto(
   softwareDeliverableSearchQuerySchema,
@@ -83,6 +88,9 @@ export class UpdateSoftwareScheduleEventDto extends createZodDto(
 ) {}
 export class SoftwareScheduleQueryDto extends createZodDto(softwareScheduleQuerySchema) {}
 export class SoftwareScheduleOptionDto extends createZodDto(softwareScheduleOptionSchema) {}
+export class SoftwareScheduleOptionPageDto extends createZodDto(
+  softwareScheduleOptionPageSchema,
+) {}
 export class SoftwareScheduleSearchQueryDto extends createZodDto(
   softwareScheduleSearchQuerySchema,
 ) {}

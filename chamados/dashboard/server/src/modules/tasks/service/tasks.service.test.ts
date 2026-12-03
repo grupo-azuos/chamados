@@ -146,7 +146,7 @@ describe('TasksService.update deadline rules', () => {
 
 describe('TasksService.addLinks module link rules', () => {
   // feliz
-  it('links schedule_event, project and project_deliverable to a Sistema task', async () => {
+  it('links schedule_event, project and project_deliverable to a system module task', async () => {
     const row = makeRow({ area: 'sistema' });
     const { service, addLinks, existingTargets } = makeService(row);
 
@@ -173,7 +173,7 @@ describe('TasksService.addLinks module link rules', () => {
   });
 
   // triste
-  it('rejects infra link kinds on a Sistema task and system link kinds on an Infra task', async () => {
+  it('rejects infra link kinds on a system task and system link kinds on an infra task', async () => {
     const sistemaRow = makeRow({ area: 'sistema' });
     const sistema = makeService(sistemaRow);
 
@@ -193,5 +193,18 @@ describe('TasksService.addLinks module link rules', () => {
       }),
     ).rejects.toThrow(UnprocessableEntityException);
     expect(infra.addLinks).not.toHaveBeenCalled();
+  });
+
+  // triste
+  it('forbids read-only users from adding links to a system task', async () => {
+    const row = makeRow({ area: 'sistema' });
+    const { service, addLinks } = makeService(row);
+
+    await expect(
+      service.addLinks(VIEWER_USER, row.id, {
+        links: [{ kind: 'schedule_event', targetId: 12 }],
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(addLinks).not.toHaveBeenCalled();
   });
 });
