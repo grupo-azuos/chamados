@@ -74,6 +74,27 @@ export type GithubSyncAllResult = {
   failed: string[];
   message: string;
 };
+
+/**
+ * Onde está o "Sincronizar todos". A rodada leva minutos (todos os repositórios, histórico
+ * inteiro) e a Cloudflare corta a requisição em 100 s: por isso o clique só dispara, e a tela
+ * acompanha por aqui até `isRunning` voltar a falso.
+ */
+export type GithubSyncAllStatus = {
+  isRunning: boolean;
+  startedAt: string | null;
+  finishedAt: string | null;
+  result: GithubSyncAllResult | null;
+  error: string | null;
+};
+
+const IDLE_SYNC_ALL: GithubSyncAllStatus = {
+  isRunning: false,
+  startedAt: null,
+  finishedAt: null,
+  result: null,
+  error: null,
+};
 export const RESPONSIBLE_NOT_ATTENDANT =
   'O responsável escolhido não atende a área de Sistema. Escolha outro.';
 
@@ -81,6 +102,8 @@ const GRAPH_LOGGER = new Logger('SoftwareProjectsService');
 
 @Injectable()
 export class SoftwareProjectsService {
+  private syncAll: GithubSyncAllStatus = IDLE_SYNC_ALL;
+
   constructor(
     private readonly repository: SoftwareProjectsRepository,
     private readonly timelineRepository: SoftwareTimelineRepository,
@@ -466,12 +489,41 @@ export class SoftwareProjectsService {
    *
    * A mesma regra do sync de um sistema: quem tem o GitHub vinculado. As chamadas ao GitHub
    * saem em grupos pequenos (ver `GITHUB_CONCURRENCY`), então um clique não estoura o limite
-   * da instalação.
+   * da instalação. A rodada segue sozinha depois da resposta (ver `GithubSyncAllStatus`); o
+   * estado fica na memória deste processo, que roda com uma réplica só.
    */
-  async syncAllGithub(user: RequestUser): Promise<GithubSyncAllResult> {
+  async syncAllGithub(user: RequestUser): Promise<GithubSyncAllStatus> {
     await this.assertCanSync(user);
+    /* Dois cliques (ou duas pessoas) não abrem duas rodadas: o segundo só passa a acompanhar. */
+    if (this.syncAll.isRunning) return { ...this.syncAll };
 
-    return this.syncAllProjects(user.email, user.id);
+    this.syncAll = { ...IDLE_SYNC_ALL, isRunning: true, startedAt: new Date().toISOString() };
+    void this.syncAllProjects(user.email, user.id).then(
+      (result) => this.finishSyncAll(result, null),
+      (error: unknown) => {
+        GRAPH_LOGGER.error(`Sincronizar todos falhou: ${String(error)}`);
+        this.finishSyncAll(null, 'Não foi possível sincronizar com o GitHub. Tente novamente.');
+      },
+    );
+
+    return { ...this.syncAll };
+  }
+
+  /** Como está a rodada do "Sincronizar todos" — a tela pergunta até ela terminar. */
+  syncAllGithubStatus(user: RequestUser): GithubSyncAllStatus {
+    assertCanRead(user.role, 'os sistemas');
+
+    return { ...this.syncAll };
+  }
+
+  private finishSyncAll(result: GithubSyncAllResult | null, error: string | null): void {
+    this.syncAll = {
+      ...this.syncAll,
+      isRunning: false,
+      finishedAt: new Date().toISOString(),
+      result,
+      error,
+    };
   }
 
   /**

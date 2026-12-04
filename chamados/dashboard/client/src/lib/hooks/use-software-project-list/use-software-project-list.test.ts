@@ -5,8 +5,13 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '$lib/api/http-client';
+import { type GithubSyncAllStatus } from '$lib/api/software-projects.api';
 import Harness from './use-software-project-list-harness.test.svelte';
-import { type SoftwareProjectListModel } from './use-software-project-list.svelte';
+import {
+  SYNC_ALL_POLL_MS,
+  SYNC_ALL_STARTED,
+  type SoftwareProjectListModel,
+} from './use-software-project-list.svelte';
 
 vi.mock('$lib/api/software-projects.api', () => ({
   softwareProjectsApi: {
@@ -14,6 +19,7 @@ vi.mock('$lib/api/software-projects.api', () => ({
     remove: vi.fn(),
     syncGithub: vi.fn(),
     syncAllGithub: vi.fn(),
+    syncAllGithubStatus: vi.fn(),
   },
 }));
 
@@ -63,6 +69,25 @@ function project(overrides: Partial<SoftwareProject> = {}): SoftwareProject {
   };
 }
 
+/* Como o servidor conta o "Sincronizar todos": andando, ou acabado com o resumo. */
+function syncAllStatus(overrides: Partial<GithubSyncAllStatus> = {}): GithubSyncAllStatus {
+  return {
+    isRunning: false,
+    startedAt: '2026-12-03T12:00:00.000Z',
+    finishedAt: '2026-12-03T12:03:00.000Z',
+    result: {
+      projects: 1,
+      prs: 1,
+      issues: 0,
+      merges: 0,
+      failed: [],
+      message: 'Tudo sincronizado.',
+    },
+    error: null,
+    ...overrides,
+  };
+}
+
 const page = (items: SoftwareProject[], total = items.length) => ({
   items,
   total,
@@ -89,14 +114,10 @@ describe('useSoftwareProjectListModel', () => {
     vi.mocked(softwareProjectsApi.list).mockResolvedValue(page([project()]));
     vi.mocked(softwareProjectsApi.remove).mockResolvedValue(undefined as never);
     vi.mocked(softwareProjectsApi.syncGithub).mockResolvedValue({ synced: 1, message: '1 PR.' });
-    vi.mocked(softwareProjectsApi.syncAllGithub).mockResolvedValue({
-      projects: 1,
-      prs: 1,
-      issues: 0,
-      merges: 0,
-      failed: [],
-      message: 'Tudo sincronizado.',
-    } as never);
+    vi.mocked(softwareProjectsApi.syncAllGithub).mockResolvedValue(
+      syncAllStatus({ isRunning: true, finishedAt: null, result: null }),
+    );
+    vi.mocked(softwareProjectsApi.syncAllGithubStatus).mockResolvedValue(syncAllStatus());
   });
 
   afterEach(() => {
@@ -162,13 +183,24 @@ describe('useSoftwareProjectListModel', () => {
     await waitFor(() => expect(model.state.syncMessage).toBeNull());
   });
 
-  it('synchronizes every system at once', async () => {
+  /* A rodada leva minutos: o clique só dispara, e a tela pergunta até o resumo chegar. */
+  it('synchronizes every system at once, following the run until it ends', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(softwareProjectsApi.syncAllGithubStatus)
+      .mockResolvedValueOnce(syncAllStatus({ isRunning: true, finishedAt: null, result: null }))
+      .mockResolvedValueOnce(syncAllStatus());
     const model = await mountLoadedModel();
 
     model.actions.onSyncAllGithub();
+    await waitFor(() => expect(model.state.syncMessage).toBe(SYNC_ALL_STARTED));
+    expect(model.state.isSyncingAll).toBe(true);
 
+    await vi.advanceTimersByTimeAsync(SYNC_ALL_POLL_MS);
+    await vi.advanceTimersByTimeAsync(SYNC_ALL_POLL_MS);
     await waitFor(() => expect(model.state.syncMessage).toBe('Tudo sincronizado.'));
+    expect(model.state.isSyncingAll).toBe(false);
     expect(softwareProjectsApi.syncAllGithub).toHaveBeenCalledTimes(1);
+    expect(softwareProjectsApi.syncAllGithubStatus).toHaveBeenCalledTimes(2);
   });
 
   // triste
@@ -206,6 +238,27 @@ describe('useSoftwareProjectListModel', () => {
 
     model.actions.onSyncGithub(1);
     await waitFor(() => expect(model.state.syncError).toBe('Vincule sua conta do GitHub.'));
+  });
+
+  it('shows the error of a run that failed as a whole, or of losing track of it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(softwareProjectsApi.syncAllGithubStatus)
+      .mockResolvedValueOnce(syncAllStatus({ result: null, error: 'GitHub fora.' }))
+      .mockRejectedValueOnce(new ApiError(500, 'Servidor fora.'));
+    const model = await mountLoadedModel();
+
+    model.actions.onSyncAllGithub();
+    await waitFor(() => expect(model.state.syncMessage).toBe(SYNC_ALL_STARTED));
+    await vi.advanceTimersByTimeAsync(SYNC_ALL_POLL_MS);
+    await waitFor(() => expect(model.state.syncError).toBe('GitHub fora.'));
+    expect(model.state.syncMessage).toBeNull();
+
+    await waitFor(() => expect(model.state.isSyncingAll).toBe(false));
+    model.actions.onSyncAllGithub();
+    expect(model.state.syncError).toBeNull();
+    await waitFor(() => expect(model.state.syncMessage).toBe(SYNC_ALL_STARTED));
+    await vi.advanceTimersByTimeAsync(SYNC_ALL_POLL_MS);
+    await waitFor(() => expect(model.state.syncError).toBe('Servidor fora.'));
   });
 
   it('does not start a second sync or deletion while one is running', async () => {

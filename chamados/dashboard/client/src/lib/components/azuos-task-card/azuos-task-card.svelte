@@ -96,7 +96,7 @@
     openLabel: 'Abrir',
     menu: menuItems.length ? { label: `Ações da tarefa ${task.title}`, items: menuItems } : null,
   }}
-  ui={{ icon, iconTone: TASK_STATUS_TONES[task.status], slot: 'task-card' }}
+  ui={{ icon, iconTone: TASK_STATUS_TONES[task.status], slot: 'task-card', isFooterSubtitleTruncated: true }}
   actions={{ onOpen: () => actions.onOpen(task), onMenuSelect: (id) => runTaskMenu(id, task, actions) }}
 >
   {#snippet footerActions()}
