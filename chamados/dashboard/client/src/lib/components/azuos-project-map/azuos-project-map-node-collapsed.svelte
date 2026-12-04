@@ -26,6 +26,6 @@
       : 'bg-card text-foreground shadow-card hover:bg-hover-veil',
   )}
 >
-  <span aria-hidden="true" class={cn('size-2 rounded-full', tone.swatch)}></span>
+  <span aria-hidden="true" class={cn('size-2 rounded-full', tone.swatch)} style={tone.style || undefined}></span>
   <span class="tabular-nums">{data.count} {data.count === 1 ? 'item' : 'itens'}</span>
 </button>

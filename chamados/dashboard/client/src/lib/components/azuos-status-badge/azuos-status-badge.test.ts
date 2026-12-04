@@ -53,12 +53,14 @@ describe('AzuosStatusBadge', () => {
 
 describe('AzuosStatusBadge colors', () => {
   // feliz
-  it('turns a color chosen by a person into the closest tone of the palette', () => {
+  it('paints a color chosen by a person exactly as it was chosen', () => {
     const { container } = render(StatusBadge, {
-      props: { data: { label: 'Urgente' }, ui: { color: '#e11d48' } },
+      props: { data: { label: 'Urgente' }, ui: { color: '#E11D48' } },
     });
+    const badge = container.firstElementChild as HTMLElement;
 
-    expect(container.firstElementChild?.className).toContain('text-hue-red');
+    expect(badge.className).toContain('text-hue-picked');
+    expect(badge.style.getPropertyValue('--hue-picked')).toBe('#e11d48');
   });
 
   // triste

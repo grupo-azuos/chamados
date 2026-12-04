@@ -82,6 +82,7 @@
       'rounded-t-surface flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-semibold',
       cardToneClasses(ui?.tone ?? 'neutral').dot,
     )}
+    style={cardToneClasses(ui?.tone ?? 'neutral').style || undefined}
   >
     <h2 class="flex min-w-0 items-center gap-2">
       {#if Icon}

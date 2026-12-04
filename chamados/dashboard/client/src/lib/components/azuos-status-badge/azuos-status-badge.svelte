@@ -9,14 +9,14 @@
   o mesmo par em todos, inclusive no amarelo (pelo `-ink`).
 
   `data.label` é o texto; vazio, o selo dá lugar a um "Não preenchido" em cinza, porque situação
-  vazia não é uma situação. `ui` leva o `tone`, a `color` escolhida pela pessoa (`#rrggbb`, que vira
-  o tom mais próximo da paleta), um `icon` antes do texto, o `size` (`sm`/`md`) e `className`. Numa
+  vazia não é uma situação. `ui` leva o `tone`, a `color` escolhida pela pessoa (`#rrggbb`, que aparece
+  exatamente como foi escolhida), um `icon` antes do texto, o `size` (`sm`/`md`) e `className`. Numa
   coluna estreita o selo encolhe e corta o texto com reticências.
 -->
 <script lang="ts" module>
   import type { LucideIcon } from '@lucide/svelte';
 
-  import { cardHueFromHex, cardToneClasses } from '$lib/utils/card-tone.util';
+  import { cardColorFromHex, cardToneClasses } from '$lib/utils/card-tone.util';
   import { cn } from '$lib/utils/cn';
 
   export type StatusBadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'brand';
@@ -25,7 +25,7 @@
     data: { label: string | null | undefined };
     ui?: {
       tone?: StatusBadgeTone;
-      /** Uma cor escolhida pela pessoa (`#rrggbb`): vira o tom mais próximo da paleta. */
+      /** Uma cor escolhida pela pessoa (`#rrggbb`): aparece exatamente como foi escolhida. */
       color?: string | null;
       icon?: LucideIcon;
       size?: 'sm' | 'md';
@@ -46,9 +46,16 @@
   };
 
   export function statusToneClass(ui: AzuosStatusBadgeProps['ui']): string {
-    if (ui?.color) return cn('bg-muted', cardToneClasses(cardHueFromHex(ui.color)).text);
+    if (ui?.color) return cn('bg-muted', cardToneClasses(cardColorFromHex(ui.color)).text);
 
     return TONE_CLASSES[ui?.tone ?? 'neutral'];
+  }
+
+  /** O `style` que leva a cor escolhida pela pessoa ao texto do selo; vazio nos tons fixos. */
+  export function statusToneStyle(ui: AzuosStatusBadgeProps['ui']): string | undefined {
+    if (!ui?.color) return undefined;
+
+    return cardToneClasses(cardColorFromHex(ui.color)).style || undefined;
   }
 </script>
 
@@ -71,6 +78,7 @@
       statusToneClass(ui),
       ui?.className,
     )}
+    style={statusToneStyle(ui)}
   >
     {#if Icon}
       <Icon class="size-3 shrink-0" aria-hidden="true" />
