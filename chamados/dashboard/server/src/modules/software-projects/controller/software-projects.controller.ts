@@ -12,6 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  ApiAcceptedResponse,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -39,7 +40,7 @@ import {
   UpdateSoftwareProjectDto,
 } from '../dto/software-project.dto';
 import {
-  type GithubSyncAllResult,
+  type GithubSyncAllStatus,
   SoftwareProjectsService,
 } from '../service/software-projects.service';
 import { UseGuards } from '@nestjs/common';
@@ -99,6 +100,17 @@ export class SoftwareProjectsController {
     @Query() query: SoftwareDeliverableSearchQueryDto,
   ): Promise<SoftwareProjectDeliverableOptionPageDto> {
     return this.service.searchDeliverables(user, query);
+  }
+
+  @Get('sync-github')
+  @ApiOperation({
+    summary: 'Como está a rodada do "Sincronizar todos"',
+    description:
+      'A tela pergunta aqui depois do clique, até `isRunning` voltar a falso; então `result` traz o resumo (ou `error`, se a rodada inteira falhou).',
+  })
+  @ApiOkResponse()
+  syncAllGithubStatus(@CurrentUser() user: RequestUser): GithubSyncAllStatus {
+    return this.service.syncAllGithubStatus(user);
   }
 
   @Get(':id/deliverables')
@@ -214,10 +226,11 @@ export class SoftwareProjectsController {
   @ApiOperation({
     summary: 'Sincroniza PRs e issues de TODOS os sistemas com o GitHub',
     description:
-      'Para quem tem a conta do GitHub vinculada, em qualquer papel do módulo Sistema. Busca o histórico inteiro de cada repositório; um sistema que falhar não impede os outros, e a resposta lista quais ficaram para trás. A mesma sincronização roda sozinha toda meia-noite (Brasília), olhando só as últimas 48 horas.',
+      'Para quem tem a conta do GitHub vinculada, em qualquer papel do módulo Sistema. Busca o histórico inteiro de cada repositório, o que leva minutos: responde 202 na hora e a rodada segue no servidor — o andamento sai em `GET sync-github`. Um sistema que falhar não impede os outros, e o resumo lista quais ficaram para trás. Clicar de novo durante a rodada não abre outra. A mesma sincronização roda sozinha toda meia-noite (Brasília), olhando só as últimas 48 horas.',
   })
-  @ApiOkResponse()
-  async syncAllGithub(@CurrentUser() user: RequestUser): Promise<GithubSyncAllResult> {
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiAcceptedResponse()
+  async syncAllGithub(@CurrentUser() user: RequestUser): Promise<GithubSyncAllStatus> {
     return this.service.syncAllGithub(user);
   }
 
