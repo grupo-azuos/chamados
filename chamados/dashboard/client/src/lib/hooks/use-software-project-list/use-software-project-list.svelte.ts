@@ -6,10 +6,11 @@ import {
 } from '@tanstack/svelte-query';
 import { type SoftwareProject } from '@template/shared/schemas/software-project.schema';
 import { MAX_PAGE_SIZE } from '@template/shared/schemas/pagination.schema';
+import { onDestroy } from 'svelte';
 import { derived, get, writable } from 'svelte/store';
 
 import { readError } from '$lib/api/http-client';
-import { softwareProjectsApi } from '$lib/api/software-projects.api';
+import { type GithubSyncAllStatus, softwareProjectsApi } from '$lib/api/software-projects.api';
 import {
   type BoardDrillBanner,
   useBoardDrillModel,
@@ -69,6 +70,11 @@ export type SoftwareProjectListModel = {
 
 export const SOFTWARE_PROJECTS_QUERY_KEY = ['software-projects'] as const;
 
+/* De quanto em quanto tempo a tela pergunta se o "Sincronizar todos" acabou. */
+export const SYNC_ALL_POLL_MS = 3000;
+export const SYNC_ALL_STARTED =
+  'Sincronizando todos os sistemas com o GitHub. Leva alguns minutos — pode continuar usando a tela.';
+
 /**
  * Estado, consultas e handlers dos Sistemas e Projetos. ZERO marcação (CONTRIBUTING §3).
  *
@@ -85,6 +91,11 @@ export function useSoftwareProjectListModel(): SoftwareProjectListModel {
   const serverSearch = writable('');
   const deleting = writable<SoftwareProject | null>(null);
   const syncMessage = writable<string | null>(null);
+  /* O "Sincronizar todos" responde na hora e segue no servidor: a tela acompanha até acabar. */
+  const syncAllWatching = writable(false);
+  const syncAllError = writable<string | null>(null);
+  let isDestroyed = false;
+  onDestroy(() => (isDestroyed = true));
 
   /* O recorte de um clique no Painel (`?drill=`): soma ao filtro da lista. */
   const drill = useBoardDrillModel({
@@ -144,22 +155,54 @@ export function useSoftwareProjectListModel(): SoftwareProjectListModel {
     }),
   );
 
-  /* Sincronizar todos: mesma mensagem e mesmo aviso de erro do botão de cada sistema. */
+  const nextSyncAllStatus = async (): Promise<GithubSyncAllStatus> => {
+    await new Promise((resolve) => setTimeout(resolve, SYNC_ALL_POLL_MS));
+    return softwareProjectsApi.syncAllGithubStatus();
+  };
+
+  const finishSyncAll = (status: GithubSyncAllStatus) => {
+    if (status.error) {
+      syncMessage.set(null);
+      syncAllError.set(status.error);
+      return;
+    }
+    syncMessage.set(status.result?.message ?? null);
+    setTimeout(() => syncMessage.set(null), 8000);
+    void queryClient.invalidateQueries({ queryKey: SOFTWARE_PROJECTS_QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: ['software-timeline'] });
+    void queryClient.invalidateQueries({ queryKey: ['software-dashboard'] });
+  };
+
+  const watchSyncAll = async () => {
+    syncAllWatching.set(true);
+    try {
+      let status = await nextSyncAllStatus();
+      while (status.isRunning && !isDestroyed) status = await nextSyncAllStatus();
+      if (!isDestroyed) finishSyncAll(status);
+    } catch (error) {
+      syncMessage.set(null);
+      syncAllError.set(readError(error));
+    } finally {
+      syncAllWatching.set(false);
+    }
+  };
+
+  /* Sincronizar todos: dispara, avisa que começou e acompanha até o resumo chegar. */
   const syncAllMutation = mirrorStore(
     createMutation({
       mutationFn: () => softwareProjectsApi.syncAllGithub(),
-      onSuccess: (data) => {
-        syncMessage.set(data.message);
-        setTimeout(() => syncMessage.set(null), 8000);
-        void queryClient.invalidateQueries({ queryKey: SOFTWARE_PROJECTS_QUERY_KEY });
-        void queryClient.invalidateQueries({ queryKey: ['software-timeline'] });
-        void queryClient.invalidateQueries({ queryKey: ['software-dashboard'] });
+      onSuccess: () => {
+        syncMessage.set(SYNC_ALL_STARTED);
+        void watchSyncAll();
       },
     }),
   );
 
   const deletingStore = mirrorStore(deleting);
   const syncMessageStore = mirrorStore(syncMessage);
+  const syncAllWatchingStore = mirrorStore(syncAllWatching);
+  const syncAllErrorStore = mirrorStore(syncAllError);
+  const isSyncingAll = () => syncAllMutation.current.isPending || syncAllWatchingStore.current;
 
   return {
     get data() {
@@ -187,12 +230,14 @@ export function useSoftwareProjectListModel(): SoftwareProjectListModel {
         }),
         isDeleting: deleteMutation.current.isPending,
         isSyncing: syncMutation.current.isPending,
-        isSyncingAll: syncAllMutation.current.isPending,
+        isSyncingAll: isSyncingAll(),
         error: readError(query.current.error),
         deleteError: readError(deleteMutation.current.error),
         syncMessage: syncMessageStore.current,
         syncError:
-          readError(syncMutation.current.error) ?? readError(syncAllMutation.current.error),
+          readError(syncMutation.current.error) ??
+          readError(syncAllMutation.current.error) ??
+          syncAllErrorStore.current,
       };
     },
     actions: {
@@ -217,8 +262,9 @@ export function useSoftwareProjectListModel(): SoftwareProjectListModel {
         syncMutation.current.mutate(id);
       },
       onSyncAllGithub: () => {
-        if (syncAllMutation.current.isPending) return;
+        if (isSyncingAll()) return;
         syncMessage.set(null);
+        syncAllError.set(null);
         syncAllMutation.current.mutate();
       },
     },
