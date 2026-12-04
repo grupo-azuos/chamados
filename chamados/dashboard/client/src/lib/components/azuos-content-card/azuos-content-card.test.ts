@@ -35,6 +35,24 @@ describe('the record card helpers', () => {
 
 describe('AzuosContentCard', () => {
   // feliz
+  it('cuts the footer second line into one line only when asked', () => {
+    const footer = { title: 'Carlos Lima', subtitle: 'Um texto longo da descrição da tarefa' };
+    const { unmount } = render(ContentCard, {
+      props: { data: { ...base, footer }, ui: { isFooterSubtitleTruncated: true } },
+    });
+    const cut = screen.getByText(footer.subtitle);
+    expect(cut).toHaveClass('truncate');
+    expect(cut).toHaveAttribute('title', footer.subtitle);
+    unmount();
+
+    // triste
+    render(ContentCard, { props: { data: { ...base, footer } } });
+    const wrapped = screen.getByText(footer.subtitle);
+    expect(wrapped).toHaveClass('break-words');
+    expect(wrapped).not.toHaveClass('truncate');
+  });
+
+  // feliz
   it('shows the strip, the header, the numbers and the footer, and opens the record', async () => {
     const onOpen = vi.fn();
     const { container } = render(ContentCard, {

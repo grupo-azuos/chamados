@@ -103,6 +103,11 @@
       isBodyFilling?: boolean;
       /** Classe extra do cabeçalho (a alça de arrastar do bloco, montando o painel). */
       headerClassName?: string;
+      /**
+       * A segunda linha do rodapé numa linha só, cortada com "…": para texto livre (a descrição da
+       * tarefa), que quebrando empurrava o rodapé para cinco, seis linhas.
+       */
+      isFooterSubtitleTruncated?: boolean;
     };
     state?: {
       isMenuDisabled?: boolean;
@@ -474,7 +479,13 @@
           {#if data.footer.subtitle}
             <!-- A segunda linha quebra em vez de cortar: no cartão estreito, com rosto e pílula,
                  "Aberto em 15/09/2026" virava "Aberto em 15/09/20…" e a data perdia o ano. -->
-            <span class="text-muted-foreground text-xs leading-tight break-words">{data.footer.subtitle}</span>
+            <span
+              class={cn(
+                'text-muted-foreground text-xs leading-tight',
+                ui?.isFooterSubtitleTruncated ? 'truncate' : 'break-words',
+              )}
+              title={ui?.isFooterSubtitleTruncated ? data.footer.subtitle : undefined}
+            >{data.footer.subtitle}</span>
           {/if}
         {/if}
       </span>
