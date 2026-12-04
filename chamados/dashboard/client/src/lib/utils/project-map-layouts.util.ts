@@ -5,7 +5,7 @@ import {
 } from '@template/shared/domain/software-project.util';
 
 import { type StatusBadgeTone } from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
-import { type AzuosCardHue, cardToneClasses } from '$lib/utils/card-tone.util';
+import { type AzuosCardColor, cardToneClasses } from '$lib/utils/card-tone.util';
 import {
   formatShortDate,
   isUrgentItem,
@@ -129,7 +129,7 @@ export type ProjectMapFlowCollapsedNodeData = {
   projectId: number;
   projectName: string;
   count: number;
-  tone: AzuosCardHue;
+  tone: AzuosCardColor;
   isDimmed: boolean;
 };
 
