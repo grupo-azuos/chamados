@@ -8,7 +8,7 @@ import { type TaskStage } from '@template/shared/schemas/task-stage.schema';
 
 import type { LucideIcon } from '@lucide/svelte';
 
-import { type AzuosCardTone, cardHueFromHex } from '$lib/utils/card-tone.util';
+import { type AzuosCardTone, cardColorFromHex } from '$lib/utils/card-tone.util';
 import { taskStageIconOf } from '$lib/utils/task-stage-icon.util';
 
 /**
@@ -29,7 +29,7 @@ export function situationOf(task: Pick<Task, 'status' | 'stage'>): TaskSituation
   if (task.stage)
     return {
       label: task.stage.label,
-      tone: cardHueFromHex(task.stage.color),
+      tone: cardColorFromHex(task.stage.color),
       color: task.stage.color,
       icon: taskStageIconOf(task.stage.icon),
     };

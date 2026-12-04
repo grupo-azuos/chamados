@@ -57,7 +57,7 @@
   import KanbanScroller from '$lib/components/azuos-kanban-scroller/azuos-kanban-scroller.svelte';
   import ProgressBar from '$lib/components/azuos-progress-bar/azuos-progress-bar.svelte';
   import { fullBleed } from '$lib/hooks/use-full-bleed/use-full-bleed';
-  import { cardHueFromHex } from '$lib/utils/card-tone.util';
+  import { cardColorFromHex } from '$lib/utils/card-tone.util';
   import { taskDueBadge, taskPercentage } from '$lib/utils/task-due.util';
   import { columnIdOf, moveOfTaskDrop, type TaskColumn, taskColumnsOf } from '$lib/utils/task-stage.util';
   import { taskStageIconOf } from '$lib/utils/task-stage-icon.util';
@@ -81,10 +81,10 @@
   const fitToScreen = fullBleed(24, { isHeightFitted: true });
   const scrollerColumns = $derived(columns.map(({ column }) => ({ id: column.id, title: column.title })));
 
-  /** A cor e o ícone da coluna: as fixas no tom delas; a própria, no tom mais perto da cor dela. */
+  /** A cor e o ícone da coluna: as fixas no tom delas; a própria, na cor exata que a pessoa escolheu. */
   function lookOf(column: TaskColumn) {
     if (column.kind === 'stage') {
-      return { tone: cardHueFromHex(column.stage.color), icon: taskStageIconOf(column.stage.icon) };
+      return { tone: cardColorFromHex(column.stage.color), icon: taskStageIconOf(column.stage.icon) };
     }
 
     return LOOK[column.status];

@@ -106,6 +106,7 @@
         <span class="inline-flex items-center gap-1 font-medium text-foreground">
           <span
             class={cn('size-2 rounded-full', cardToneClasses(item.projectColor).swatch)}
+            style={cardToneClasses(item.projectColor).style || undefined}
             aria-hidden="true"
           ></span>
           {item.projectName}

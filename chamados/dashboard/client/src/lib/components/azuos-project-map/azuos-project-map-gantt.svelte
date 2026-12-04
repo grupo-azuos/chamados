@@ -239,7 +239,11 @@
                     {:else}
                       <ChevronDown class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
                     {/if}
-                    <span aria-hidden="true" class={cn('size-2 shrink-0 rounded-full', tone.swatch)}></span>
+                    <span
+                      aria-hidden="true"
+                      class={cn('size-2 shrink-0 rounded-full', tone.swatch)}
+                      style={tone.style || undefined}
+                    ></span>
                     <span class="truncate">{row.cluster.project.name}</span>
                   </button>
 
