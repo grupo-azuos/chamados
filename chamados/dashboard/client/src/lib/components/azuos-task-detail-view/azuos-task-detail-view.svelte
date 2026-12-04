@@ -403,6 +403,9 @@
 </ContentCard>
       </div>
 
+      <!-- Cada coluna empilha os próprios cards: numa grade de linhas, a Linha do tempo esperava
+           o fim das Branches e deixava um vão embaixo dos Vínculos. -->
+      <div class="flex min-w-0 flex-col gap-6">
       {#if data.git}
         {@const git = data.git}
         <ContentCard data={{ label: 'Branches', title: 'Branches', meta: 'As do sistema com a tarefa, o chamado ou a issue no nome.' }}>
@@ -430,6 +433,7 @@
       </div>
 {/snippet}
 </ContentCard>
+      </div>
     </div>
   {/if}
 </section>
