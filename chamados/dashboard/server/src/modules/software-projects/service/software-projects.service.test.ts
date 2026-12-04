@@ -411,12 +411,48 @@ describe('SoftwareProjectsService', () => {
         },
       );
 
-      const result = await service.syncAllGithub(superAdmin);
+      const started = await service.syncAllGithub(superAdmin);
+      expect(started).toMatchObject({ isRunning: true, result: null });
 
-      expect(result.projects).toBe(1);
-      expect(result.failed).toEqual(['Paralegal']);
-      expect(result.message).toContain('Não foi possível sincronizar: Paralegal');
+      await vi.waitFor(() => expect(service.syncAllGithubStatus(superAdmin).isRunning).toBe(false));
+      const { result, error } = service.syncAllGithubStatus(superAdmin);
+      expect(error).toBeNull();
+      expect(result?.projects).toBe(1);
+      expect(result?.failed).toEqual(['Paralegal']);
+      expect(result?.message).toContain('Não foi possível sincronizar: Paralegal');
       expect(githubService.fetchIssues).toHaveBeenCalledWith('org', 'ok', superAdmin.id, undefined);
+    });
+
+    // feliz
+    /* A rodada leva minutos: o segundo clique só acompanha a que já está andando. */
+    it('does not open a second run while one is going', async () => {
+      let release!: (rows: SoftwareProjectRow[]) => void;
+      const listAll = vi.fn(() => new Promise<SoftwareProjectRow[]>((resolve) => (release = resolve)));
+      const { service } = makeService({ listAll });
+
+      await service.syncAllGithub(superAdmin);
+      const again = await service.syncAllGithub(superAdmin);
+
+      expect(again.isRunning).toBe(true);
+      await vi.waitFor(() => expect(listAll).toHaveBeenCalledTimes(1));
+      release([]);
+      await vi.waitFor(() => expect(service.syncAllGithubStatus(superAdmin).isRunning).toBe(false));
+      expect(service.syncAllGithubStatus(superAdmin).result?.projects).toBe(0);
+    });
+
+    // triste
+    it('keeps the error of a run that failed as a whole', async () => {
+      const { service } = makeService({
+        listAll: vi.fn().mockRejectedValue(new Error('banco fora')),
+      });
+
+      await service.syncAllGithub(superAdmin);
+
+      await vi.waitFor(() => expect(service.syncAllGithubStatus(superAdmin).isRunning).toBe(false));
+      expect(service.syncAllGithubStatus(superAdmin)).toMatchObject({
+        result: null,
+        error: 'Não foi possível sincronizar com o GitHub. Tente novamente.',
+      });
     });
 
     // feliz
@@ -426,7 +462,7 @@ describe('SoftwareProjectsService', () => {
 
       await service.syncAllGithub({ ...admin, role: 'user' });
 
-      expect(repository.listAll).toHaveBeenCalled();
+      await vi.waitFor(() => expect(repository.listAll).toHaveBeenCalled());
     });
 
     // triste
