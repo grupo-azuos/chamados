@@ -16,6 +16,22 @@ import { type Paginated } from '@template/shared/schemas/pagination.schema';
 import { type ProjectMap, type SupportSystem } from '@template/shared/schemas/project-map.schema';
 import { apiRequest } from './http-client';
 
+/** Onde está o "Sincronizar todos", que roda no servidor por minutos. */
+export type GithubSyncAllStatus = {
+  isRunning: boolean;
+  startedAt: string | null;
+  finishedAt: string | null;
+  result: {
+    projects: number;
+    prs: number;
+    issues: number;
+    merges: number;
+    failed: string[];
+    message: string;
+  } | null;
+  error: string | null;
+};
+
 export const softwareProjectsApi = {
   statusOptions: () => apiRequest<SoftwareProjectStatusOption[]>('/software-projects/statuses'),
   registerStatus: (name: string) => apiRequest<SoftwareProjectStatusOption>('/software-projects/statuses', { method: 'POST', body: { name } }),
@@ -124,13 +140,12 @@ export const softwareProjectsApi = {
       method: 'POST',
     }),
 
-  /** Todos os sistemas de uma vez — só Super Administrador. */
+  /**
+   * Todos os sistemas de uma vez. Leva minutos, então só DISPARA: a rodada segue no servidor e o
+   * andamento sai em `syncAllGithubStatus`.
+   */
   syncAllGithub: () =>
-    apiRequest<{
-      projects: number;
-      prs: number;
-      issues: number;
-      failed: string[];
-      message: string;
-    }>('/software-projects/sync-github', { method: 'POST' }),
+    apiRequest<GithubSyncAllStatus>('/software-projects/sync-github', { method: 'POST' }),
+
+  syncAllGithubStatus: () => apiRequest<GithubSyncAllStatus>('/software-projects/sync-github'),
 };

@@ -454,11 +454,27 @@ describe.skipIf(!testDatabaseUrl)('Software projects API (e2e)', () => {
       expect(one.body).toMatchObject({ synced: 1 });
       expect(one.body.message).toContain('1 Pull Requests');
 
-      const all = await api()
+      /* Todos de uma vez: responde na hora e a rodada segue no servidor; a tela pergunta até acabar. */
+      const started = await api()
         .post('/api/v1/software-projects/sync-github')
         .set(asDora())
-        .expect(201);
-      expect(all.body).toMatchObject({ projects: 1, prs: 1, issues: 0, merges: 0, failed: [] });
+        .expect(202);
+      expect(started.body).toMatchObject({ isRunning: true, result: null });
+
+      await vi.waitFor(async () => {
+        const status = await api()
+          .get('/api/v1/software-projects/sync-github')
+          .set(asDora())
+          .expect(200);
+        expect(status.body.isRunning).toBe(false);
+        expect(status.body.result).toMatchObject({
+          projects: 1,
+          prs: 1,
+          issues: 0,
+          merges: 0,
+          failed: [],
+        });
+      });
 
       const found = await api()
         .get(`/api/v1/software-projects/${created.body.id}`)
