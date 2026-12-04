@@ -307,14 +307,16 @@
     {/if}
     <div class="flex min-w-0 flex-1 flex-col">
       <!-- O título cortado mostra o inteiro no balão do projeto, nunca no `title` do navegador. O
-           balão fica acima do botão do card (`z-20`), e o clique no título abre o registro igual. -->
+           balão fica acima do botão do card (`z-20`), e o clique no título abre o registro igual.
+           O `max-w-full` prende o título à largura do card: com `w-fit` sozinho, o texto longo do
+           kanban passava da borda em vez de quebrar. -->
       <Hint data={{ text: data.title }}>
         {#snippet child(props)}
           <h3
             {...props}
             data-slot={`${slot}-title`}
             class={cn(
-              'text-foreground relative z-20 line-clamp-2 w-fit text-sm leading-tight font-semibold break-words',
+              'text-foreground relative z-20 line-clamp-2 w-fit max-w-full text-sm leading-tight font-semibold wrap-anywhere',
               isRecord && 'min-h-[2lh]',
             )}
             onclick={actions?.onOpen}
