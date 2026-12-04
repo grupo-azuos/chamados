@@ -6,6 +6,9 @@
  * que clareiam no tema escuro para manter o contraste. As classes são escritas por extenso porque o
  * Tailwind só gera a classe que ele LÊ no código.
  */
+import { cn } from '$lib/utils/cn';
+import { isHexColor, isLightColor } from '$lib/utils/company-color.util';
+
 export type AzuosCardHue =
   'blue' | 'red' | 'yellow' | 'green' | 'steel' | 'plum' | 'slate' | 'copper';
 
@@ -13,7 +16,16 @@ export type AzuosCardHue =
 export type AzuosCardSemanticTone =
   'danger' | 'warning' | 'info' | 'success' | 'brand' | 'neutral' | 'default';
 
-export type AzuosCardTone = AzuosCardHue | AzuosCardSemanticTone;
+/**
+ * Uma cor que a PESSOA escolheu no seletor (`#rrggbb`). Ela aparece EXATAMENTE como foi escolhida:
+ * quem escolhe a cor de uma etapa ou de um projeto quer ver aquela cor, não o tom mais parecido.
+ */
+export type AzuosPickedColor = `#${string}`;
+
+export type AzuosCardTone = AzuosCardHue | AzuosCardSemanticTone | AzuosPickedColor;
+
+/** A cor de um cadastro: um dos sotaques ou a cor exata que a pessoa escolheu. */
+export type AzuosCardColor = AzuosCardHue | AzuosPickedColor;
 
 export type AzuosCardToneClasses = {
   /** A bolinha do ícone: o sotaque cheio, com o ícone em `on-hue`. */
@@ -24,6 +36,11 @@ export type AzuosCardToneClasses = {
   swatch: string;
   /** A cor do sotaque como valor CSS, para a marca d'água e o hover colorido. */
   color: string;
+  /**
+   * O `style` que acompanha as classes: na cor escolhida pela pessoa, ele leva a cor para as
+   * classes `*-hue-picked`; nos sotaques, é vazio. Vai no MESMO elemento das classes.
+   */
+  style: string;
 };
 
 const SEMANTIC_HUE: Record<AzuosCardSemanticTone, AzuosCardHue> = {
@@ -36,7 +53,7 @@ const SEMANTIC_HUE: Record<AzuosCardSemanticTone, AzuosCardHue> = {
   default: 'slate',
 };
 
-const HUE_CLASSES: Record<AzuosCardHue, AzuosCardToneClasses> = {
+const HUE_CLASSES: Record<AzuosCardHue, Omit<AzuosCardToneClasses, 'style'>> = {
   blue: {
     dot: 'bg-hue-blue text-on-hue',
     text: 'text-hue-blue',
@@ -100,9 +117,28 @@ export function cardHueOf(tone: AzuosCardTone | null | undefined): AzuosCardHue 
   return CARD_HUES.includes(tone as AzuosCardHue) ? (tone as AzuosCardHue) : 'slate';
 }
 
-/** As classes do sotaque de um tom. */
+/** Se o tom é uma cor escolhida pela pessoa (`#rrggbb`), e não um sotaque. */
+export function isPickedColor(tone: AzuosCardTone | null | undefined): tone is AzuosPickedColor {
+  return isHexColor(tone);
+}
+
+/** As classes do sotaque de um tom; na cor escolhida pela pessoa, as classes da cor exata. */
 export function cardToneClasses(tone: AzuosCardTone | null | undefined): AzuosCardToneClasses {
-  return HUE_CLASSES[cardHueOf(tone)];
+  if (isPickedColor(tone)) return pickedColorClasses(tone);
+
+  return { ...HUE_CLASSES[cardHueOf(tone)], style: '' };
+}
+
+/* A cor exata entra pela variável `--hue-picked`, que as classes `*-hue-picked` leem. Cor clara
+   (um amarelo, um rosa claro) leva o ícone escuro por cima, como o sotaque amarelo. */
+function pickedColorClasses(color: AzuosPickedColor): AzuosCardToneClasses {
+  return {
+    dot: cn('bg-hue-picked', isLightColor(color) ? 'text-on-yellow' : 'text-on-hue'),
+    text: 'text-hue-picked',
+    swatch: 'bg-hue-picked',
+    color,
+    style: `--hue-picked: ${color};`,
+  };
 }
 
 /**
@@ -114,52 +150,13 @@ export function cardToneVeilOf(tone: AzuosCardTone | null | undefined): string {
   return `color-mix(in srgb, ${cardToneClasses(tone).color} 16%, transparent)`;
 }
 
-/** O ângulo de cada sotaque no círculo de cores, para casar uma cor livre com o mais próximo. */
-const HUE_ANGLE: [AzuosCardHue, number][] = [
-  ['red', 0],
-  ['copper', 22],
-  ['yellow', 40],
-  ['green', 160],
-  ['steel', 200],
-  ['blue', 228],
-  ['plum', 268],
-  ['red', 345],
-];
-
 /**
- * Uma cor que a PESSOA escolheu (`#rrggbb`) vira o sotaque mais próximo. Cor quase sem
- * saturação vira ardósia. Assim a escolha dela é respeitada e o card continua no padrão.
+ * A cor que a PESSOA escolheu (`#rrggbb`) vira o tom do cadastro EXATAMENTE como foi escolhida.
+ * Sem cor válida, fica o sotaque de reserva.
  */
-export function cardHueFromHex(hex: string | null | undefined): AzuosCardHue {
-  const match = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
-  if (!match?.[1]) return 'slate';
-
-  const value = Number.parseInt(match[1], 16);
-  const [r, g, b] = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((c) => c / 255) as [
-    number,
-    number,
-    number,
-  ];
-  const max = Math.max(r, g, b);
-  const delta = max - Math.min(r, g, b);
-  if (delta < 0.12) return 'slate';
-
-  return nearestHue(hueAngle(r, g, b, max, delta));
-}
-
-function hueAngle(r: number, g: number, b: number, max: number, delta: number): number {
-  if (max === r) return (60 * ((g - b) / delta) + 360) % 360;
-  if (max === g) return 60 * ((b - r) / delta) + 120;
-
-  return 60 * ((r - g) / delta) + 240;
-}
-
-function nearestHue(angle: number): AzuosCardHue {
-  let best: [AzuosCardHue, number] = ['red', 360];
-  for (const [hue, at] of HUE_ANGLE) {
-    const distance = Math.abs(angle - at);
-    if (distance < best[1]) best = [hue, distance];
-  }
-
-  return best[0];
+export function cardColorFromHex(
+  hex: string | null | undefined,
+  fallback: AzuosCardHue = 'slate',
+): AzuosCardColor {
+  return isHexColor(hex) ? (hex.toLowerCase() as AzuosPickedColor) : fallback;
 }

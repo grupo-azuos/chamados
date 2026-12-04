@@ -22,7 +22,7 @@ import {
 } from '@template/shared/schemas/project-map.schema';
 
 import { type StatusBadgeTone } from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
-import { type AzuosCardHue, cardHueFromHex } from '$lib/utils/card-tone.util';
+import { type AzuosCardColor, type AzuosCardHue, cardColorFromHex } from '$lib/utils/card-tone.util';
 
 /**
  * PROJEÇÃO LEVE DO MAPA DE PROJETOS — transforma os dados de todos os projetos (entregas, tarefas,
@@ -121,7 +121,7 @@ export type ProjectMapWorkItem = {
   key: string;
   projectId: number;
   projectName: string;
-  projectColor: AzuosCardHue;
+  projectColor: AzuosCardColor;
   kind: ProjectMapWorkKind;
   filterKind: ProjectMapKind;
   kindLabel: string;
@@ -156,7 +156,7 @@ export type ProjectMapDeadlineBucketKey =
 
 export type ProjectMapCluster = {
   project: ProjectMapEntry['project'];
-  tone: AzuosCardHue;
+  tone: AzuosCardColor;
   done: number;
   total: number;
   percentage: number;
@@ -283,13 +283,11 @@ export function localTodayIso(now: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Traduz a cor cadastrada no projeto (nome antigo ou hex do seletor) para o sotaque canônico. */
-export function projectColorTone(color?: string | null): AzuosCardHue {
+/** A cor cadastrada no projeto: o nome antigo vira o sotaque dele; a do seletor, a cor exata. */
+export function projectColorTone(color?: string | null): AzuosCardColor {
   if (!color) return 'blue';
   if (color in COLOR_TO_HUE) return COLOR_TO_HUE[color]!;
-  if (color.startsWith('#')) return cardHueFromHex(color);
-
-  return 'blue';
+  return cardColorFromHex(color, 'blue');
 }
 
 /** Formata uma data ISO `YYYY-MM-DD` de forma curta (`dd/mm`) para caber em badges compactos. */

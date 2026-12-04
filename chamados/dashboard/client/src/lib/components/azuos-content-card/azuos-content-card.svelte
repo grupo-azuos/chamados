@@ -219,7 +219,8 @@
       class="bg-muted flex items-center justify-between gap-2 px-4 py-1.5 text-xs font-semibold"
     >
       {#if data.status && status}
-        <span class={cn('flex min-w-0 items-center gap-1.5', status.text)}>
+        <!-- O `style` leva a cor exata que a pessoa escolheu (etapa, projeto); nos tons fixos é vazio. -->
+        <span class={cn('flex min-w-0 items-center gap-1.5', status.text)} style={status.style || undefined}>
           <span aria-hidden="true" class={cn('size-1.5 shrink-0 rounded-full', status.swatch)}></span>
           <span class="truncate">{data.status.label}</span>
         </span>
@@ -232,6 +233,7 @@
             <span
               aria-hidden="true"
               class={cn('size-1.5 shrink-0 rounded-full', tag.tone ? cardToneClasses(tag.tone).swatch : 'bg-border')}
+              style={tag.tone ? cardToneClasses(tag.tone).style || undefined : undefined}
             ></span>
             <span class="truncate">{tag.label}</span>
           </span>
@@ -298,6 +300,7 @@
           'rounded-icon inline-flex size-9 shrink-0 items-center justify-center shadow-xs',
           cardToneClasses(ui?.iconTone).dot,
         )}
+        style={cardToneClasses(ui?.iconTone).style || undefined}
       >
         <Icon aria-hidden="true" class="block size-4.5 shrink-0 stroke-[1.8]" />
       </span>
@@ -425,6 +428,7 @@
                 'size-1.5 shrink-0 rounded-full',
                 cell.tone && cell.isOn !== false ? cardToneClasses(cell.tone).swatch : 'bg-border',
               )}
+              style={cell.tone && cell.isOn !== false ? cardToneClasses(cell.tone).style || undefined : undefined}
             ></span>
             <span class="truncate">{cell.label}</span>
           </span>

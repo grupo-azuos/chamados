@@ -486,6 +486,8 @@
   --color-hue-plum: var(--hue-plum);
   --color-hue-slate: var(--hue-slate);
   --color-hue-copper: var(--hue-copper);
+  /* A cor exata que a pessoa escolheu (etapa, projeto): quem usa põe `--hue-picked` no elemento. */
+  --color-hue-picked: var(--hue-picked, var(--hue-slate));
   --color-on-hue: var(--on-hue);
   --color-card-selected: var(--card-selected);
   --color-card-selected-hover: var(--card-selected-hover);

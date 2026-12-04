@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CARD_HUES,
-  cardHueFromHex,
+  cardColorFromHex,
   cardHueOf,
   cardToneClasses,
   cardToneVeilOf,
@@ -43,26 +43,38 @@ describe('card tone', () => {
         text: isYellow ? 'text-hue-yellow-ink' : `text-hue-${hue}`,
         swatch: `bg-hue-${hue}`,
         color: `var(--hue-${hue})`,
+        style: '',
       });
     }
   });
 
-  it('turns a free colour into the nearest accent', () => {
-    expect(cardHueFromHex('#dc2626')).toBe('red');
-    expect(cardHueFromHex('#ea580c')).toBe('copper');
-    expect(cardHueFromHex('#d97706')).toBe('yellow');
-    expect(cardHueFromHex('#16a34a')).toBe('green');
-    expect(cardHueFromHex('#0284c7')).toBe('steel');
-    expect(cardHueFromHex('#2563eb')).toBe('blue');
-    expect(cardHueFromHex('#7c3aed')).toBe('plum');
-    expect(cardHueFromHex('#6b7280')).toBe('slate');
+  it('keeps a picked colour exactly as the person chose it', () => {
+    expect(cardColorFromHex('#EA580C')).toBe('#ea580c');
+    expect(cardColorFromHex('#6b7280')).toBe('#6b7280');
+  });
+
+  it('paints a picked colour through the picked token, with its own style', () => {
+    expect(cardToneClasses('#1d4ed8')).toEqual({
+      dot: 'bg-hue-picked text-on-hue',
+      text: 'text-hue-picked',
+      swatch: 'bg-hue-picked',
+      color: '#1d4ed8',
+      style: '--hue-picked: #1d4ed8;',
+    });
+    expect(cardToneVeilOf('#1d4ed8')).toBe('color-mix(in srgb, #1d4ed8 16%, transparent)');
+  });
+
+  it('puts a dark icon over a light picked colour', () => {
+    expect(cardToneClasses('#fde68a').dot).toBe('bg-hue-picked text-on-yellow');
   });
 
   // triste
   it('falls back to slate for nothing, an unknown name or a broken colour', () => {
     expect(cardHueOf(undefined)).toBe('slate');
     expect(cardHueOf('purple' as never)).toBe('slate');
-    expect(cardHueFromHex('vermelho')).toBe('slate');
-    expect(cardHueFromHex(null)).toBe('slate');
+    expect(cardColorFromHex('vermelho')).toBe('slate');
+    expect(cardColorFromHex(null)).toBe('slate');
+    expect(cardColorFromHex('#12', 'blue')).toBe('blue');
+    expect(cardToneClasses('slate').style).toBe('');
   });
 });
