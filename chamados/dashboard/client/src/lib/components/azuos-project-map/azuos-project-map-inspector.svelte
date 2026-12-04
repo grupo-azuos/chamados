@@ -269,6 +269,7 @@
               <span
                 aria-hidden="true"
                 class={cn('size-2 shrink-0 rounded-full', cardToneClasses(item.projectColor).swatch)}
+                style={cardToneClasses(item.projectColor).style || undefined}
               ></span>
               <span class="truncate">{item.projectName}</span>
             </a>
@@ -277,6 +278,7 @@
               <span
                 aria-hidden="true"
                 class={cn('size-2 shrink-0 rounded-full', cardToneClasses(item.projectColor).swatch)}
+                style={cardToneClasses(item.projectColor).style || undefined}
               ></span>
               <span class="truncate">{item.projectName}</span>
             </span>

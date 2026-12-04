@@ -54,6 +54,7 @@
             'rounded-icon inline-flex size-7 shrink-0 items-center justify-center shadow-xs',
             tone.dot,
           )}
+          style={tone.style || undefined}
         >
           <FolderCode class="size-3.5 shrink-0" aria-hidden="true" />
         </span>
@@ -114,7 +115,7 @@
         <div class="bg-muted h-1.5 min-w-0 flex-1 overflow-hidden rounded-full">
           <div
             class={cn('h-full rounded-full transition-all', tone.swatch)}
-            style={`width: ${cluster.percentage}%;`}
+            style={`width: ${cluster.percentage}%; ${tone.style}`}
           ></div>
         </div>
         <span class="text-muted-foreground shrink-0 text-xs font-medium tabular-nums">

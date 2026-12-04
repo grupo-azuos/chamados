@@ -73,7 +73,8 @@ código (hook do Claude e CI); o resto está aqui e no Storybook.
   O número do card fica na cor do texto (`text-foreground`): a cor do assunto mora no ícone.
 - Amarelo como texto some no claro: texto e ícone soltos amarelos usam o `-ink`
   (`brand/readable-yellow-text`).
-- Cor escolhida pela pessoa vira o tom mais próximo (`cardHueFromHex`).
+- Cor escolhida pela pessoa no seletor aparece **exatamente** como ela escolheu (`cardColorFromHex`):
+  o card leva a cor pela variável `--hue-picked` (classes `*-hue-picked` + o `style` do `cardToneClasses`).
 
 ## 5. Tipografia
 
