@@ -78,6 +78,26 @@
   }}
 />
 
+<!-- Texto livre embaixo do nome (a descrição da tarefa): uma linha só, cortada com "…". -->
+<Story
+  name="RodapeComTextoLongoCortado"
+  args={{
+    data: {
+      label: 'Abrir',
+      title: 'Ajustar o relatório de fechamento',
+      code: 'CH-0055',
+      footer: {
+        title: 'Carlos Lima',
+        subtitle: 'Conforme demonstrado nos anexos, identificamos que, ao acessar os registros da empresa, o total não bate.',
+        person: { name: 'Carlos Lima' },
+      },
+      openLabel: 'Abrir',
+    },
+    ui: { icon: Printer, iconTone: 'info', className: 'w-80', isFooterSubtitleTruncated: true },
+    actions,
+  }}
+/>
+
 <!-- Com a foto do registro no lugar do ícone (o produto do inventário). -->
 <Story
   name="ComFoto"
