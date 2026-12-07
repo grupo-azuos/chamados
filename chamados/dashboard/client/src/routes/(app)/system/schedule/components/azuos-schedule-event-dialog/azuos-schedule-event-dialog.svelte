@@ -76,6 +76,7 @@
   } from '$lib/components/azuos-dialog/azuos-dialog';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
   import OptionPicker from '$lib/components/azuos-option-picker/azuos-option-picker.svelte';
+  import ProjectSearchField from '../azuos-schedule-project-search-field/azuos-schedule-project-search-field.svelte';
   import SubmitButton from '$lib/components/azuos-submit-button/azuos-submit-button.svelte';
   import TextAreaField from '$lib/components/azuos-text-area-field/azuos-text-area-field.svelte';
   import TextField from '$lib/components/azuos-text-field/azuos-text-field.svelte';
@@ -128,11 +129,6 @@
     value: cat,
     label: SCHEDULE_EVENT_CATEGORY_LABELS[cat],
   }));
-
-  const projectOptions = $derived([
-    { value: '', label: '(Nenhum)' },
-    ...projects.map((p) => ({ value: String(p.id), label: p.name })),
-  ]);
 
   function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
@@ -216,17 +212,18 @@
         {#if projects.length > 0}
           <div class="flex flex-col gap-1.5">
             <span class="text-sm font-medium text-foreground">Sistema vinculado (opcional)</span>
-            <OptionPicker
+            <ProjectSearchField
               data={{
                 value: model.data.fields.projectId.value ?? '',
-                options: projectOptions,
+                projects,
+                extraOption: { value: '', label: '(Nenhum)' },
               }}
               ui={{
                 ariaLabel: 'Sistema vinculado',
-                fullWidth: true,
-                mode: 'combobox',
-                searchPlaceholder: 'Buscar sistema…',
+                placeholder: '(Nenhum)',
+                dialogTitle: `Vincular um sistema ao ${kindLabel.toLowerCase()}`,
               }}
+              state={{ isDisabled: model.state.isSubmitting }}
               actions={{
                 onChange: (val) => model.actions.onChange('projectId', val),
               }}
