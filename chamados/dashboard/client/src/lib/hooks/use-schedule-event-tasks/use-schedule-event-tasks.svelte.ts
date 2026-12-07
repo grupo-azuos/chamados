@@ -11,7 +11,7 @@ import { TASKS_QUERY_KEY } from '$lib/hooks/use-task-list/use-task-list.svelte';
 
 /**
  * TAREFAS DE SISTEMA VINCULADAS A UM ITEM DO CRONOGRAMA — permite consultar, marcar e desmarcar
- * tarefas no seletor múltiplo padrão (`AzuosMultiSelectField`) direto no modal de compromisso ou
+ * tarefas no diálogo de busca (`AzuosScheduleTasksSearchField`) direto no modal de compromisso ou
  * registro de `/system/schedule`.
  *
  * Em edição (`eventId !== null`), marcar ou desmarcar grava na hora via `tasksApi.addLinks` /
