@@ -40,6 +40,8 @@ describe('AzuosScheduleTasksSearchField', () => {
     expect(trigger).toHaveTextContent('1 tarefa selecionada');
     await user.click(trigger);
 
+    /* A linha de apoio faz a linha crescer com o título longo, sem vazar na de baixo. */
+    expect(screen.getByText('Tarefa #51')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Criar serviço de IA' }));
     await user.type(screen.getByLabelText('Buscar'), 'relatório');
     expect(screen.queryByText('Criar serviço de IA')).not.toBeInTheDocument();
