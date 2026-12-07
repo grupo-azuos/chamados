@@ -6,7 +6,7 @@ import TasksSection from './azuos-schedule-event-tasks-section.svelte';
 
 describe('AzuosScheduleEventTasksSection', () => {
   // feliz
-  it('selects tasks via the standard multi-select, shows clickable links and unlinks on click', async () => {
+  it('selects tasks through the search dialog, shows clickable links and unlinks on click', async () => {
     const linked = [
       { id: 51, title: 'Validar homologação', status: 'open' as const, linkId: 12 },
     ];
@@ -32,11 +32,15 @@ describe('AzuosScheduleEventTasksSection', () => {
       'Mostrando as primeiras tarefas de Sistema carregadas.',
     );
 
-    await userEvent.click(screen.getByRole('button', { name: /^Tarefas de Sistema vinculadas:/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Tarefas de Sistema vinculadas' }));
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Publicar release' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(actions.onSelectionChange).toHaveBeenCalledWith(['51', '52']);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Desvincular Validar homologação' }));
+    /* O diálogo fechado deixa `pointer-events: none` no body por um instante no jsdom. */
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(
+      screen.getByRole('button', { name: 'Desvincular Validar homologação' }),
+    );
     expect(actions.onUnlink).toHaveBeenCalledWith(linked[0]);
   });
 
