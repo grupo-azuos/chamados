@@ -1,7 +1,8 @@
 <!--
   @component
-  SEÇÃO DE TAREFAS DE SISTEMA NO MODAL DO CRONOGRAMA — escolhe várias tarefas pelo seletor
-  múltiplo canônico com busca (`AzuosMultiSelectField`, skill `select-standard`) e exibe os
+  SEÇÃO DE TAREFAS DE SISTEMA NO MODAL DO CRONOGRAMA — escolhe várias tarefas num diálogo de
+  busca (`AzuosScheduleTasksSearchField`; no seletor suspenso os títulos longos se sobrepunham) e
+  exibe os
   atalhos clicáveis das tarefas vinculadas, com aviso explícito caso a lista do servidor ultrapasse
   o limite carregado (`CONTRIBUTING §15`).
 
@@ -39,15 +40,12 @@
 
   import ActionButton from '$lib/components/azuos-action-button/azuos-action-button.svelte';
   import ErrorState from '$lib/components/azuos-error-state/azuos-error-state.svelte';
-  import MultiSelectField from '$lib/components/azuos-multi-select-field/azuos-multi-select-field.svelte';
   import StatusBadge from '$lib/components/azuos-status-badge/azuos-status-badge.svelte';
+  import TasksSearchField from '../azuos-schedule-tasks-search-field/azuos-schedule-tasks-search-field.svelte';
 
   let { data, state: sectionState, actions }: AzuosScheduleEventTasksSectionProps = $props();
 
   const isLocked = $derived(Boolean(sectionState?.isMutating || sectionState?.isDisabled));
-  const options = $derived(
-    data.available.map((task) => ({ value: String(task.id), label: task.title })),
-  );
 </script>
 
 <fieldset class="flex flex-col gap-2.5">
@@ -61,16 +59,15 @@
 
   <div class="flex flex-col gap-1.5">
     <span class="text-foreground text-sm font-medium">Vincular tarefas de Sistema</span>
-    <MultiSelectField
-      data={{
-        values: data.selectedIds,
-        options,
+    <TasksSearchField
+      data={{ values: data.selectedIds, tasks: data.available }}
+      ui={{
+        ariaLabel: 'Tarefas de Sistema vinculadas',
         placeholder: sectionState?.isLoading
           ? 'Carregando tarefas…'
           : 'Selecionar tarefas de Sistema',
-        noun: 'tarefas',
+        dialogTitle: 'Vincular tarefas de Sistema',
       }}
-      ui={{ ariaLabel: 'Tarefas de Sistema vinculadas', className: 'w-full' }}
       state={{ isDisabled: isLocked || sectionState?.isLoading }}
       actions={{ onChange: actions.onSelectionChange }}
     />
