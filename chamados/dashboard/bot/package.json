@@ -1,6 +1,6 @@
 {
   "name": "azuos-bot",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "private": true,
   "license": "MIT",
   "description": "O bot de WhatsApp, isolado num serviço à parte: o servidor só conhece a API HTTP dele.",
