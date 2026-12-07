@@ -232,7 +232,7 @@ describe('AzuosScheduleEventDialog — editing the fields', () => {
   });
 
   // feliz
-  it('links a category and a project through the comboboxes', async () => {
+  it('links a category through the combobox and a project through the search dialog', async () => {
     const model = createMockModel();
     model.data.fields.projectId = { value: null as unknown as string, error: null };
     render(ScheduleEventDialog, {
@@ -242,7 +242,9 @@ describe('AzuosScheduleEventDialog — editing the fields', () => {
     await pickFromCombobox('Categoria do compromisso', 'Buscar categoria…', 'Geral');
     expect(model.actions.onChange).toHaveBeenCalledWith('category', 'other');
 
-    await pickFromCombobox('Sistema vinculado', 'Buscar sistema…', 'Azuos Ticket');
+    await userEvent.click(screen.getByRole('button', { name: 'Sistema vinculado' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Azuos Ticket/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(model.actions.onChange).toHaveBeenCalledWith('projectId', '1');
   });
 

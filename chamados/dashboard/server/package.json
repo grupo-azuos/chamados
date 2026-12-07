@@ -1,6 +1,6 @@
 {
   "name": "server",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "private": true,
   "license": "MIT",
   "description": "API NestJS do template — um caminho de escrita por dado, SQLite por baixo.",
