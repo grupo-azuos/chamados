@@ -190,6 +190,9 @@
                   label: task.title,
                   name: `taskChoice${value}`,
                   isChecked: draftValues.includes(value),
+                  /* Com a linha de apoio a caixinha cresce com o título; sem ela, a altura é a da
+                     régua (36px) e o título longo vazava por cima da tarefa de baixo. */
+                  description: `Tarefa #${value}`,
                 }}
                 ui={{ className: 'min-w-0 flex-1' }}
                 actions={{ onChange: () => toggle(value) }}
