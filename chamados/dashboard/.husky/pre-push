@@ -1,4 +1,5 @@
 input=$(cat)
+printf '%s\n' "$input" | sh chamados/dashboard/.husky/commit-push.sh "$1" || exit $?
 printf '%s\n' "$input" | sh chamados/dashboard/scripts/git/release-guard.sh || exit $?
 printf '%s\n' "$input" | sh chamados/dashboard/scripts/git/branch-guard.sh push || exit $?
 cd chamados/dashboard && npm run check:design
