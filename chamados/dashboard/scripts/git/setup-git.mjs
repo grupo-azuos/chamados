@@ -7,11 +7,15 @@
  *    "Initialize" e escolher prefixo à mão, que é onde uma máquina acaba com `master` e outra
  *    com `main`.
  * 2. O template de mensagem de commit (`.gitmessage`) aparece no editor.
+ * 3. Instala o hook `reference-transaction`, que o husky não conhece. Ele recusa título de
+ *    commit ou merge fora do padrão mesmo com `--no-verify`.
  *
  * Só grava o que ainda não existe: quem já configurou diferente na própria máquina não é
  * sobrescrito. Sem git (projeto baixado em .zip), não faz nada.
  */
 import { execFileSync } from 'node:child_process';
+import { copyFileSync, chmodSync, existsSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 
 const SETTINGS = {
   'gitflow.branch.master': 'main',
@@ -45,9 +49,21 @@ function readLocal(key) {
   }
 }
 
+/** Copia a trava para a pasta que o husky gera, assim ela vale também em branch antiga. */
+function installTitleLock() {
+  const hooks = resolve(git(['rev-parse', '--show-toplevel']), readLocal('core.hooksPath'));
+  const source = dirname(hooks);
+  if (basename(hooks) !== '_' || !existsSync(join(source, 'reference-transaction'))) return;
+  for (const name of ['commit-title.sh', 'reference-transaction']) {
+    copyFileSync(join(source, name), join(hooks, name));
+    chmodSync(join(hooks, name), 0o755);
+  }
+}
+
 if (isInsideRepository()) {
   for (const [key, value] of Object.entries(SETTINGS)) {
     if (readLocal(key) !== '') continue;
     git(['config', '--local', key, value]);
   }
+  installTitleLock();
 }

@@ -1,0 +1,30 @@
+name: Commits
+# Título de todo commit novo e do PR: [tipo](escopo): Mensagem. Inclui merge.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main, develop]
+permissions:
+  contents: read
+jobs:
+  titulo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Conferir o título do PR
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: sh chamados/dashboard/.husky/commit-title.sh title "$TITLE"
+      - name: Conferir os commits novos do PR
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: sh chamados/dashboard/.husky/commit-title.sh range "$HEAD_SHA" --not origin/main origin/develop
+      - name: Conferir a ponta da branch
+        if: github.event_name == 'push'
+        run: sh chamados/dashboard/.husky/commit-title.sh range -1 "$GITHUB_SHA"

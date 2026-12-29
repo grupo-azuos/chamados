@@ -1,0 +1,12 @@
+#!/bin/sh
+# O --no-verify não pula este hook: nenhuma branch local passa a apontar para commit novo fora do padrão.
+# Commit que já está em outra branch ou no remoto não é julgado de novo.
+set -eu
+[ "$1" = prepared ] || exit 0
+here=$(dirname "$0")
+while read -r _ new ref; do
+  case "$ref" in refs/heads/*) ;; *) continue ;; esac
+  case "$new" in ref:*) continue ;; esac
+  [ -n "$(printf '%s' "$new" | tr -d 0)" ] || continue
+  sh "$here/commit-title.sh" range "$new" --not --branches --remotes </dev/null
+done
